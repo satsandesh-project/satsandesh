@@ -6,10 +6,12 @@ anyone signed in reads sessions, songs and recordings and suggests; a recording 
 database; a session's status follows the clock; a song without its recording cannot be scheduled.
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from contracts.chat.karaoke import (
+    SONG_GAP_SECONDS,
     KaraokeSessionList,
     KaraokeSessionOut,
     SessionStatus,
@@ -273,3 +275,31 @@ def test_only_an_admin_decides_and_only_once(client, admin, elder) -> None:
         == "accepted"
     )
     assert client.post(path, json={"status": "declined"}, headers=_as(admin)).status_code == 409
+
+
+def test_a_song_is_added_to_the_end_of_a_scheduled_session(client, admin, elder) -> None:
+    first, second = _song(client, admin), _song(client, admin, duration=30.0)
+    session = _schedule(client, admin, [first]).json()
+    path = f"/karaoke/sessions/{session['id']}/songs"
+    assert client.post(path, json={"song_id": second}, headers=_as(elder)).status_code == 403
+    added = client.post(path, json={"song_id": second}, headers=_as(admin))
+    assert added.status_code == 200, added.text
+    songs = added.json()["songs"]
+    assert [s["song_id"] for s in songs] == [first, second]
+    assert songs[1]["offset_s"] == 60.0 + SONG_GAP_SECONDS
+    again = client.get(f"/karaoke/sessions/{session['id']}", headers=_legacy(elder)).json()
+    assert [s["song_id"] for s in again["songs"]] == [first, second]
+
+
+def test_adding_a_song_is_refused_once_live_without_a_recording_or_unknown(client, admin) -> None:
+    ready, bare = _song(client, admin), _song(client, admin, audio=False)
+    upcoming = _schedule(client, admin, [ready]).json()
+    path = f"/karaoke/sessions/{upcoming['id']}/songs"
+    assert client.post(path, json={"song_id": bare}, headers=_as(admin)).status_code == 409
+    unknown = client.post(path, json={"song_id": str(uuid.uuid4())}, headers=_as(admin))
+    assert unknown.status_code == 404
+    live = _schedule(client, admin, [ready], start_in=timedelta(seconds=-5)).json()
+    on_air = client.post(
+        f"/karaoke/sessions/{live['id']}/songs", json={"song_id": ready}, headers=_as(admin)
+    )
+    assert on_air.status_code == 409

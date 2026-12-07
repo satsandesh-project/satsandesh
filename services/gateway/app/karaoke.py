@@ -24,6 +24,7 @@ from datetime import UTC, datetime, timedelta
 
 from contracts.chat.karaoke import (
     MAX_SONG_AUDIO_BYTES,
+    MAX_SONGS_PER_SESSION,
     SONG_AUDIO_TYPES,
     KaraokeSessionCreate,
     KaraokeSessionList,
@@ -31,6 +32,7 @@ from contracts.chat.karaoke import (
     LyricLine,
     ServerTime,
     SessionSong,
+    SessionSongAdd,
     SessionStatus,
     SongCreate,
     SongList,
@@ -365,6 +367,37 @@ def start_now(
     row.started_early = True
     db.commit()
     logger.info("karaoke session %s started early", row.id)
+    return _session_out(db, row)
+
+
+@router.post("/sessions/{session_id}/songs", response_model=KaraokeSessionOut)
+def add_song_to_session(
+    session_id: str,
+    body: SessionSongAdd,
+    _caller: DbUser = Depends(require_moderator),
+    db: Session = Depends(get_db),
+) -> KaraokeSessionOut:
+    """Append a song to a session that has not started: how an accepted suggestion gets into the
+    next session. The row lock keeps a concurrent start-now or a second add from racing it."""
+    row = _session_row(db, session_id, lock=True)
+    song = db.get(KaraokeSong, _uuid_or_404(body.song_id, "Song"))
+    if song is None:
+        raise HTTPException(status_code=404, detail="Song not found")
+    current = _session_out(db, row)
+    if current.status is not SessionStatus.SCHEDULED:
+        raise HTTPException(
+            status_code=409, detail=f"a {current.status.value} session cannot take new songs"
+        )
+    if song.audio_type is None:
+        raise HTTPException(status_code=409, detail="The song has no recording yet")
+    if len(current.songs) >= MAX_SONGS_PER_SESSION:
+        raise HTTPException(status_code=409, detail="The session is full")
+    last = db.scalar(
+        select(func.max(KaraokeSessionSong.position)).where(KaraokeSessionSong.session_id == row.id)
+    )
+    db.add(KaraokeSessionSong(session_id=row.id, position=(last or 0) + 1, song_id=song.id))
+    db.commit()
+    logger.info("karaoke session %s: song %s added", row.id, song.id)
     return _session_out(db, row)
 
 
