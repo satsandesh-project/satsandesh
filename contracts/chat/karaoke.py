@@ -1,19 +1,20 @@
 """
 Bhajan karaoke sessions (`/karaoke/*`).
 
-A scheduled sing-along open to everyone signed in, not scoped to a circle. An admin schedules a
-**session**: a start time and an ordered list of **songs**. At the start time it begins **by
-itself** and plays the songs one after another on every phone that joined; nobody presses play.
-An admin may also **start it now** if the timing went wrong.
+A scheduled sing-along open to everyone signed in, not scoped to a circle. An organiser (a site
+moderator or admin) schedules a **session**: a start time and an ordered list of **songs**. At the
+start time it begins **by itself** and plays the songs one after another on every phone that
+joined; nobody presses play.
+An organiser may also **start it now** if the timing went wrong.
 
 Each song is a recording of a lead singer plus its lyrics. Every lyric line is a `lead` line (the
 recording sings it) or a `you` line (the music leaves a gap and everyone sings the same words back).
 The app fills each line white, word by word, as it is sung. Nobody's voice is sent anywhere: each
 person sings at their own phone.
 
-Anyone may **suggest** a bhajan for a future session; an admin accepts or declines it and, if
-accepted, adds the song and puts it in a session. Only admins (site moderators or admins, with a
-signed token) add songs, schedule sessions, start them early, cancel them and decide suggestions.
+Anyone may **suggest** a bhajan for a future session; an organiser accepts or declines it and, if
+accepted, adds the song and puts it in a session. Only organisers (site moderators or admins, with
+a signed token) add songs, schedule sessions, start them early, cancel them and decide suggestions.
 
 **Synchronisation without the WebSocket.** A session is a fixed timeline: song N starts at
 `start_at + offset_s`. The app asks `GET /karaoke/time` a few times to learn its clock's offset from
@@ -99,13 +100,15 @@ class LyricLine(VersionedModel):
 
 
 class SongCreate(VersionedModel):
-    """The lyrics and facts of a new song, `POST /karaoke/songs`, admins only. The recording follows
-    in a second request, `PUT /karaoke/songs/{id}/audio`, as the raw file with its type in
-    `Content-Type` (one of SONG_AUDIO_TYPES, at most MAX_SONG_AUDIO_BYTES), the way voice notes
-    are uploaded. A song without its recording cannot be put in a session.
+    """The lyrics and facts of a new song, `POST /karaoke/songs`, moderators and admins only. The
+    recording follows in a second request, `PUT /karaoke/songs/{id}/audio`, as the raw file with
+    its type in `Content-Type` (one of SONG_AUDIO_TYPES, at most MAX_SONG_AUDIO_BYTES), the way
+    voice notes are uploaded. A song without its recording cannot be put in a session.
 
     `language` is the language the bhajan is sung in, and the script its lyrics are written in
-    follows it. Lines must be in time order and end before `duration_s`."""
+    follows it. Lines must be in time order and start before `duration_s`. Not checked: a
+    line's `end` or a word's `e` past `duration_s`, or word times outside their line; a mistyped
+    timing only makes the white fill look wrong, so it is the uploader's to get right."""
 
     title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
     language: str = Field(pattern=r"^[a-z]{2,3}$")
@@ -144,7 +147,7 @@ class SongOut(SongSummary):
 
 
 class SongList(VersionedModel):
-    """`GET /karaoke/songs`: every song, for an admin building a session."""
+    """`GET /karaoke/songs`: every song, for an organiser building a session."""
 
     items: list[SongSummary] = Field(default_factory=list)
 
@@ -163,8 +166,8 @@ class SessionStatus(str, Enum):
 
 
 class KaraokeSessionCreate(VersionedModel):
-    """`POST /karaoke/sessions`, admins only. `start_at` must carry a time zone; the songs play in
-    the order given."""
+    """`POST /karaoke/sessions`, moderators and admins only. `start_at` must carry a time zone;
+    the songs play in the order given."""
 
     title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
     start_at: AwareDatetime
@@ -185,7 +188,7 @@ class SessionSong(VersionedModel):
 
 class KaraokeSessionOut(VersionedModel):
     """One session, as everyone sees it. `server_now` lets the app check its clock against the
-    gateway's on every read. `started_early` says an admin pressed "start now"."""
+    gateway's on every read. `started_early` says an organiser pressed "start now"."""
 
     id: str
     title: str
@@ -238,13 +241,15 @@ class SuggestionOut(VersionedModel):
 
 
 class SuggestionList(VersionedModel):
-    """`GET /karaoke/suggestions`: admins see everyone's; anyone else sees only their own."""
+    """`GET /karaoke/suggestions`: moderators and admins see everyone's; anyone else sees only
+    their own."""
 
     items: list[SuggestionOut] = Field(default_factory=list)
 
 
 class SuggestionDecision(VersionedModel):
-    """`POST /karaoke/suggestions/{id}/decide`, admins only: accept or decline a pending one."""
+    """`POST /karaoke/suggestions/{id}/decide`, moderators and admins only: accept or decline a
+    pending one."""
 
     status: SuggestionStatus
 
