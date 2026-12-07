@@ -1696,7 +1696,7 @@ SYNC_PREFS_JS_TEMPLATE = """
             wasLocked = !!JSON.parse(localStorage.getItem("sat_prefs") || "{}").locked;
         } catch (e) {}
         localStorage.setItem("sat_prefs", JSON.stringify({
-            lang: prefs.lang, tts: prefs.tts, autoplay: prefs.autoplay,
+            lang: prefs.lang, tts: prefs.tts, autoplay: prefs.autoplay, ui: prefs.ui,
             locked: !!prefs.locked || wasLocked,
         }));
     } catch (e) {}
