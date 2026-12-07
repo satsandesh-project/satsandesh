@@ -22,8 +22,9 @@ SatSandesh is a private, invitation-only communication app that differs by desig
    devotional and free of disputes, commercial chatter and explicit material.
 2. **A language bridge** — voice notes spoken in one Indian language are delivered to each receiver as
    text *and* natural speech in that receiver's own chosen language.
-3. **Satsang and bhajan sessions** — one-to-many broadcast, plus bhajan rooms with a single-lead
-   "floor" so participants never talk over one another.
+3. **Satsang and bhajan sessions**: a one-to-many satsang broadcast, plus bhajan karaoke sessions.
+   In a karaoke session, a recorded lead sings each line and everyone sings it back while the
+   words light up. Sessions start on their own at the scheduled time.
 4. **Elder-first experience** — voice-driven, large targets, forgiving, honest about ₹7,000 Android
    phones and rural bandwidth.
 

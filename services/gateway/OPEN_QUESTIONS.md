@@ -683,6 +683,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     reached the answer is a 502 and the person keeps what their token gave them, so the short token is
     still the first line of defence. Found by M2's review of #151. **Owner:** M1, to show it on a real
     LiveKit with real devices (deferred, see #36).
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
 
 36. **Bhajan rooms: what is not done, and why.** (a) *TURN over TLS on 443* (the plan's fallback for
     networks that block UDP and TCP 7881): not built. Ports below 1024 are not ours on the shared
@@ -697,6 +699,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     devices with headphones, check that only the lead is heard, that a hand-over is one tap, and
     that the old lead cannot speak after (also by rejoining). **Until then Weeks 9 and 10 are
     built and tested in software, not demonstrated.** **Owner:** M1.
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
 37. **A publish that arrives while the satsang is already live used to END it. Fixed: it is now
     refused.** Measured on the real stack: a second ffmpeg publishing to the same URL while the first
     connection was still open was accepted by the hook, then refused by nginx-rtmp ("Already
