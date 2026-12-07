@@ -1,0 +1,29 @@
+# The elder app for Render's free plan (512 MB). The campus Dockerfile runs
+# `reflex run --env prod`, which builds the frontend every time it STARTS; on
+# 512 MB that build runs out of memory. Here the frontend is built once, in the
+# image build (which has more memory), and the container only starts the
+# backend, which serves the built pages (render_app.py). About 80-180 MB at run.
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl unzip ca-certificates gnupg \
+    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+# Baked into the built pages, so they are needed at BUILD time. Render passes a
+# service's environment variables to the build as build args of the same name.
+ARG GATEWAY_PUBLIC_URL
+ARG REFLEX_API_URL
+ENV GATEWAY_PUBLIC_URL=${GATEWAY_PUBLIC_URL} REFLEX_API_URL=${REFLEX_API_URL}
+
+RUN reflex init && python render_app.py build
+
+EXPOSE 3000
+CMD ["python", "render_app.py", "serve"]

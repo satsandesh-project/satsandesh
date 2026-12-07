@@ -49,7 +49,7 @@ services:
     region: singapore
     branch: deploy/render
     dockerContext: clients/elder-app
-    dockerfilePath: clients/elder-app/Dockerfile
+    dockerfilePath: clients/elder-app/Dockerfile.render
     healthCheckPath: /ping
     envVars:
       - key: PORT
