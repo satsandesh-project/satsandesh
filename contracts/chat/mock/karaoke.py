@@ -20,12 +20,14 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 
 from contracts.chat.karaoke import (
     MAX_SONG_AUDIO_BYTES,
+    MAX_SONGS_PER_SESSION,
     SONG_AUDIO_TYPES,
     KaraokeSessionCreate,
     KaraokeSessionList,
     KaraokeSessionOut,
     ServerTime,
     SessionSong,
+    SessionSongAdd,
     SessionStatus,
     SongCreate,
     SongList,
@@ -269,6 +271,27 @@ def start_now(session_id: str, x_mock_role: str | None = Header(default=None)) -
         )
     row["start_at"] = _now() + START_NOW_LEAD
     row["started_early"] = True
+    return _session_out(row)
+
+
+@router.post("/sessions/{session_id}/songs", response_model=KaraokeSessionOut)
+def add_song_to_session(
+    session_id: str, body: SessionSongAdd, x_mock_role: str | None = Header(default=None)
+) -> KaraokeSessionOut:
+    _require_admin(x_mock_role)
+    row = _session(session_id)
+    if body.song_id not in _songs:
+        raise HTTPException(status_code=404, detail="Song not found")
+    current = _session_out(row)
+    if current.status is not SessionStatus.SCHEDULED:
+        raise HTTPException(
+            status_code=409, detail=f"a {current.status.value} session cannot take new songs"
+        )
+    if body.song_id not in _audio:
+        raise HTTPException(status_code=409, detail="The song has no recording yet")
+    if len(row["song_ids"]) >= MAX_SONGS_PER_SESSION:
+        raise HTTPException(status_code=409, detail="The session is full")
+    row["song_ids"].append(body.song_id)
     return _session_out(row)
 
 
