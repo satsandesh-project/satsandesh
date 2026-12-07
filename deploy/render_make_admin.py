@@ -7,10 +7,10 @@ Run it in your own terminal (it asks for the Neon connection string without show
 
 Before running: open the app on Render once. YOUR-ID is the id on its home screen (Copy).
 
-It promotes that user (by id, or the newest with that exact name) to admin, then writes a signed admin token
-(for the /sing-admin page) to A:/satsandesh-dev/render-admin-token.txt. The token is signed
-with the JWT_SECRET from A:/satsandesh-dev/render-secrets.txt, which must be the same value
-you pasted into Render. Nothing secret is printed.
+It promotes that user (by id, or the newest with that exact name) to admin, then writes a
+signed admin token (for the /sing-admin page) to A:/satsandesh-dev/render-admin-token.txt.
+The token is signed with the JWT_SECRET from A:/satsandesh-dev/render-secrets.txt, which must
+be the same value you pasted into Render. Nothing secret is printed.
 """
 
 import getpass
