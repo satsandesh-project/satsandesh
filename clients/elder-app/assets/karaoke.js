@@ -84,8 +84,10 @@
   // ---------------------------------------------------------------------------------------------
 
   const POLL_MS = 4000;
+  const LIST_POLL_MS = 15000;
   const DRIFT_S = 0.35;
   let cfg = null, lang = "en", rootEl = null, offsetMs = 0;
+  let listTimer = null;
   let current = null; // {session, songs: {id: {song, timed, url}}, audio, timer, shown}
 
   function T(key) {
@@ -171,19 +173,29 @@
     rootEl.appendChild(msg);
     const list = el("div");
     rootEl.appendChild(list);
+    rootEl.appendChild(suggestForm());
+    await fillList(list);
+    // Keep the list current while it is open: a session that starts (or is started early) shows
+    // "On now", and one that ended or was cancelled drops off, without the elder reloading.
+    listTimer = setInterval(function () { fillList(list); }, LIST_POLL_MS);
+  }
+
+  async function fillList(list) {
+    const c = cfg.colors;
     const r = await api("/karaoke/sessions");
-    if (!r.ok) { say(T(r.status === 401 ? "err_signin" : "err_network"), true); }
-    const items = r.ok ? r.data.items.filter(function (s) { return s.status === "live" || s.status === "scheduled"; }) : [];
-    if (r.ok && !items.length) list.appendChild(el("p", { fontSize: "20px", color: c.muted_ink }, T("none")));
+    if (!list.isConnected) return;
+    if (!r.ok) { say(T(r.status === 401 ? "err_signin" : "err_network"), true); return; }
+    const items = r.data.items.filter(function (s) { return s.status === "live" || s.status === "scheduled"; });
+    list.textContent = "";
+    if (!items.length) list.appendChild(el("p", { fontSize: "20px", color: c.muted_ink }, T("none")));
     items.forEach(function (s) {
       const card = el("div", { background: c.card_cream, border: "2px solid " + c.muted_ink, borderRadius: "18px", padding: "14px", margin: "12px 0" });
       card.appendChild(el("div", { fontSize: "23px", fontWeight: "700", color: c.ink }, s.title));
       card.appendChild(el("div", { fontSize: "18px", color: c.muted_ink, margin: "4px 0" },
-        (s.status === "live" ? T("live_now") : T("starts") + " " + when(s.start_at)) + " · " + s.songs.length + " " + T("songs")));
+        (s.status === "live" ? T("live_now") : T("starts") + " " + when(s.start_at)) + " · " + s.songs.length + " " + T(s.songs.length === 1 ? "song" : "songs")));
       card.appendChild(button(T("join"), function () { join(s.id); }, true));
       list.appendChild(card);
     });
-    rootEl.appendChild(suggestForm());
   }
 
   function suggestForm() {
@@ -200,13 +212,18 @@
     note.placeholder = T("suggest_note");
     box.appendChild(title);
     box.appendChild(note);
+    // The answer goes right under the button (not the top of the page): that is where the elder is looking.
+    const status = el("div", { fontSize: "19px", minHeight: "1.4em", margin: "8px 0" });
+    status.setAttribute("role", "status");
+    const tell = function (text, error) { status.textContent = text; status.style.color = error ? "#8A3E0F" : c.green_ink; };
     box.appendChild(button(T("suggest_send"), async function (b) {
-      if (!title.value.trim()) { say(T("suggest_empty"), true); return; }
+      if (!title.value.trim()) { tell(T("suggest_empty"), true); return; }
       b.disabled = true;
       const r = await api("/karaoke/suggestions", "POST", { title: title.value.trim(), note: note.value.trim() });
       b.disabled = false;
-      if (r.ok) { title.value = ""; note.value = ""; say(T("suggest_sent")); } else say(T("err_generic"), true);
+      if (r.ok) { title.value = ""; note.value = ""; tell(T("suggest_sent")); } else tell(T("err_generic"), true);
     }));
+    box.appendChild(status);
     return box;
   }
 
@@ -320,6 +337,7 @@
     return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
   }
   function stopPlayer() {
+    if (listTimer) { clearInterval(listTimer); listTimer = null; }
     if (!current) return;
     if (current.timer) clearInterval(current.timer);
     if (current.audio) current.audio.pause();
