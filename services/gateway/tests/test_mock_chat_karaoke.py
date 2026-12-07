@@ -130,7 +130,8 @@ def test_the_songs_play_back_to_back_in_the_order_given(client) -> None:
     a, b = _song(client, duration=100), _song(client, duration=40)
     session = KaraokeSessionOut.model_validate(_session(client, [a, b]))
     assert [s.song_id for s in session.songs] == [a, b]
-    assert session.songs[1].offset_s == 105.0 and session.total_duration_s == 145.0
+    assert session.songs[1].offset_s == 100.0 + SONG_GAP_SECONDS
+    assert session.total_duration_s == 140.0 + SONG_GAP_SECONDS
     assert session.status is SessionStatus.SCHEDULED
 
 
