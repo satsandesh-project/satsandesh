@@ -3927,11 +3927,18 @@ def bottom_tabs() -> rx.Component:
     )
 
 
+def karaoke_home_card() -> rx.Component:
+    from elder_app.pages.karaoke import home_card
+
+    return home_card()
+
+
 def home_screen() -> rx.Component:
     return rx.box(
         rx.box(
             app_header(),
             thought_card(),
+            karaoke_home_card(),
             your_id_card(),
             settings_card(),
             section_heading(),
@@ -4188,3 +4195,8 @@ def index() -> rx.Component:
 app = rx.App(stylesheets=STYLESHEETS)
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
+
+# Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
+from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402
+
+register_karaoke(app)
