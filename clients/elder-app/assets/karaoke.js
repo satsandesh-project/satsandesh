@@ -99,8 +99,13 @@
   }
   function uiLanguage() {
     try {
+      // The same rule as the home screen (ui_language_for): the switch the person last used if it
+      // is English or their own language, otherwise their own language; English choosers get English.
       const prefs = JSON.parse(localStorage.getItem("sat_prefs") || "{}");
-      return cfg.texts[prefs.ui] ? prefs.ui : "en";
+      if (prefs.lang === "hi" || prefs.lang === "te") {
+        return prefs.ui === "en" || prefs.ui === prefs.lang ? prefs.ui : prefs.lang;
+      }
+      return "en";
     } catch (e) { return "en"; }
   }
   function serverNow() { return Date.now() + offsetMs; }

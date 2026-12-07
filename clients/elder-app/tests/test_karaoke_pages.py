@@ -68,3 +68,15 @@ def test_the_timing_logic_passes_under_node() -> None:
         timeout=120,
     )
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-1000:]
+
+
+def test_the_saved_prefs_keep_the_language_switch_for_other_pages():
+    """/sing reads the interface language from localStorage's sat_prefs; the home screen must
+    write the switch (`ui`) there, or /sing (and a reload) falls back to the default."""
+    from elder_app.elder_app import SYNC_PREFS_JS_TEMPLATE
+
+    assert "ui: prefs.ui" in SYNC_PREFS_JS_TEMPLATE
+    js = (Path(__file__).resolve().parent.parent / "assets" / "karaoke.js").read_text(
+        encoding="utf-8"
+    )
+    assert 'prefs.lang === "hi" || prefs.lang === "te"' in js
