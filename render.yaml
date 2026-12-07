@@ -1,0 +1,60 @@
+# Render blueprint: a trial deployment of SatSandesh (gateway + elder app) for the bhajan
+# karaoke sessions. The campus staging server is unchanged; this is a second, public copy.
+#
+# Database: Neon free Postgres (not Render's, which expires after 30 days on the free plan).
+# Secrets are NOT in this file: Render asks for every `sync: false` value when the blueprint
+# is first applied. See docs/RENDER.md for the step-by-step.
+#
+# Free-plan limits worth knowing: a service sleeps after 15 min without visitors and takes
+# about a minute to wake; the disk is wiped on every restart, so uploaded voice notes do not
+# survive (karaoke recordings do: they are stored in the database). No translation pipeline.
+services:
+  - type: web
+    name: satsandesh-gateway
+    runtime: docker
+    plan: free
+    region: singapore          # same region as the Neon database
+    branch: deploy/render
+    dockerContext: .
+    dockerfilePath: services/gateway/Dockerfile
+    healthCheckPath: /health/ready
+    envVars:
+      - key: PORT
+        value: "8000"          # the port the gateway's Dockerfile listens on
+      - key: DATABASE_URL
+        sync: false            # Neon connection string (paste it yourself)
+      - key: JWT_SECRET
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:dev@example.com
+      - key: AUTH_MODE
+        value: legacy          # elders sign in with the id the app makes (as on staging)
+      - key: CORS_ORIGINS
+        value: https://satsandesh-app.onrender.com
+      - key: MEDIA_STORAGE_ROOT
+        value: /tmp/media
+      - key: PIPELINE_ENABLED
+        value: "false"         # no AI services on Render: chat works, untranslated
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: web
+    name: satsandesh-app
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: deploy/render
+    dockerContext: clients/elder-app
+    dockerfilePath: clients/elder-app/Dockerfile
+    healthCheckPath: /ping
+    envVars:
+      - key: PORT
+        value: "3000"          # Reflex prod mode serves page and state on one port
+      - key: GATEWAY_PUBLIC_URL
+        value: https://satsandesh-gateway.onrender.com
+      - key: REFLEX_API_URL
+        value: https://satsandesh-app.onrender.com
