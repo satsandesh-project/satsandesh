@@ -11,6 +11,7 @@ not hand out is not in anything we hand out".
 """
 
 import json
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -23,6 +24,7 @@ from contracts.chat.satsang import (
     SatsangSessionCreated,
     SatsangSessionList,
     SatsangSessionOut,
+    SatsangSessionPublic,
     SatsangStatus,
 )
 from fastapi.testclient import TestClient
@@ -136,7 +138,9 @@ def test_the_key_never_appears_in_any_other_response(client) -> None:
     reads = {
         "elder listing": client.get("/sessions", headers=ELDER),
         "console listing": client.get("/sessions/manage", headers=MOD),
+        "one satsang, scheduled": client.get(f"/sessions/{session_id}", headers=ELDER),
         "cancel": client.post(f"/sessions/{session_id}/cancel", headers=MOD),
+        "one satsang, cancelled": client.get(f"/sessions/{session_id}", headers=ELDER),
     }
     for label, resp in reads.items():
         assert resp.status_code == 200, (label, resp.text)
@@ -166,6 +170,7 @@ def test_no_get_route_under_sessions_reads_a_key_back(client) -> None:
     schema = mock_app.app.openapi()["paths"]
     gets = sorted(p for p, ops in schema.items() if p.startswith("/sessions") and "get" in ops)
     assert gets, "no GET found under /sessions: this test would be checking nothing"
+    assert "/sessions/{session_id}" in gets, "the single-satsang read is not being checked"
     for path in gets:
         resp = client.get(path.replace("{session_id}", made.session.id), headers=MOD)
         assert resp.status_code == 200, (path, resp.text)
@@ -300,6 +305,61 @@ def test_the_console_sees_every_status_and_a_stranger_cannot(client) -> None:
 def test_a_session_that_does_not_exist_is_404(client) -> None:
     assert client.post("/sessions/nope/cancel", headers=MOD).status_code == 404
     assert client.post("/sessions/nope/key", headers=MOD).status_code == 404
+
+
+# --- one satsang by id (contracts 0.11.0, OPEN_QUESTIONS #48) -----------------------------------
+
+
+def _one(client, session_id: str, headers=ELDER):
+    resp = client.get(f"/sessions/{session_id}", headers=headers)
+    assert resp.status_code == 200, resp.text
+    return SatsangSessionPublic.model_validate(resp.json())
+
+
+def test_one_satsang_by_id_is_the_same_elder_shape_the_list_gives(client) -> None:
+    made = _schedule(client)
+    listed = client.get("/sessions", headers=ELDER).json()["items"][0]
+    resp = client.get(f"/sessions/{made.session.id}", headers=ELDER)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == listed
+    raw = json.dumps(resp.json())
+    for leaked in ("stream_key", "speaker_user_id", "reminder_sent_at", "created_by", "ingest_url"):
+        assert leaked not in raw, leaked
+
+
+def test_one_satsang_by_id_follows_it_on_air_and_off_which_the_list_cannot(client) -> None:
+    """#48: the listen screen used to infer "ended" from the satsang vanishing from the list. The
+    single read says so: `ended`, and no playlist."""
+    made = _schedule(client, minutes=-1)
+    assert _one(client, made.session.id).hls_url is None
+    _publish(client, made)
+    live = _one(client, made.session.id)
+    assert live.status is SatsangStatus.LIVE
+    assert live.hls_url == f"/hls/{made.session.id}.m3u8"
+    _done(client, made)
+    ended = _one(client, made.session.id)
+    assert ended.status is SatsangStatus.ENDED and ended.hls_url is None
+    assert made.session.id not in [i["id"] for i in client.get("/sessions").json()["items"]]
+
+
+def test_one_satsang_by_id_says_when_it_was_called_off(client) -> None:
+    made = _schedule(client)
+    client.post(f"/sessions/{made.session.id}/cancel", headers=MOD)
+    assert _one(client, made.session.id).status is SatsangStatus.CANCELLED
+
+
+def test_one_satsang_by_id_that_does_not_exist_or_is_malformed_is_404(client) -> None:
+    _schedule(client)
+    assert client.get(f"/sessions/{uuid.uuid4()}", headers=ELDER).status_code == 404
+    assert client.get("/sessions/not-a-uuid", headers=ELDER).status_code == 404
+
+
+def test_the_single_read_does_not_swallow_the_console_listing(client) -> None:
+    """`/sessions/manage` and `/sessions/{id}` share a prefix: the console listing must still be the
+    console listing (and still refuse an elder), not a lookup of a satsang called "manage"."""
+    _schedule(client)
+    assert client.get("/sessions/manage", headers=ELDER).status_code == 403
+    assert "items" in client.get("/sessions/manage", headers=MOD).json()
 
 
 # --- the audit trail (contracts 0.11.0) ---------------------------------------------------------
