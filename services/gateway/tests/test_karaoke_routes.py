@@ -185,7 +185,8 @@ def test_songs_play_back_to_back_in_the_order_given(client, admin, elder) -> Non
     assert made.status_code == 201, made.text
     session = KaraokeSessionOut.model_validate(made.json())
     assert [s.song_id for s in session.songs] == [short, long]
-    assert [s.offset_s for s in session.songs] == [0.0, 45.0] and session.total_duration_s == 145.0
+    assert [s.offset_s for s in session.songs] == [0.0, 40.0 + SONG_GAP_SECONDS]
+    assert session.total_duration_s == 140.0 + SONG_GAP_SECONDS
     assert session.status is SessionStatus.SCHEDULED
 
 
