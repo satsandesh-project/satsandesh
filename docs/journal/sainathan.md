@@ -589,6 +589,12 @@ test fails with the original bug put back.
 
 **Where it ran:** local.
 
+---
+
+## 2026-10-08 — Organisation admin: contract, migration, API, console (Week 9 · PRs #127, #131, #132)
+
+One line: asked Claude for the full-stack admin feature (members, circles, announcements, `admin_actions` log) as small PRs; it wrote `/admin/*` so that a bare admin UUID was enough to act as the admin under the default legacy auth, which I caught only while reviewing #125 and fixed before the API PR opened (signed token only, with a test); its mock also logged a retried announcement twice, found only by running one test suite over the mock and the console's sample data; and its ~55 database tests first ran in CI, not here (no Postgres), where they passed (971).
+
 ## 2026-10-17 — Console tests in CI (Week 9 · CI PR)
 
 **Asked for:** the moderator / organisation console's tests run in CI; they only ever ran locally.
@@ -631,5 +637,25 @@ until #147 two days later. So contract, gateway lists and migration land togethe
 list-equality test; 3 of the 4 new mock tests fail with the mock change removed (the fourth, "no
 key in the log", passes vacuously then); `alembic heads` is one; the offline SQL for upgrade and
 downgrade checked by eye. **Not verified:** against a real Postgres -- CI's gateway-tests does that.
+
+**Where it ran:** local.
+
+## 2026-10-17 — Review queue on a phone (Week 9 · follow-up to #132)
+
+**Asked for:** the review-queue page fixed at phone width, as promised in a #132 comment.
+
+**Produced:** below 768px the queue and the review take turns on the screen (a "Back to the queue"
+button returns), the original and the English pivot stack instead of two 50% columns, and the
+header wraps. Desktop unchanged. One state action (`back_to_queue`), one test.
+
+**Corrected:** my first version passed Radix-style `{"initial", "sm"}` values to `display`, which
+Reflex emits as plain CSS (invalid); and a breakpoint value cannot depend on state. Each pane now
+carries `data-open` and a phone-only CSS rule reads it.
+
+**Decided differently:** the "Original ()" label (the chat mock sends no original language) is left
+alone; not this change.
+
+**Verified by:** 37 console tests; ruff clean on the two files; Playwright with the local Chrome at
+375px (2x, touch) and 1440px: no sideways scroll, list/review/back behave as described at each width.
 
 **Where it ran:** local.
