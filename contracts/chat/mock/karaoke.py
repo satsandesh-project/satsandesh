@@ -264,7 +264,9 @@ def start_now(session_id: str, x_mock_role: str | None = Header(default=None)) -
     row = _session(session_id)
     current = _session_out(row)
     if current.status is not SessionStatus.SCHEDULED:
-        raise HTTPException(status_code=409, detail=f"a {current.status.value} session cannot start now")
+        raise HTTPException(
+            status_code=409, detail=f"a {current.status.value} session cannot start now"
+        )
     row["start_at"] = _now() + START_NOW_LEAD
     row["started_early"] = True
     return _session_out(row)
@@ -278,7 +280,9 @@ def cancel_session(
     row = _session(session_id)
     current = _session_out(row)
     if current.status in (SessionStatus.ENDED, SessionStatus.CANCELLED):
-        raise HTTPException(status_code=409, detail=f"a {current.status.value} session cannot be cancelled")
+        raise HTTPException(
+            status_code=409, detail=f"a {current.status.value} session cannot be cancelled"
+        )
     row["cancelled"] = True
     return _session_out(row)
 

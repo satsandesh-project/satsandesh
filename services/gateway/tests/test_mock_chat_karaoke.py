@@ -3,7 +3,7 @@ routes will have: only an admin adds songs, schedules, starts early, cancels and
 suggestions; anyone reads sessions and songs and suggests; a session's status follows the clock;
 a song without its recording cannot be scheduled."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from contracts.chat.karaoke import (
@@ -48,15 +48,19 @@ def _song(client, *, audio=True, duration=60.0) -> str:
     assert made.status_code == 201, made.text
     song_id = made.json()["id"]
     if audio:
-        up = client.put(f"/karaoke/songs/{song_id}/audio", content=b"ID3fake", headers={**ADMIN, **MP3})
+        up = client.put(
+            f"/karaoke/songs/{song_id}/audio", content=b"ID3fake", headers={**ADMIN, **MP3}
+        )
         assert up.status_code == 200, up.text
     return song_id
 
 
 def _session(client, song_ids, *, start_in=timedelta(hours=1)) -> dict:
-    start = (datetime.now(timezone.utc) + start_in).isoformat()
+    start = (datetime.now(UTC) + start_in).isoformat()
     made = client.post(
-        "/karaoke/sessions", json={"title": "Evening", "start_at": start, "song_ids": song_ids}, headers=ADMIN
+        "/karaoke/sessions",
+        json={"title": "Evening", "start_at": start, "song_ids": song_ids},
+        headers=ADMIN,
     )
     assert made.status_code == 201, made.text
     return made.json()
@@ -83,7 +87,11 @@ def test_anyone_reads_a_song_and_its_recording(client) -> None:
 
 def test_audio_must_be_a_known_type_and_not_empty(client) -> None:
     song_id = _song(client, audio=False)
-    bad = client.put(f"/karaoke/songs/{song_id}/audio", content=b"x", headers={**ADMIN, "Content-Type": "text/plain"})
+    bad = client.put(
+        f"/karaoke/songs/{song_id}/audio",
+        content=b"x",
+        headers={**ADMIN, "Content-Type": "text/plain"},
+    )
     assert bad.status_code == 415
     empty = client.put(f"/karaoke/songs/{song_id}/audio", content=b"", headers={**ADMIN, **MP3})
     assert empty.status_code == 400
@@ -100,11 +108,21 @@ def test_the_song_list_is_for_admins(client) -> None:
 
 def test_only_an_admin_schedules_and_a_song_needs_its_recording(client) -> None:
     ready, bare = _song(client), _song(client, audio=False)
-    start = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    start = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
     body = {"title": "Evening", "start_at": start, "song_ids": [ready]}
     assert client.post("/karaoke/sessions", json=body, headers=ANAND).status_code == 403
-    assert client.post("/karaoke/sessions", json={**body, "song_ids": [ready, bare]}, headers=ADMIN).status_code == 409
-    assert client.post("/karaoke/sessions", json={**body, "song_ids": ["nope"]}, headers=ADMIN).status_code == 404
+    assert (
+        client.post(
+            "/karaoke/sessions", json={**body, "song_ids": [ready, bare]}, headers=ADMIN
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            "/karaoke/sessions", json={**body, "song_ids": ["nope"]}, headers=ADMIN
+        ).status_code
+        == 404
+    )
 
 
 def test_the_songs_play_back_to_back_in_the_order_given(client) -> None:
@@ -127,32 +145,47 @@ def test_anyone_sees_the_list_live_first(client) -> None:
     song_id = _song(client)
     later = _session(client, [song_id], start_in=timedelta(hours=2))
     live = _session(client, [song_id], start_in=timedelta(seconds=-5))
-    listed = KaraokeSessionList.model_validate(client.get("/karaoke/sessions", headers=ANAND).json())
+    listed = KaraokeSessionList.model_validate(
+        client.get("/karaoke/sessions", headers=ANAND).json()
+    )
     assert [s.id for s in listed.items] == [live["id"], later["id"]]
 
 
 def test_start_now_begins_in_a_few_seconds_and_only_once(client) -> None:
     song_id = _song(client)
     session = _session(client, [song_id])
-    assert client.post(f"/karaoke/sessions/{session['id']}/start-now", headers=ANAND).status_code == 403
+    assert (
+        client.post(f"/karaoke/sessions/{session['id']}/start-now", headers=ANAND).status_code
+        == 403
+    )
     started = client.post(f"/karaoke/sessions/{session['id']}/start-now", headers=ADMIN).json()
     assert started["started_early"] is True
     start_at = datetime.fromisoformat(started["start_at"])
-    assert timedelta(0) < start_at - datetime.now(timezone.utc) <= timedelta(seconds=6)
+    assert timedelta(0) < start_at - datetime.now(UTC) <= timedelta(seconds=6)
 
 
 def test_a_cancelled_session_stays_cancelled(client) -> None:
     song_id = _song(client)
     session = _session(client, [song_id])
-    assert client.post(f"/karaoke/sessions/{session['id']}/cancel", headers=ANAND).status_code == 403
-    assert client.post(f"/karaoke/sessions/{session['id']}/cancel", headers=ADMIN).json()["status"] == "cancelled"
-    assert client.post(f"/karaoke/sessions/{session['id']}/start-now", headers=ADMIN).status_code == 409
-    assert client.post(f"/karaoke/sessions/{session['id']}/cancel", headers=ADMIN).status_code == 409
+    assert (
+        client.post(f"/karaoke/sessions/{session['id']}/cancel", headers=ANAND).status_code == 403
+    )
+    assert (
+        client.post(f"/karaoke/sessions/{session['id']}/cancel", headers=ADMIN).json()["status"]
+        == "cancelled"
+    )
+    assert (
+        client.post(f"/karaoke/sessions/{session['id']}/start-now", headers=ADMIN).status_code
+        == 409
+    )
+    assert (
+        client.post(f"/karaoke/sessions/{session['id']}/cancel", headers=ADMIN).status_code == 409
+    )
 
 
 def test_the_clock_is_open_to_all(client) -> None:
     now = datetime.fromisoformat(client.get("/karaoke/time").json()["now"])
-    assert abs(now - datetime.now(timezone.utc)) < timedelta(seconds=5)
+    assert abs(now - datetime.now(UTC)) < timedelta(seconds=5)
 
 
 # --- suggestions -------------------------------------------------------------------------------
@@ -160,7 +193,9 @@ def test_the_clock_is_open_to_all(client) -> None:
 
 def test_anyone_suggests_and_sees_only_their_own(client) -> None:
     mine = SuggestionOut.model_validate(
-        client.post("/karaoke/suggestions", json={"title": "Achyutam Keshavam"}, headers=ANAND).json()
+        client.post(
+            "/karaoke/suggestions", json={"title": "Achyutam Keshavam"}, headers=ANAND
+        ).json()
     )
     client.post("/karaoke/suggestions", json={"title": "Om Jai Jagdish"}, headers=BHAVYA)
     assert mine.status.value == "pending"
@@ -170,8 +205,12 @@ def test_anyone_suggests_and_sees_only_their_own(client) -> None:
 
 
 def test_only_an_admin_decides_and_only_once(client) -> None:
-    made = client.post("/karaoke/suggestions", json={"title": "Achyutam Keshavam"}, headers=ANAND).json()
+    made = client.post(
+        "/karaoke/suggestions", json={"title": "Achyutam Keshavam"}, headers=ANAND
+    ).json()
     path = f"/karaoke/suggestions/{made['id']}/decide"
     assert client.post(path, json={"status": "accepted"}, headers=ANAND).status_code == 403
-    assert client.post(path, json={"status": "accepted"}, headers=ADMIN).json()["status"] == "accepted"
+    assert (
+        client.post(path, json={"status": "accepted"}, headers=ADMIN).json()["status"] == "accepted"
+    )
     assert client.post(path, json={"status": "declined"}, headers=ADMIN).status_code == 409

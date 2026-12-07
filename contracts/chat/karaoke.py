@@ -76,8 +76,8 @@ class WordTime(VersionedModel):
 
 
 class LyricLine(VersionedModel):
-    """One line of a song. `t` is when it starts (seconds from the start of the song); `end`, when it
-    stops being sung (else just before the next line). `words`, if given, has exactly one entry per
+    """One line of a song. `t` is when it starts (seconds from the start of the song); `end`, when
+    it stops being sung (else just before the next line). `words`, if given, has exactly one entry per
     word of `text` (split on spaces) and makes the white fill follow each word; without it the fill
     moves evenly across the line."""
 

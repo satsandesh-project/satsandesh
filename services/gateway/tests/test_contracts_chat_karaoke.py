@@ -44,7 +44,13 @@ def _line(**over) -> dict:
 
 
 def _song(**over) -> dict:
-    return {"title": "Radhe Govinda", "language": "hi", "duration_s": 60, "lines": [_line()], **over}
+    return {
+        "title": "Radhe Govinda",
+        "language": "hi",
+        "duration_s": 60,
+        "lines": [_line()],
+        **over,
+    }
 
 
 def test_words_must_match_the_words_of_the_line() -> None:
