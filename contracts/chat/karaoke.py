@@ -176,6 +176,20 @@ class KaraokeSessionCreate(VersionedModel):
     _strip = field_validator("title")(_clean)
 
 
+class SessionSongAdd(VersionedModel):
+    """`POST /karaoke/sessions/{id}/songs`, moderators and admins only: add a song to the END of a
+    session that has not started yet (`scheduled`). The song must have its recording, and a
+    session holds at most MAX_SONGS_PER_SESSION. Answers the session as `KaraokeSessionOut`. This
+    is how an accepted suggestion reaches the next session: the organiser adds the song (lyrics,
+    then recording) and puts it in a session that is already scheduled.
+
+    Refused with 409 once the session is live, ended or cancelled (its timeline is fixed then),
+    when the song has no recording, or when the session is full; 404 for an unknown session or
+    song."""
+
+    song_id: str = Field(min_length=1)
+
+
 class SessionSong(VersionedModel):
     """A song's place in a session's timeline: it starts `offset_s` seconds after `start_at`."""
 
