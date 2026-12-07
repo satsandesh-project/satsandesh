@@ -42,7 +42,7 @@ MAX_LINES = 400
 MAX_SONGS_PER_SESSION = 20
 MAX_SONG_SECONDS = 1800
 # The gap between one song's end and the next song's start, inside a session.
-SONG_GAP_SECONDS = 5
+SONG_GAP_SECONDS = 2
 # Audio formats a song may be uploaded as.
 SONG_AUDIO_TYPES = ("audio/mpeg", "audio/ogg", "audio/mp4", "audio/webm")
 MAX_SONG_AUDIO_BYTES = 15_000_000
