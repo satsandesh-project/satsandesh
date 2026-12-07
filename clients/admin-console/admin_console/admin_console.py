@@ -34,6 +34,7 @@ import uuid
 
 import reflex as rx
 
+from admin_console.bhajan.ui import bhajan_suggestions_section
 from admin_console.org import register_org_pages
 from admin_console.source import (
     QueueSource,
@@ -445,6 +446,7 @@ def index() -> rx.Component:
             ),
             rx.fragment(),
         ),
+        bhajan_suggestions_section(),
         rx.flex(
             rx.box(
                 rx.cond(
