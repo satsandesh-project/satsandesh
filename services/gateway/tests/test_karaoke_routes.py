@@ -105,6 +105,24 @@ def test_an_admin_adds_a_song_and_its_recording_lives_in_the_database(
     assert audio.headers["content-type"].startswith("audio/mpeg")
 
 
+def test_a_new_recording_gets_a_new_address_so_no_stale_copy_is_played(
+    client, admin, elder
+) -> None:
+    """The recording is cached for a day, so its URL carries a version (its size)."""
+    song_id = _song(client, admin)
+    first = client.get(f"/karaoke/songs/{song_id}", headers=_legacy(elder)).json()["audio_url"]
+    assert first.endswith(f"?v={len(AUDIO)}")
+    again = client.put(
+        f"/karaoke/songs/{song_id}/audio",
+        content=AUDIO + b"more",
+        headers={**_as(admin), "Content-Type": "audio/mpeg"},
+    )
+    assert again.status_code == 200, again.text
+    second = client.get(f"/karaoke/songs/{song_id}", headers=_legacy(elder)).json()["audio_url"]
+    assert second != first and second.endswith(f"?v={len(AUDIO) + 4}")
+    assert client.get(second, headers=_legacy(elder)).content == AUDIO + b"more"
+
+
 @pytest.mark.parametrize("who", ["elder", "legacy_admin"])
 def test_adding_songs_needs_an_admin_with_a_signed_token(client, admin, elder, who) -> None:
     headers = _as(elder) if who == "elder" else _legacy(admin)

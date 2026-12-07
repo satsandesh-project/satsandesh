@@ -45,14 +45,14 @@ from contracts.chat.karaoke import (
 )
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, undefer
 
 from app.auth import bearer, get_current_user
 from app.db.base import get_db
 from app.db.karaoke import KaraokeSession, KaraokeSessionSong, KaraokeSong, KaraokeSuggestion
 from app.db.models import User as DbUser
-from app.media import _read_body_capped
+from app.media import read_body_capped
 from app.models import User
 from app.satsang import require_moderator
 from app.tokens import looks_like_jwt
@@ -100,11 +100,15 @@ def _summary(row: KaraokeSong) -> SongSummary:
     )
 
 
-def _song_out(row: KaraokeSong) -> SongOut:
+def _song_out(db: Session, row: KaraokeSong) -> SongOut:
+    # The recording is cached by browsers for a day (see get_song_audio), so its URL carries a
+    # version: a re-uploaded recording gets a new URL instead of a day of the old one. The size is
+    # the version: Postgres reads it from the value's header without loading the recording.
+    size = db.scalar(select(func.octet_length(KaraokeSong.audio)).where(KaraokeSong.id == row.id))
     return SongOut(
         **_summary(row).model_dump(exclude={"contract_version"}),
         lines=[LyricLine.model_validate(line) for line in row.lines],
-        audio_url=f"/karaoke/songs/{row.id}/audio",
+        audio_url=f"/karaoke/songs/{row.id}/audio?v={size or 0}",
         created_at=row.created_at,
     )
 
@@ -212,7 +216,7 @@ def add_song(
     db.add(row)
     db.commit()
     logger.info("karaoke song %s added", row.id)
-    return _song_out(row)
+    return _song_out(db, row)
 
 
 @router.put("/songs/{song_id}/audio", response_model=SongSummary)
@@ -226,7 +230,7 @@ async def upload_song_audio(
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in SONG_AUDIO_TYPES:
         raise HTTPException(status_code=415, detail="Unsupported audio type")
-    data = await _read_body_capped(request, MAX_SONG_AUDIO_BYTES)
+    data = await read_body_capped(request, MAX_SONG_AUDIO_BYTES)
     if not data:
         raise HTTPException(status_code=400, detail="Empty audio")
     row = db.get(KaraokeSong, sid)
@@ -254,7 +258,7 @@ def get_song(
     row = db.get(KaraokeSong, _uuid_or_404(song_id, "Song"))
     if row is None:
         raise HTTPException(status_code=404, detail="Song not found")
-    return _song_out(row)
+    return _song_out(db, row)
 
 
 @router.get("/songs/{song_id}/audio")
