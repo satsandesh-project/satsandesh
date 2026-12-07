@@ -106,7 +106,9 @@ def test_the_earlier_due_job_is_claimed_first(db_session, clock):
 
 def test_a_not_yet_due_job_does_not_hold_back_one_that_is_due(db_session, clock):
     enqueue_job(db_session, job_type="later", payload={}, next_attempt_at=T0 + timedelta(hours=5))
-    ready = enqueue_job(db_session, job_type="ready", payload={})
+    # Due at T0 explicitly: the column's default is the database's REAL now(), which is later
+    # than the frozen clock once the calendar passes T0, so that job would look not-yet-due.
+    ready = enqueue_job(db_session, job_type="ready", payload={}, next_attempt_at=T0)
     claimed = claim_next_job(db_session, worker_id="w")
     assert claimed is not None and claimed.id == ready.id
 
