@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from contracts.chat.karaoke import (
+    SONG_GAP_SECONDS,
     KaraokeSessionList,
     KaraokeSessionOut,
     SessionStatus,
@@ -214,3 +215,30 @@ def test_only_an_admin_decides_and_only_once(client) -> None:
         client.post(path, json={"status": "accepted"}, headers=ADMIN).json()["status"] == "accepted"
     )
     assert client.post(path, json={"status": "declined"}, headers=ADMIN).status_code == 409
+
+
+def test_a_song_is_added_to_the_end_of_a_session_that_has_not_started(client) -> None:
+    first, second = _song(client), _song(client, duration=30.0)
+    session = _session(client, [first])
+    path = f"/karaoke/sessions/{session['id']}/songs"
+    assert client.post(path, json={"song_id": second}, headers=ANAND).status_code == 403
+    added = client.post(path, json={"song_id": second}, headers=ADMIN)
+    assert added.status_code == 200, added.text
+    songs = added.json()["songs"]
+    assert [s["song_id"] for s in songs] == [first, second]
+    assert songs[1]["offset_s"] == songs[0]["duration_s"] + SONG_GAP_SECONDS
+
+
+def test_adding_a_song_is_refused_once_live_without_a_recording_or_unknown(client) -> None:
+    ready, bare = _song(client), _song(client, audio=False)
+    upcoming = _session(client, [ready])
+    path = f"/karaoke/sessions/{upcoming['id']}/songs"
+    assert client.post(path, json={"song_id": bare}, headers=ADMIN).status_code == 409
+    assert client.post(path, json={"song_id": "nope"}, headers=ADMIN).status_code == 404
+    missing = client.post("/karaoke/sessions/nope/songs", json={"song_id": ready}, headers=ADMIN)
+    assert missing.status_code == 404
+    live = _session(client, [ready], start_in=timedelta(seconds=-5))
+    on_air = client.post(
+        f"/karaoke/sessions/{live['id']}/songs", json={"song_id": ready}, headers=ADMIN
+    )
+    assert on_air.status_code == 409
