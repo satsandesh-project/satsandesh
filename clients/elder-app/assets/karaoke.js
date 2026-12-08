@@ -269,17 +269,26 @@
     [head, badge, stage, tap, msg, audio].forEach(function (n) { rootEl.appendChild(n); });
     current.view = { head: head, badge: badge, who: who, line: line, next: next, tap: tap };
     say(T("loading"));
+    const mine = current;
     await syncClock();
     await refresh();
-    if (!current || current.id !== sessionId) return;
-    try {
-      for (const s of current.session.songs) current.songs[s.song_id] = await loadSong(s.song_id);
-      say("");
-    } catch (e) {
-      say(T("err_audio"), true);
-    }
-    current.timer = setInterval(refresh, POLL_MS);
+    if (current !== mine) return;
+    if (!mine.session) { say(T("err_audio"), true); return; }
+    // Play as soon as each song arrives (frame() shows the title of one still loading), rather
+    // than after the whole session has downloaded.
+    mine.timer = setInterval(refresh, POLL_MS);
     requestAnimationFrame(frame);
+    try {
+      for (const s of mine.session.songs) {
+        const loaded = await loadSong(s.song_id);
+        // Left while it downloaded: drop it quietly, there is nothing to report.
+        if (current !== mine) { URL.revokeObjectURL(loaded.url); return; }
+        mine.songs[s.song_id] = loaded;
+        say("");
+      }
+    } catch (e) {
+      if (current === mine) say(T("err_audio"), true);
+    }
   }
 
   async function refresh() {
