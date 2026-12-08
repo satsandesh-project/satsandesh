@@ -169,6 +169,49 @@ def test_the_song_list_is_for_admins_and_never_loads_recordings(client, admin, e
     assert len(items) == 1 and items[0]["has_audio"] is True and "audio" not in items[0]
 
 
+def _update_body(duration=90.0):
+    return {
+        "title": "राधे गोपाला",
+        "duration_s": duration,
+        "lines": [
+            {"t": 2.0, "end": 5.0, "phase": "lead", "text": "राधे गोपाला"},
+            {"t": 5.0, "end": 8.0, "phase": "you", "text": "राधे गोपाला"},
+        ],
+    }
+
+
+def test_an_admin_changes_a_songs_lyrics_and_sessions_see_it(
+    client, admin, moderator, elder
+) -> None:
+    song_id, other = _song(client, admin), _song(client, admin)
+    upcoming = _schedule(client, admin, [song_id, other]).json()
+    path = f"/karaoke/songs/{song_id}"
+    for headers in (_as(elder), _legacy(admin)):
+        assert client.put(path, json=_update_body(), headers=headers).status_code in (401, 403)
+    changed = client.put(path, json=_update_body(), headers=_as(moderator))
+    assert changed.status_code == 200, changed.text
+    song = SongOut.model_validate(client.get(path, headers=_legacy(elder)).json())
+    assert song.title == "राधे गोपाला" and song.lines[0].t == 2.0 and song.lines[1].words is None
+    assert song.language == "hi" and song.has_audio and song.duration_s == 90.0
+    session = client.get(f"/karaoke/sessions/{upcoming['id']}", headers=_legacy(elder)).json()
+    assert session["songs"][0]["title"] == "राधे गोपाला"
+    assert session["songs"][1]["offset_s"] == 90.0 + SONG_GAP_SECONDS
+
+
+def test_a_song_cannot_change_while_live_unknown_or_with_bad_lyrics(client, admin) -> None:
+    song_id = _song(client, admin)
+    path = f"/karaoke/songs/{song_id}"
+    bad = _update_body(duration=3.0)  # a line starts after the end
+    assert client.put(path, json=bad, headers=_as(admin)).status_code == 422
+    unknown = client.put(f"/karaoke/songs/{uuid.uuid4()}", json=_update_body(), headers=_as(admin))
+    assert unknown.status_code == 404
+    # An ended or cancelled session does not hold the song back; a live one does.
+    _schedule(client, admin, [song_id], start_in=timedelta(minutes=-5))
+    assert client.put(path, json=_update_body(), headers=_as(admin)).status_code == 200
+    _schedule(client, admin, [song_id], start_in=timedelta(seconds=-5))
+    assert client.put(path, json=_update_body(), headers=_as(admin)).status_code == 409
+
+
 # --- sessions ----------------------------------------------------------------------------------
 
 

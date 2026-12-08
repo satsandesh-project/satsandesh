@@ -99,32 +99,49 @@ class LyricLine(VersionedModel):
         return self
 
 
-class SongCreate(VersionedModel):
-    """The lyrics and facts of a new song, `POST /karaoke/songs`, moderators and admins only. The
-    recording follows in a second request, `PUT /karaoke/songs/{id}/audio`, as the raw file with
-    its type in `Content-Type` (one of SONG_AUDIO_TYPES, at most MAX_SONG_AUDIO_BYTES), the way
-    voice notes are uploaded. A song without its recording cannot be put in a session.
-
-    `language` is the language the bhajan is sung in, and the script its lyrics are written in
-    follows it. Lines must be in time order and start before `duration_s`. Not checked: a
-    line's `end` or a word's `e` past `duration_s`, or word times outside their line; a mistyped
-    timing only makes the white fill look wrong, so it is the uploader's to get right."""
+class _SongBody(VersionedModel):
+    """What a song's lyrics and length must satisfy, whether it is new or being changed: lines in
+    time order, each starting before `duration_s`. Not checked: a line's `end` or a word's `e` past
+    `duration_s`, or word times outside their line; a mistyped timing only makes the white fill
+    look wrong, so it is the uploader's to get right."""
 
     title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
-    language: str = Field(pattern=r"^[a-z]{2,3}$")
     duration_s: float = Field(gt=0, le=MAX_SONG_SECONDS)
     lines: list[LyricLine] = Field(min_length=1, max_length=MAX_LINES)
 
     _strip = field_validator("title")(_clean)
 
     @model_validator(mode="after")
-    def _lines_in_order_and_inside_the_song(self) -> SongCreate:
+    def _lines_in_order_and_inside_the_song(self) -> _SongBody:
         starts = [line.t for line in self.lines]
         if starts != sorted(starts):
             raise ValueError("lines must be in time order")
         if starts[-1] >= self.duration_s:
             raise ValueError("every line must start before the song ends")
         return self
+
+
+class SongCreate(_SongBody):
+    """The lyrics and facts of a new song, `POST /karaoke/songs`, moderators and admins only. The
+    recording follows in a second request, `PUT /karaoke/songs/{id}/audio`, as the raw file with
+    its type in `Content-Type` (one of SONG_AUDIO_TYPES, at most MAX_SONG_AUDIO_BYTES), the way
+    voice notes are uploaded. A song without its recording cannot be put in a session.
+
+    `language` is the language the bhajan is sung in, and the script its lyrics are written in
+    follows it."""
+
+    language: str = Field(pattern=r"^[a-z]{2,3}$")
+
+
+class SongUpdate(_SongBody):
+    """`PUT /karaoke/songs/{id}`, moderators and admins only: replace a song's title, lyrics and
+    length, all three at once (the organiser re-timed it, or fixed a word). The language and the
+    recording stay; a new recording still goes to `PUT /karaoke/songs/{id}/audio`. Answers the
+    song as `SongOut`.
+
+    Every session that has the song plays the new lyrics from then on, and a changed length moves
+    the songs after it in those sessions. So it is refused with 409 while a session with the song
+    is live (its timeline is fixed then); 404 for an unknown song."""
 
 
 class SongSummary(VersionedModel):

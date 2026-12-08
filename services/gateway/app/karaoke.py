@@ -6,7 +6,7 @@ works out where it is (`GET /karaoke/time` gives them the server's clock). The s
 from the clock on every read; only a cancellation is stored. An admin may start a session now (it
 begins a few seconds later, so the phones count down together) or cancel it.
 
-Who may do what: adding songs and their recordings, listing all songs, scheduling, starting early,
+Who may do what: adding songs and their recordings, changing a song's lyrics, listing all songs, scheduling, starting early,
 cancelling and deciding suggestions need a site moderator or admin with a **signed** token (the same
 rule as the satsang routes, `app.satsang.require_moderator`). Reading sessions, songs, recordings and
 the clock, and suggesting, need only to be signed in. Nothing here is scoped to a circle.
@@ -38,6 +38,7 @@ from contracts.chat.karaoke import (
     SongList,
     SongOut,
     SongSummary,
+    SongUpdate,
     SuggestionCreate,
     SuggestionDecision,
     SuggestionList,
@@ -218,6 +219,44 @@ def add_song(
     db.add(row)
     db.commit()
     logger.info("karaoke song %s added", row.id)
+    return _song_out(db, row)
+
+
+@router.put("/songs/{song_id}", response_model=SongOut)
+def update_song(
+    song_id: str,
+    body: SongUpdate,
+    _caller: DbUser = Depends(require_moderator),
+    db: Session = Depends(get_db),
+) -> SongOut:
+    """Replace a song's title, lyrics and length. Sessions read the song on every request, so
+    the ones that have it pick the change up; a changed length moves the songs after it, which is
+    why a song in a live session cannot be changed. The song row is locked so a concurrent edit
+    waits for this one."""
+    row = db.execute(
+        select(KaraokeSong).where(KaraokeSong.id == _uuid_or_404(song_id, "Song")).with_for_update()
+    ).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Song not found")
+    now = _now()
+    sessions = db.execute(
+        select(KaraokeSession)
+        .join(KaraokeSessionSong, KaraokeSessionSong.session_id == KaraokeSession.id)
+        .where(
+            KaraokeSessionSong.song_id == row.id,
+            KaraokeSession.cancelled_at.is_(None),
+            KaraokeSession.start_at <= now,
+        )
+        .distinct()
+    ).scalars()
+    for session in sessions:
+        if _session_out(db, session, now).status is SessionStatus.LIVE:
+            raise HTTPException(status_code=409, detail="The song is playing in a live session now")
+    row.title = body.title
+    row.duration_s = body.duration_s
+    row.lines = [line.model_dump(mode="json", exclude={"contract_version"}) for line in body.lines]
+    db.commit()
+    logger.info("karaoke song %s changed", row.id)
     return _song_out(db, row)
 
 

@@ -1,0 +1,23 @@
+{
+  "contract_version": "0.14.0",
+  "title": "Radhe Govinda Radhe Gopala",
+  "duration_s": 164.0,
+  "lines": [
+    {
+      "contract_version": "0.14.0",
+      "t": 6.0,
+      "end": 11.6,
+      "phase": "lead",
+      "text": "राधे गोविंदा राधे गोपाला साईं",
+      "words": null
+    },
+    {
+      "contract_version": "0.14.0",
+      "t": 11.9,
+      "end": 17.5,
+      "phase": "you",
+      "text": "राधे गोविंदा राधे गोपाला साईं",
+      "words": null
+    }
+  ]
+}
