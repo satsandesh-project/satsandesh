@@ -6,9 +6,9 @@ Open source, self-hosted, built as seva. No advertising, no engagement traps, no
 
 Licensed under the [Apache License 2.0](LICENSE).
 
-> **Status: in development, not yet piloted.** Month 3 of a 3-month build. On `main`: text and voice
-> messages with translation and moderation, bhajan rooms and satsang sessions. The admin console is
-> not deployed yet.
+> **Status: in development, not yet piloted.** The planned 3-month build (Aug–Nov 2026) has ended;
+> development continues. On `main`: text and voice messages with translation and moderation, the
+> moderator and admin console, and satsang scheduling. The admin console is not deployed yet.
 
 ---
 
@@ -121,18 +121,25 @@ satsandesh/
 
 ## Status
 
-Month 3 of 3 (started 2026-08-17). Not yet piloted. On `main` today:
+The planned three months (from 2026-08-17) have ended; development continues. Not yet piloted.
+On `main` today:
 
 - **Messaging** — text and voice through `services/gateway/`, with HTTPS via Caddy and
   signed session tokens behind `AUTH_MODE`.
-- **Language bridge** — `services/ai/`: IndicConformer ASR with language detection and
-  denoising, translation through an English pivot, and speech for the receiver.
-- **Stewardship** — every message is screened; holds go to the moderator queue in
-  `clients/admin-console/` (release/block, audit trail). The gateway's `/admin/*` routes
-  for members, circles and announcements are merged; their console pages are in review.
-- **Sessions** — bhajan rooms (single-lead floor, LiveKit) and satsang sessions.
-- **Elder app** — `clients/elder-app/`: language choice, held-message notices, the original
-  voice and text shown alongside translations.
+- **Language bridge** — `services/ai/`: speech recognition with language detection,
+  translation through an English pivot, and speech for the receiver. IndicConformer (Telugu
+  and Hindi) is opt-in and not on staging; denoising is off by default.
+- **Stewardship** — when the AI services run (`docker-compose.ai.yml`), every message is
+  screened by the moderation classifier; holds go to the moderator queue in `clients/admin-console/` (release/block, audit trail, usable on a phone).
+  The console's Members, Circles and Announcements pages, on the gateway's `/admin/*`
+  routes, are merged.
+- **Bhajan** — the bhajan-room contract, gateway and LiveKit setup are merged, but the room
+  screen never was and nothing is deployed. Live rooms are being replaced by karaoke
+  sessions (in review).
+- **Satsang** — scheduling and ingest, with an admin page in the elder app; the listener
+  screen and the reminder are not merged.
+- **Elder app** — `clients/elder-app/`: language choice (Telugu, Hindi or English interface),
+  held-message notices, the original voice and text shown alongside translations.
 
 Not done yet: the admin console is not deployed, appeals, single-use sign-in links, and
 the pilot. What ships each sprint and who is blocked on whom: `docs/work-breakdown.md`.
