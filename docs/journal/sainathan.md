@@ -659,3 +659,25 @@ alone; not this change.
 375px (2x, touch) and 1440px: no sideways scroll, list/review/back behave as described at each width.
 
 **Where it ran:** local.
+
+## 2026-12-02 — The date baked into test_job_due_time.py (CI fix, M2's test)
+
+**Asked for:** a fix PR for the test that has failed `gateway-tests` on every branch since
+2026-10-20 12:00 UTC (reported on #169 on 2026-10-20; no reply in six weeks).
+
+**Produced:** one line in `services/gateway/tests/test_job_due_time.py`: the frozen clock's start `T0`
+is now a day ahead of the real clock instead of the fixed 2026-10-20 12:00 UTC, with a comment saying
+why it must lie after the database's real `now()`. No production code changed.
+
+**Corrected:** nothing in the change. Locally, other job-queue tests failed at random on this Windows
+laptop, with and without the change: Python's clock here can read a few milliseconds behind Postgres'
+`now()`, so a job stamped with the database's "now" is briefly not yet due. CI runs on Linux, where they
+passed on 2026-10-17; not this PR's business.
+
+**Decided differently:** fixed T0 rather than giving the "ready" job `next_attempt_at=T0`, which would
+stop that test exercising the default (server-default) path it is about.
+
+**Verified by:** the fixed test against a real, migrated Postgres 16: 10/10 passes with the change,
+10/10 failures without it; ruff clean. CI's gateway-tests is the full-suite check.
+
+**Where it ran:** local.
