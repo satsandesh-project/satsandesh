@@ -130,9 +130,9 @@ On `main` today:
   translation through an English pivot, and speech for the receiver. IndicConformer (Telugu
   and Hindi) is opt-in and not on staging; denoising is off by default.
 - **Stewardship** — when the AI services run (`docker-compose.ai.yml`), every message is
-  screened by the moderation classifier; holds go to the moderator queue in `clients/admin-console/` (release/block, audit trail, usable on a phone).
-  The console's Members, Circles and Announcements pages, on the gateway's `/admin/*`
-  routes, are merged.
+  screened by the moderation classifier; holds go to the moderator queue in
+  `clients/admin-console/` (release/block, audit trail, usable on a phone). The console's
+  Members, Circles and Announcements pages, on the gateway's `/admin/*` routes, are merged.
 - **Bhajan** — the bhajan-room contract, gateway and LiveKit setup are merged, but the room
   screen never was and nothing is deployed. Live rooms are being replaced by karaoke
   sessions (in review).
