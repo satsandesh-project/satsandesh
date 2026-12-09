@@ -289,6 +289,14 @@ elapsed time and never stop the run.
   a 30 s note) as met/missed, a labelled comparison with the earlier numbers on `main`, and what
   it does not show. It names no files and contains no transcripts, so it can be committed.
 
+Start the services as their READMEs say, each on its own port (set `HF_TOKEN` in the shell only;
+it is never written to the report), with `PYTHONPATH` at the repo root and `HF_HUB_OFFLINE=1`:
+`ASR_PORT=8002` for `speech.app`; `ASR_PORT=8006 DECODE_MODE=ctc` and
+`ASR_PORT=8007 DECODE_MODE=rnnt` for two `speech_indicconformer.app`; `mt.app` on 8004
+(`MT_PORT`); `render.app` on 8005 (`RENDER_PORT`). Each is
+`python -m uvicorn <module>:app --port <port>`, run from `services/ai`. The default output is
+`docs/AI_LATENCY_REPORT.md` at the repo root, whatever the working directory.
+
 ```powershell
 cd services/ai
 $env:PYTHONPATH = "..\.."

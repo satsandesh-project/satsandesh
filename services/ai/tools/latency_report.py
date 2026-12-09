@@ -63,6 +63,8 @@ if str(_REPO_ROOT) not in sys.path:
 from services.ai.tools.asr_compare import PERCENTILE_MIN_RUNS, cpu_model
 
 CONTRACT_VERSION = "0.1.0"
+# Anchored to the repo root, not the working directory: the README runs the tool from services/ai.
+DEFAULT_OUT = _REPO_ROOT / "docs" / "AI_LATENCY_REPORT.md"
 LANGS = ("en", "hi", "te")
 TARGET_P90_S = 10.0
 TARGET_NOTE_S = 30.0
@@ -988,7 +990,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--with-moderation", action="store_true", help="also time /v1/moderate")
     p.add_argument("--timeout", type=float, default=300.0, help="per-request timeout, seconds")
-    p.add_argument("--out", type=Path, default=Path("docs/AI_LATENCY_REPORT.md"))
+    p.add_argument("--out", type=Path, default=DEFAULT_OUT, help=f"default: {DEFAULT_OUT}")
     for key, default in DEFAULT_URLS.items():
         p.add_argument(
             f"--{key}-url" if key != "whisper" else "--asr-url",

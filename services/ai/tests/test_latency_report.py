@@ -449,3 +449,11 @@ def test_url_flags_override_env_which_overrides_defaults(monkeypatch: pytest.Mon
     assert urls["mt"] == "http://10.0.0.1:9"
     assert urls["render"] == "http://h:1"
     assert urls["whisper"] == lr.DEFAULT_URLS["whisper"]
+
+
+def test_default_out_is_the_repo_docs_folder_whatever_the_working_directory() -> None:
+    args = lr.build_parser().parse_args(["--audio-dir", "x"])
+    assert args.out == lr.DEFAULT_OUT
+    assert args.out.is_absolute()
+    assert args.out.parts[-2:] == ("docs", "AI_LATENCY_REPORT.md")
+    assert (args.out.parent.parent / "contracts" / "ai").is_dir()
