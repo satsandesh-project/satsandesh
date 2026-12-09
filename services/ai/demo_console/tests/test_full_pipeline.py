@@ -546,3 +546,62 @@ def test_launcher_never_prints_the_token(
     assert started_ports == {8002, 8004, 8005, 8006}
     assert all(e["HF_TOKEN"] == FAKE_TOKEN for e in spawned_envs)
     assert all(e["HF_HUB_OFFLINE"] == "1" for e in spawned_envs)
+
+
+def test_last_line_prefers_the_cause_over_uvicorn_noise(tmp_path: Path) -> None:
+    log = tmp_path / "render.log"
+    log.write_text(
+        "INFO:     Started server process [1]\n"
+        "SettingsError: HF_TOKEN is required (the en-indic MT model is gated)\n"
+        "ERROR:    Application startup failed. Exiting.\n",
+        encoding="utf-8",
+    )
+    assert (
+        start_demo._last_line(log)
+        == "SettingsError: HF_TOKEN is required (the en-indic MT model is gated)"
+    )
+    assert start_demo._last_line(tmp_path / "missing.log") == "(no log)"
+    empty = tmp_path / "empty.log"
+    empty.write_text("INFO: only noise\n", encoding="utf-8")
+    assert start_demo._last_line(empty) == "(empty log)"
+
+
+def test_launcher_exits_nonzero_and_prints_reason_when_a_service_dies(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.setattr(start_demo, "LOG_DIR", tmp_path)
+    stopped: list[int] = []
+
+    class DeadProc:
+        returncode = 3
+
+        def poll(self):
+            return 3
+
+        def terminate(self):
+            stopped.append(1)
+
+        def wait(self, timeout=None):
+            return 3
+
+        def kill(self):
+            pass
+
+    def fake_popen(cmd, **kwargs):
+        kwargs["stdout"].write(
+            b"SettingsError: HF_TOKEN is required for the demo\n"
+            b"ERROR:    Application startup failed. Exiting.\n"
+        )
+        kwargs["stdout"].flush()
+        return DeadProc()
+
+    monkeypatch.setattr(start_demo.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(start_demo, "_http_status", lambda url, timeout=2.0: None)
+    monkeypatch.setattr(start_demo, "_python_exe", lambda: "python")
+    assert start_demo.main(["--no-browser", "--asr-en", "off"]) == 1
+    out = capsys.readouterr().out
+    assert "exited (code 3) before becoming ready" in out
+    assert "Reason: SettingsError: HF_TOKEN is required for the demo" in out
+    assert "Demo is NOT ready" in out
+    assert "DEMO READY" not in out

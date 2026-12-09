@@ -212,6 +212,7 @@ the latency of the extra pass. 0.5 is a conservative guess, not a measured value
 the default needs a labelled en/hi/te set run through both modes.
 
 **Out of scope:** `speech_indicconformer` needs a hint and cannot detect; it is unchanged.
+
 ## 15. Demo console records in the browser as a 16 kHz PCM16 WAV, not MediaRecorder
 
 **Context:** the demo console needs the audience-facing laptop's own microphone, not the console PC's. `MediaRecorder` is the obvious browser API, but it produces webm/opus, and `contracts/ai/common.py` `AudioFormat` carries only `wav_pcm16`, `ogg_opus` and `mp3`. There is no `webm_opus`.
