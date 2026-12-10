@@ -682,6 +682,29 @@ stop that test exercising the default (server-default) path it is about.
 
 **Where it ran:** local.
 
+## 2026-12-09 — A circle's ID, to share, on the console's Circles page (follow-up to #132)
+
+**Asked for:** a way for an admin to give out a circle's ID, so elders can join it themselves with
+the app's "Join a circle" (`POST /circles/{id}/join`, PR #32). An admin-made circle has no members, so
+nobody could see its ID anywhere.
+
+**Produced:** a "Share this circle" section in the opened circle: the ID in a read-only field, a Copy ID
+button (`rx.set_clipboard`) that also says what was copied and what the person does in the app, and a
+line that anyone with the ID can join and it cannot be changed. Two tests.
+
+**Corrected:** Chrome at 375px showed the ID cut off on screen (the copy was always whole); the field's
+text now scales with the width, so all 36 characters show from 320px up.
+
+**Decided differently:** no QR here, and no expiry: the ID is a permanent, unrevocable join secret that
+works for announcement circles too, and self-joins are not audited. Expiring invite codes belong with
+the single-use sign-in claim.
+
+**Verified by:** 126 console tests (both new ones fail without the change); ruff clean; Chrome at 320,
+375, 768 and 1440px: the field shows the circle's ID, Copy ID puts exactly that ID on the clipboard, the
+message appears, no sideways scroll.
+
+**Where it ran:** local.
+
 ## 2026-12-10 — Sign-in QR on the console's Members page (the claim's console half)
 
 **Asked for:** the console side of the single-use sign-in claim: a button per person that shows a QR an
