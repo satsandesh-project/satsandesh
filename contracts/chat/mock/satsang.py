@@ -177,6 +177,15 @@ def list_sessions_for_console(
     return SatsangSessionAdminList(items=[_admin_view(r) for r in rows])
 
 
+@router.get("/{session_id}", response_model=SatsangSessionPublic)
+def get_session(session_id: str) -> SatsangSessionPublic:
+    """One satsang as an elder sees it, in ANY status (the list leaves out `ended`): how the listen
+    screen learns that the satsang it is playing has ended or been called off, instead of guessing
+    from its absence in the list. Declared after `/manage`, so that path keeps its own route. An
+    unknown or malformed id is 404."""
+    return _elder_view(_row(session_id))
+
+
 @router.post("/{session_id}/cancel", response_model=SatsangSessionOut)
 def cancel_session(
     session_id: str,

@@ -589,6 +589,12 @@ test fails with the original bug put back.
 
 **Where it ran:** local.
 
+---
+
+## 2026-10-08 — Organisation admin: contract, migration, API, console (Week 9 · PRs #127, #131, #132)
+
+One line: asked Claude for the full-stack admin feature (members, circles, announcements, `admin_actions` log) as small PRs; it wrote `/admin/*` so that a bare admin UUID was enough to act as the admin under the default legacy auth, which I caught only while reviewing #125 and fixed before the API PR opened (signed token only, with a test); its mock also logged a retried announcement twice, found only by running one test suite over the mock and the console's sample data; and its ~55 database tests first ran in CI, not here (no Postgres), where they passed (971).
+
 ## 2026-10-17 — Console tests in CI (Week 9 · CI PR)
 
 **Asked for:** the moderator / organisation console's tests run in CI; they only ever ran locally.
@@ -631,5 +637,47 @@ until #147 two days later. So contract, gateway lists and migration land togethe
 list-equality test; 3 of the 4 new mock tests fail with the mock change removed (the fourth, "no
 key in the log", passes vacuously then); `alembic heads` is one; the offline SQL for upgrade and
 downgrade checked by eye. **Not verified:** against a real Postgres -- CI's gateway-tests does that.
+
+**Where it ran:** local.
+
+## 2026-10-17 — Review queue on a phone (Week 9 · follow-up to #132)
+
+**Asked for:** the review-queue page fixed at phone width, as promised in a #132 comment.
+
+**Produced:** below 768px the queue and the review take turns on the screen (a "Back to the queue"
+button returns), the original and the English pivot stack instead of two 50% columns, and the
+header wraps. Desktop unchanged. One state action (`back_to_queue`), one test.
+
+**Corrected:** my first version passed Radix-style `{"initial", "sm"}` values to `display`, which
+Reflex emits as plain CSS (invalid); and a breakpoint value cannot depend on state. Each pane now
+carries `data-open` and a phone-only CSS rule reads it.
+
+**Decided differently:** the "Original ()" label (the chat mock sends no original language) is left
+alone; not this change.
+
+**Verified by:** 37 console tests; ruff clean on the two files; Playwright with the local Chrome at
+375px (2x, touch) and 1440px: no sideways scroll, list/review/back behave as described at each width.
+
+**Where it ran:** local.
+
+## 2026-12-02 — The date baked into test_job_due_time.py (CI fix, M2's test)
+
+**Asked for:** a fix PR for the test that has failed `gateway-tests` on every branch since
+2026-10-20 12:00 UTC (reported on #169 on 2026-10-20; no reply in six weeks).
+
+**Produced:** one line in `services/gateway/tests/test_job_due_time.py`: the frozen clock's start `T0`
+is now a day ahead of the real clock instead of the fixed 2026-10-20 12:00 UTC, with a comment saying
+why it must lie after the database's real `now()`. No production code changed.
+
+**Corrected:** nothing in the change. Locally, other job-queue tests failed at random on this Windows
+laptop, with and without the change: Python's clock here can read a few milliseconds behind Postgres'
+`now()`, so a job stamped with the database's "now" is briefly not yet due. CI runs on Linux, where they
+passed on 2026-10-17; not this PR's business.
+
+**Decided differently:** fixed T0 rather than giving the "ready" job `next_attempt_at=T0`, which would
+stop that test exercising the default (server-default) path it is about.
+
+**Verified by:** the fixed test against a real, migrated Postgres 16: 10/10 passes with the change,
+10/10 failures without it; ruff clean. CI's gateway-tests is the full-suite check.
 
 **Where it ran:** local.
