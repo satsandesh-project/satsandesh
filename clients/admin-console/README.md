@@ -32,6 +32,7 @@ the environment, not by editing code:
 | `CONSOLE_GATEWAY_URL` | e.g. `http://localhost:8002` — gateway only |
 | `CONSOLE_GATEWAY_TOKEN` | the Bearer token — gateway only; never shown in the UI or in an error |
 | `CONSOLE_GATEWAY_HEADERS` | optional JSON object of extra headers |
+| `CONSOLE_ELDER_APP_URL` | the elder app's web address, e.g. `https://app.example.org`; the Members page's sign-in QR opens `<it>/#claim=<code>`, and without it no QR is made |
 
 A bad value fails at startup naming the variable, not on the first click.
 (The previous version of this README said swapping to the gateway was "a

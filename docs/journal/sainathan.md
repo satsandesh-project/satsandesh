@@ -681,3 +681,26 @@ stop that test exercising the default (server-default) path it is about.
 10/10 failures without it; ruff clean. CI's gateway-tests is the full-suite check.
 
 **Where it ran:** local.
+
+## 2026-12-10 — Sign-in QR on the console's Members page (the claim's console half)
+
+**Asked for:** the console side of the single-use sign-in claim: a button per person that shows a QR an
+elder's phone can sign in with, replacing the 30-day token #132 removed.
+
+**Produced:** "Sign-in QR" beside each name on `/members`. It calls `POST /admin/users/{id}/claim`
+(`issue_claim` on both data sources) and shows a box: the QR of `<CONSOLE_ELDER_APP_URL>/#claim=<code>`,
+"works once, until <date>", the link with a Copy button, and a warning to send it only to that person.
+Done (or opening the page again) forgets the code; it is never put in a message. No app address set, or
+not an http(s) one: no code is made (it would be a live code for nobody). Docs: the settings table and
+the org README. 11 new tests (125 -> 136); my #132 guard test now also checks the QR path never asks for a session
+token.
+
+**Corrected:** Chrome showed the box appearing 1,000–1,300 px above the screen after the press (the
+button is far down the list, the box at the top), so the press looked like nothing. The page now
+scrolls to it.
+
+**Verified by:** 136 console tests (the new ones failed first); ruff clean; Chrome at 375 and 1440 px
+on the sample data: the link has the right shape, the QR is drawn at 280 px and is on screen after the
+press, Copy puts exactly the link on the clipboard, Done hides it, no sideways scroll.
+
+**Where it ran:** local.
