@@ -198,9 +198,6 @@ def home_card() -> rx.Component:
                 "width": "100%",
                 "aspect_ratio": "1 / 1",
                 "display": "block",
-                "border_radius": "20%",
-                "object_fit": "cover",
-                "overflow": "hidden",
             },
         ),
         rx.text(

@@ -4205,15 +4205,12 @@ def help_page() -> rx.Component:
     )
 
 
-# The picture files have square white corners around the rounded green tile; rounding the box to
-# the tile's own radius (about a fifth of its width) and clipping hides them at any size.
+# The picture files are transparent outside the rounded green tile (no white corners), so the
+# picture is shown as it is, at any size.
 ICON_STYLE = {
     "width": "100%",
     "aspect_ratio": "1 / 1",
     "display": "block",
-    "border_radius": "20%",
-    "object_fit": "cover",
-    "overflow": "hidden",
 }
 
 
