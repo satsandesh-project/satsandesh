@@ -161,7 +161,9 @@
   }
   function when(iso) {
     try {
-      return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      // Day, date and time in the language of the app: Hindi and Telugu names for the day and month.
+      const locale = lang === "hi" ? "hi-IN" : lang === "te" ? "te-IN" : "en-IN";
+      return new Date(iso).toLocaleString(locale, { hour12: true, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     } catch (e) { return iso; }
   }
 
