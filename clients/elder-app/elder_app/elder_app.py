@@ -2973,8 +2973,8 @@ def your_id_card() -> rx.Component:
             },
         ),
         style={
-            "flex": "1 1 0",
             "min_width": "0",
+            "align_self": "stretch",
             "padding": "10px 12px",
             "background": COLOR["green_tint"],
             "border_radius": "18px",
@@ -2984,19 +2984,21 @@ def your_id_card() -> rx.Component:
     )
 
 
-def id_and_bhajan_row() -> rx.Component:
-    """The bhajan tile (as big as the Chats and Group chats tiles) and the "Your ID" card, side by
-    side. A row that never wraps, so the tile stays beside the card on a phone, a tablet and a
-    computer alike."""
+def home_grid() -> rx.Component:
+    """Bhajan tile, "Your ID" card, Chats and Group chats on ONE two-column grid, so the tiles line
+    up with each other on a phone, a tablet and a computer. The columns are equal and shrink with
+    the screen; nothing wraps into a different shape."""
     return rx.box(
         karaoke_home_card(),
         your_id_card(),
+        chat_tile("/chat_icon.png", State.t["menu_chats"], "chats"),
+        chat_tile("/group_chat_icon.png", State.t["menu_groups"], "groups"),
         style={
-            "display": "flex",
-            "flex_wrap": "nowrap",
-            "align_items": "stretch",
-            "gap": "16px",
-            "margin": "16px 20px 0",
+            "display": "grid",
+            "grid_template_columns": "repeat(2, minmax(0, 1fr))",
+            "gap": "20px 16px",
+            "align_items": "start",
+            "margin": "20px 20px 28px",
         },
     )
 
@@ -4203,13 +4205,25 @@ def help_page() -> rx.Component:
     )
 
 
+# The picture files have square white corners around the rounded green tile; rounding the box to
+# the tile's own radius (about a fifth of its width) and clipping hides them at any size.
+ICON_STYLE = {
+    "width": "100%",
+    "aspect_ratio": "1 / 1",
+    "display": "block",
+    "border_radius": "20%",
+    "object_fit": "cover",
+    "overflow": "hidden",
+}
+
+
 def chat_tile(src: str, label: rx.Var, page: str) -> rx.Component:
     """A big picture with its name under it; the whole tile opens that page."""
     return rx.box(
         rx.image(
             src=src,
             alt=label,
-            style={"width": "100%", "aspect_ratio": "1 / 1", "display": "block", "border_radius": "22px"},
+            style=ICON_STYLE,
         ),
         rx.text(
             label,
@@ -4225,21 +4239,7 @@ def chat_tile(src: str, label: rx.Var, page: str) -> rx.Component:
         ),
         on_click=lambda: State.go_page(page),
         custom_attrs={"role": "button", "tabIndex": "0", "aria-label": label},
-        style={"flex": "1 1 0", "min_width": "0", "max_width": "240px", "cursor": "pointer"},
-    )
-
-
-def chat_tiles() -> rx.Component:
-    return rx.box(
-        chat_tile("/chat_icon.png", State.t["menu_chats"], "chats"),
-        chat_tile("/group_chat_icon.png", State.t["menu_groups"], "groups"),
-        style={
-            "display": "flex",
-            "flex_wrap": "nowrap",
-            "justify_content": "center",
-            "gap": "16px",
-            "margin": "20px 20px 28px",
-        },
+        style={"min_width": "0", "cursor": "pointer"},
     )
 
 
@@ -4312,7 +4312,7 @@ def home_screen() -> rx.Component:
                 ("groups", rx.fragment(page_title("menu_groups"), circle_list())),
                 ("settings", rx.fragment(page_title("menu_settings"), settings_card())),
                 ("help", rx.fragment(page_title("menu_help"), help_page())),
-                rx.fragment(thought_card(), id_and_bhajan_row(), chat_tiles()),
+                rx.fragment(thought_card(), home_grid()),
             ),
             style={"flex": "1", "min_height": "0", "overflow_y": "auto"},
         ),

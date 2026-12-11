@@ -194,7 +194,14 @@ def home_card() -> rx.Component:
         rx.image(
             src="/bhajan_icon.png",
             alt=label,
-            style={"width": "100%", "aspect_ratio": "1 / 1", "display": "block", "border_radius": "22px"},
+            style={
+                "width": "100%",
+                "aspect_ratio": "1 / 1",
+                "display": "block",
+                "border_radius": "20%",
+                "object_fit": "cover",
+                "overflow": "hidden",
+            },
         ),
         rx.text(
             label,
@@ -211,9 +218,7 @@ def home_card() -> rx.Component:
         title=label,
         aria_label=label,
         style={
-            "flex": "1 1 0",
             "min_width": "0",
-            "max_width": "240px",
             "display": "block",
             "text_decoration": "none",
         },
