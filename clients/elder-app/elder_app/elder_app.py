@@ -1242,6 +1242,42 @@ window.__satsandeshWsInit = true;
     }
   }
 
+  // ---- Sound on this phone: the phone's own voice, and quiet hours -------------------------
+  // "Read messages aloud" speaks a new text message from someone else in the phone's own voice
+  // (no server needed); quiet hours silence it and the automatic playing of voice messages.
+  function inQuietHours() {
+    const p = window.__satPrefs || {};
+    if (!p.qs || !p.qe) return false;
+    const a = String(p.qs).split(":"), b = String(p.qe).split(":");
+    const start = parseInt(a[0], 10) * 60 + parseInt(a[1] || "0", 10);
+    const end = parseInt(b[0], 10) * 60 + parseInt(b[1] || "0", 10);
+    if (isNaN(start) || isNaN(end) || start === end) return false;
+    const now = new Date();
+    const m = now.getHours() * 60 + now.getMinutes();
+    return start < end ? m >= start && m < end : m >= start || m < end;
+  }
+  window.__satInQuietHours = inQuietHours;
+
+  function speakAloud(text, lang) {
+    try {
+      if (!window.speechSynthesis || !text) return;
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = { hi: "hi-IN", te: "te-IN", en: "en-IN" }[lang] || "en-IN";
+      u.rate = currentSpeed();
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function readAloudNewMessage(data) {
+    const prefs = window.__satPrefs || {};
+    if (prefs.tts === false || inQuietHours()) return;
+    if (data.author_id === window.__satUserId || data.kind !== "text") return;
+    const mine = prefs.lang || "en";
+    const rendering = (data.renderings || []).find((r) => r.language === mine);
+    if (rendering && rendering.text) speakAloud(rendering.text, mine);
+    else speakAloud(data.text, data.source_lang || mine);
+  }
+
   function handleFrame(frame) {
     if (frame.type === "message.ack") {
       const data = frame.data;
@@ -1267,10 +1303,12 @@ window.__satsandeshWsInit = true;
         data.author_id !== window.__satUserId &&
         data.kind === "voice" &&
         window.__satPrefs &&
-        window.__satPrefs.autoplay
+        window.__satPrefs.autoplay &&
+        !inQuietHours()
       ) {
         window.__satAutoplayKey = data.id;
       }
+      readAloudNewMessage(data);
       upsertMessage(contactId, {
         id: data.id,
         author_id: data.author_id,
@@ -2181,6 +2219,8 @@ class State(rx.State):
             "autoplay": self.autoplay_input,
             "ui": self.language,
             "locked": self.lang_locked,
+            "qs": self.quiet_hours_start_input,
+            "qe": self.quiet_hours_end_input,
         }
         return rx.call_script(SYNC_PREFS_JS_TEMPLATE % {"prefs": json.dumps(prefs)})
 
@@ -2647,6 +2687,7 @@ class State(rx.State):
             self.settings_saved = True
         else:
             self.settings_error = True
+        return self._sync_prefs()
 
     # -- Audio labels: tap-and-hold to hear a button read aloud -----------
     # (GET /audio-labels/{label}, services/gateway/app/audio_labels.py --
