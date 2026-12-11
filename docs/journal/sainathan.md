@@ -704,3 +704,33 @@ the single-use sign-in claim.
 message appears, no sideways scroll.
 
 **Where it ran:** local.
+
+## 2026-12-11 — The admin console deployed with the stack (promised in my #150 review)
+
+**Asked for:** the console in a compose file, so it can run on the server; I promised
+`docker-compose.console.yml` and the routing in one change.
+
+**Produced:** `clients/admin-console/Dockerfile` (repo-root context, its own `.dockerignore`),
+`docker-compose.console.yml` (the console plus its own Caddy, `console-proxy`) and
+`infra/caddy/Caddyfile.console`: HTTPS only from Caddy's internal CA, a username and bcrypt-hashed
+password from `.env`, one host port (8444). The console calls the gateway inside the network, so
+`/admin*` stays off the elder app's Caddy; `infra/caddy/Caddyfile` and the TLS overlay are unchanged.
+A runbook (`DEPLOY.md`) and 11 tests that pin those properties.
+
+**Corrected:** two things only a browser showed. Reflex's frontend drops the port from a `localhost`
+backend on an HTTPS page, so the console could not connect (the runbook now says use `127.0.0.1`);
+and Granian ignores `X-Forwarded-Proto`, so `/members` redirected to `http://` on an HTTPS-only port
+(the proxy now rewrites that `Location` header).
+
+**Decided differently:** a separate Caddy, not a site in the shared Caddyfile: the TLS overlay derives
+its config from that file, and a second site there would have meant editing its entrypoint. The
+image does not switch TLS verification off as the elder app's does; the runbook says how to trust a
+network's certificate instead.
+
+**Verified by:** a real stack in Docker on this laptop (Postgres, gateway, console, proxy, built from
+this branch): 401 without or with a wrong password, 200 with it; the root certificate trusted, and
+refused without it; plain HTTP refused; Chrome through the proxy shows the queue and Members from the
+gateway, adds a person, and `admin_actions` records it as the console's admin. 137 console tests
+(11 new; each fails when its property is removed, 11 of 11).
+
+**Where it ran:** local.
