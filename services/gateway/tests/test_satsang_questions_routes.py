@@ -649,6 +649,48 @@ def test_the_streams_own_end_hook_also_leaves_open_questions_unanswered(
     assert [q.id for q in listed.items] == [cleared.id]
 
 
+def test_no_get_route_under_a_satsangs_questions_returns_a_key_or_a_user_id(
+    client, db_session, swami, mod, anand, fake
+):
+    """Enumerated from the OpenAPI schema, so a GET added later is covered. The same walk as
+    tests/test_satsang_routes.py makes for keys, with a real cleared spoken question so that every
+    route answers 200, and on the SERIALIZED text: OPEN_QUESTIONS #25 was a read path that returned
+    something it held."""
+    from app.main import app
+
+    row = _satsang(db_session, swami, mod, key="the-stream-key")
+    media = _upload(db_session, anand)
+    asked = _asked(client, row, anand, **_voice(media))
+    _process(db_session, asked)
+    gets = sorted(
+        p
+        for p, ops in app.openapi()["paths"].items()
+        if p.startswith("/sessions") and "/questions" in p and "get" in ops
+    )
+    assert len(gets) >= 3, f"the question reads are not all being walked: {gets}"
+    for path in gets:
+        url = path.replace("{session_id}", str(row.id)).replace("{question_id}", asked.id)
+        resp = client.get(url, headers=_as(swami if not path.endswith("/mine") else anand))
+        assert resp.status_code == 200, (path, resp.text)
+        body = resp.text
+        assert "the-stream-key" not in body and _hash("the-stream-key") not in body, path
+        for person in (swami, mod, anand):
+            assert str(person.id) not in body, path
+
+
+def test_main_py_gained_only_the_questions_import_the_router_and_one_handler_call():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "app" / "main.py").read_text(encoding="utf8")
+    lines = [ln for ln in source.splitlines() if "satsang_questions" in ln]
+    assert len(lines) == 4, lines  # the two imports, the router, the handler
+    assert sum("register_handler(" in ln for ln in lines) == 1
+    assert sum("include_router(" in ln for ln in lines) == 1
+    # at module level, not inside the lifespan: register_handler raises on a second registration
+    call = next(ln for ln in lines if "register_handler(" in ln)
+    assert not call.startswith((" ", "\t"))
+
+
 # --- a job that never finishes -------------------------------------------------------------------
 
 
