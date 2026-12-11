@@ -49,7 +49,9 @@ AUTHED = {"satsang_admin_token": TOKEN}
 # ---------------------------------------------------------------------------------------------
 
 
-def run_js(steps, dom=None, storage=None, fetches=None, tz="UTC", clipboard_fails=False):
+def run_js(
+    steps, dom=None, storage=None, fetches=None, tz="UTC", clipboard_fails=False, local=None
+):
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed: the browser-script tests did NOT run")
@@ -57,6 +59,7 @@ def run_js(steps, dom=None, storage=None, fetches=None, tz="UTC", clipboard_fail
         "steps": steps,
         "dom": dom or {},
         "storage": storage or {},
+        "local": local or {},
         "fetches": fetches or [],
         "clipboard_fails": clipboard_fails,
     }
@@ -66,6 +69,7 @@ def run_js(steps, dom=None, storage=None, fetches=None, tz="UTC", clipboard_fail
         input=json.dumps(payload),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         env=env,
         timeout=60,
     )
@@ -166,8 +170,8 @@ def test_boot_reports_whether_a_token_is_held_and_wipes_any_old_key():
     dom["satsang-secret-url"]["dataset"] = {"value": INGEST}
     with_token = run_js([page_mod.js_boot()], dom=dom, storage=dict(AUTHED))
     without = run_js([page_mod.js_boot()], dom=secret_dom())
-    assert with_token["results"][0]["data"] == {"signed_in": True}
-    assert without["results"][0]["data"] == {"signed_in": False}
+    assert with_token["results"][0]["data"] == {"signed_in": True, "lang": "en"}
+    assert without["results"][0]["data"] == {"signed_in": False, "lang": "en"}
     assert KEY not in json.dumps(with_token["dom"])
 
 
@@ -380,14 +384,18 @@ def test_only_end_and_cancel_exist_as_actions():
 
 def test_show_then_hide_toggles_the_mask_and_the_button_label():
     dom = secret_dom()
+    dom["satsang-secret-show"] = {"style": {"display": ""}}
+    dom["satsang-secret-hide"] = {"style": {"display": "none"}}
     dom["satsang-secret-url"]["dataset"] = {"value": INGEST, "shown": "0"}
     dom["satsang-secret-url"]["textContent"] = "•" * 12
     out = run_js([page_mod.js_toggle_secret(), page_mod.js_toggle_secret()], dom=dom)
     first = run_js([page_mod.js_toggle_secret()], dom=dom)
     assert first["dom"]["satsang-secret-url"]["textContent"] == INGEST
-    assert first["dom"]["satsang-secret-toggle"]["textContent"] == "Hide"
+    assert first["dom"]["satsang-secret-hide"]["style"]["display"] == "inline"
+    assert first["dom"]["satsang-secret-show"]["style"]["display"] == "none"
     assert KEY not in out["dom"]["satsang-secret-url"]["textContent"]
-    assert out["dom"]["satsang-secret-toggle"]["textContent"] == "Show"
+    assert out["dom"]["satsang-secret-show"]["style"]["display"] == "inline"
+    assert out["dom"]["satsang-secret-hide"]["style"]["display"] == "none"
 
 
 def test_copy_puts_the_real_address_on_the_clipboard_and_reports_failure_honestly():
@@ -433,11 +441,29 @@ def test_a_key_left_on_screen_wipes_itself_after_two_minutes():
 
 
 def test_neither_the_token_nor_a_key_is_ever_written_to_local_storage():
+    """localStorage is used for the language choice and for nothing else: every mention of it is
+    about `satsang_admin_lang`, or reads the elder app's own `sat_prefs` for a starting language."""
     for name in dir(page_mod):
         value = getattr(page_mod, name)
-        if isinstance(value, str) and name.startswith("_JS"):
+        if (
+            isinstance(value, str)
+            and name.startswith("_JS")
+            and name
+            not in (
+                "_JS_BOOT",
+                "_JS_SET_LANG",
+            )
+        ):
             assert "localStorage" not in value, name
-    assert "localStorage" not in Path(page_mod.__file__).read_text(encoding="utf8")
+    mentions = [
+        line
+        for line in Path(page_mod.__file__).read_text(encoding="utf8").splitlines()
+        if "localStorage" in line
+    ]
+    assert mentions
+    for line in mentions:
+        assert "satsang_admin_lang" in line or "sat_prefs" in line, line
+        assert "TOKEN" not in line and "token" not in line.lower(), line
 
 
 # ---------------------------------------------------------------------------------------------
@@ -460,14 +486,14 @@ def test_the_list_splits_into_upcoming_and_past_and_is_ordered_for_a_person():
     assert [r["title"] for r in past] == ["Newer cancelled", "Old"]  # newest first
 
 
-def test_each_row_carries_a_word_for_its_status_and_only_the_controls_that_can_work():
+def test_each_row_carries_its_status_and_only_the_controls_that_can_work():
     upcoming, past = shape_sessions(
         json.dumps(
             [row("a", "live"), row("b", "scheduled"), row("c", "ended"), row("d", "cancelled")]
         )
     )
     by_id = {r["id"]: r for r in upcoming + past}
-    assert by_id["a"]["status_label"] == "LIVE NOW"
+    assert by_id["a"]["status"] == "live"
     assert (by_id["a"]["can_end"], by_id["a"]["can_cancel"], by_id["a"]["can_key"]) == (
         True,
         False,
@@ -478,9 +504,9 @@ def test_each_row_carries_a_word_for_its_status_and_only_the_controls_that_can_w
         True,
         True,
     )
-    for sid, label in (("c", "Ended"), ("d", "Cancelled")):
+    for sid, status in (("c", "ended"), ("d", "cancelled")):
         r = by_id[sid]
-        assert r["status_label"] == label
+        assert r["status"] == status
         assert not (r["can_end"] or r["can_cancel"] or r["can_key"])
 
 

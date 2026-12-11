@@ -2,8 +2,8 @@
 // rx.call_script) against a fake DOM, a fake sessionStorage and a scripted fetch, in one shared
 // context so one step can leave something for the next. Read by tests/test_satsang_admin.py.
 //
-//   stdin  : {"steps": [<js string> | {"fire_timers": true}], "dom": {id: {value, textContent, dataset}},
-//             "storage": {...}, "fetches": [{"status": 200, "body": {...}} | {"throw": true}],
+//   stdin  : {"steps": [<js string> | {"fire_timers": true}], "dom": {id: {value, textContent, dataset, select?}},
+//             "storage": {...}, "local": {...}, "fetches": [{"status": 200, "body": {...}} | {"throw": true}],
 //             "clipboard_fails": false}
 //   stdout : {"results": [...], "calls": [...], "dom": {...}, "store": {...}, "clipboard": ..., "timers": [ms]}
 //
@@ -20,12 +20,32 @@ const dom = {};
 for (const [id, spec] of Object.entries(input.dom || {})) {
   dom[id] = Object.assign({ id, value: "", textContent: "", dataset: {}, style: {} }, spec);
   dom[id].dataset = Object.assign({}, spec.dataset || {});
+  // A <select> the page fills itself: `select: true` gives it the one method the page uses.
+  if (spec.select) {
+    dom[id].children = [];
+    dom[id].replaceChildren = (...els) => {
+      dom[id].children = els;
+    };
+  }
 }
 const store = Object.assign({}, input.storage || {});
+const local = Object.assign({}, input.local || {});
 const queue = (input.fetches || []).slice();
 
 const ctx = {
-  document: { getElementById: (id) => dom[id] || null },
+  document: {
+    getElementById: (id) => dom[id] || null,
+    createElement: (tag) => ({ tag, value: "", textContent: "", dataset: {}, style: {} }),
+  },
+  localStorage: {
+    getItem: (k) => (k in local ? local[k] : null),
+    setItem: (k, v) => {
+      local[k] = String(v);
+    },
+    removeItem: (k) => {
+      delete local[k];
+    },
+  },
   sessionStorage: {
     getItem: (k) => (k in store ? store[k] : null),
     setItem: (k, v) => {
@@ -88,6 +108,7 @@ vm.createContext(ctx);
       calls,
       dom,
       store,
+      local,
       clipboard: clip.text,
       timers: timers.map((t) => t.ms),
     })
