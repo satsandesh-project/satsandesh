@@ -180,7 +180,9 @@ def karaoke_admin_page() -> rx.Component:
 
 
 def home_card() -> rx.Component:
-    """The one entry on the home screen: a big button to the sessions, in the app's language."""
+    """The way into the sessions: a square icon, shown beside the "Your ID" card on Home. It keeps
+    one size on every screen (the ID card gives way, not the icon), and is named in the app's
+    language for screen readers."""
     from elder_app.elder_app import COLOR, State
 
     label = rx.match(
@@ -189,30 +191,20 @@ def home_card() -> rx.Component:
         ("te", TEXTS["te"]["nav"]),
         TEXTS["en"]["nav"],
     )
-    return rx.box(
-        rx.link(
-            rx.button(
-                "🪔 ",
-                label,
-                style={
-                    "width": "100%",
-                    "min_height": "64px",
-                    "border_radius": "16px",
-                    "font_size": "1.25rem",
-                    "font_weight": "700",
-                    "cursor": "pointer",
-                    "background": COLOR["green_tint"],
-                    "color": COLOR["green_ink"],
-                    "border": f"2px solid {COLOR['deep_green']}",
-                },
-            ),
-            href=ROUTE,
-            style={"width": "100%"},
+    return rx.link(
+        rx.image(
+            src="/bhajan_icon.png",
+            alt=label,
+            style={"width": "100%", "height": "100%", "display": "block", "border_radius": "18px"},
         ),
-        style={"margin": "12px 20px 0"},
+        href=ROUTE,
+        title=label,
+        aria_label=label,
+        style={
+            "flex": "0 0 auto",
+            "width": "76px",
+            "height": "76px",
+            "border_radius": "18px",
+            "box_shadow": f"0 0 0 2px {COLOR['deep_green']}",
+        },
     )
-
-
-def register(app: rx.App) -> None:
-    app.add_page(karaoke_page, route=ROUTE, title="Bhajan sessions")
-    app.add_page(karaoke_admin_page, route=ADMIN_ROUTE, title="Bhajan sessions: admin")
