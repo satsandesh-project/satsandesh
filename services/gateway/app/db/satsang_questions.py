@@ -460,10 +460,17 @@ def count_open(db: Session, session_id: uuid.UUID) -> int:
 
 
 def count_asked(db: Session, session_id: uuid.UUID, asker_id: uuid.UUID) -> int:
+    """How many this asker has put to this satsang, for the per-asker limit. A question they took
+    back does not count: the contract's mock does not count it, and an asker who changed their mind
+    should not be penalised."""
     return db.scalar(
         sa.select(sa.func.count())
         .select_from(Question)
-        .where(Question.session_id == session_id, Question.asker_id == asker_id)
+        .where(
+            Question.session_id == session_id,
+            Question.asker_id == asker_id,
+            Question.status != "withdrawn",
+        )
     )
 
 

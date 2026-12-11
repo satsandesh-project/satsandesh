@@ -706,6 +706,16 @@ def test_the_counts_a_limit_needs(db_session):
     assert count_open(db_session, live.id) == 2
 
 
+def test_a_withdrawn_question_does_not_count_against_the_askers_limit(db_session):
+    live = _live_session(db_session)
+    asker = _person(db_session)
+    taken_back = _ask(db_session, live, asker)
+    withdraw_question(db_session, taken_back.id)
+    _ask(db_session, live, asker)
+
+    assert count_asked(db_session, live.id, asker.id) == 1
+
+
 # --- the audit trail ---------------------------------------------------------------------------
 
 
