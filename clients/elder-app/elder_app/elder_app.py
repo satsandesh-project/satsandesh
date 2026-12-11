@@ -4141,6 +4141,46 @@ def help_page() -> rx.Component:
     )
 
 
+def chat_tile(src: str, label: rx.Var, page: str) -> rx.Component:
+    """A big picture with its name under it; the whole tile opens that page."""
+    return rx.box(
+        rx.image(
+            src=src,
+            alt=label,
+            style={"width": "100%", "aspect_ratio": "1 / 1", "display": "block", "border_radius": "22px"},
+        ),
+        rx.text(
+            label,
+            style={
+                "margin_top": "8px",
+                "text_align": "center",
+                "font_family": FONT_LATIN,
+                "font_weight": "700",
+                "font_size": "1.2rem",
+                "line_height": "1.2",
+                "color": COLOR["ink"],
+            },
+        ),
+        on_click=lambda: State.go_page(page),
+        custom_attrs={"role": "button", "tabIndex": "0", "aria-label": label},
+        style={"flex": "1 1 0", "min_width": "0", "max_width": "240px", "cursor": "pointer"},
+    )
+
+
+def chat_tiles() -> rx.Component:
+    return rx.box(
+        chat_tile("/chat_icon.png", State.t["menu_chats"], "chats"),
+        chat_tile("/group_chat_icon.png", State.t["menu_groups"], "groups"),
+        style={
+            "display": "flex",
+            "flex_wrap": "nowrap",
+            "justify_content": "center",
+            "gap": "16px",
+            "margin": "20px 20px 28px",
+        },
+    )
+
+
 def home_screen() -> rx.Component:
     return rx.box(
         rx.box(
@@ -4151,7 +4191,7 @@ def home_screen() -> rx.Component:
                 ("groups", rx.fragment(page_title("menu_groups"), circle_list())),
                 ("settings", rx.fragment(page_title("menu_settings"), settings_card())),
                 ("help", rx.fragment(page_title("menu_help"), help_page())),
-                rx.fragment(thought_card(), id_and_bhajan_row()),
+                rx.fragment(thought_card(), id_and_bhajan_row(), chat_tiles()),
             ),
             style={"flex": "1", "min_height": "0", "overflow_y": "auto"},
         ),
