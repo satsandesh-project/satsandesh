@@ -27,6 +27,20 @@ def test_every_word_the_screen_asks_for_exists() -> None:
     assert wanted and wanted <= set(page.TEXTS["en"]), sorted(wanted - set(page.TEXTS["en"]))
 
 
+def test_every_word_the_tap_screen_asks_for_exists() -> None:
+    source = (ASSETS / "karaoke_tap.js").read_text(encoding="utf-8")
+    wanted = set(re.findall(r'\bT\("([a-z_]+)"', source))
+    wanted |= set(re.findall(r'"(tap_[a-z_]+)"', source))
+    assert {"tap_button", "tap_err_live", "lead", "everyone"} <= wanted
+    assert wanted <= set(page.TEXTS["en"]), sorted(wanted - set(page.TEXTS["en"]))
+
+
+def test_the_admin_page_loads_the_tap_screen_and_the_player_logic() -> None:
+    admin = (ASSETS / "karaoke_admin.js").read_text(encoding="utf-8")
+    assert '"/karaoke_tap.js"' in admin and '"/karaoke.js"' in admin
+    assert "PUT" in (ASSETS / "karaoke_tap.js").read_text(encoding="utf-8")
+
+
 def test_the_pages_have_their_own_routes_not_api_paths() -> None:
     assert page.ROUTE == "/sing" and page.ADMIN_ROUTE == "/sing-admin"
     for route in (page.ROUTE, page.ADMIN_ROUTE):
@@ -48,13 +62,14 @@ def test_the_boot_scripts_name_their_files_and_carry_the_words() -> None:
     admin = page.boot_js("SatKaraokeAdmin", "/karaoke_admin.js")
     assert "/karaoke_admin.js" in admin and "SatKaraokeAdmin" in admin
     assert "भजन सत्र" in page.boot_js()
-    for name in ("karaoke.js", "karaoke_admin.js"):
+    for name in ("karaoke.js", "karaoke_admin.js", "karaoke_tap.js"):
         assert (ASSETS / name).is_file()
 
 
 def test_the_admin_token_is_kept_out_of_reflex_state() -> None:
     admin = (ASSETS / "karaoke_admin.js").read_text(encoding="utf-8")
     assert "sessionStorage" in admin and "localStorage" not in admin
+    assert "localStorage" not in (ASSETS / "karaoke_tap.js").read_text(encoding="utf-8")
 
 
 def test_the_timing_logic_passes_under_node() -> None:
@@ -62,7 +77,7 @@ def test_the_timing_logic_passes_under_node() -> None:
     if not node:
         pytest.skip("node is not installed")
     result = subprocess.run(
-        [node, "--test", str(JS_TESTS / "karaoke.test.js")],
+        [node, "--test", str(JS_TESTS / "karaoke.test.js"), str(JS_TESTS / "karaoke_tap.test.js")],
         capture_output=True,
         text=True,
         timeout=120,

@@ -2,12 +2,15 @@
 
 Pages of their own, added with one `register(app)` line at the end of elder_app.py, plus one card
 on the home screen (`home_card`). The screens are plain JavaScript (`assets/karaoke.js`,
-`assets/karaoke_admin.js`) because the timing runs in the browser every frame, against the
-gateway's `/karaoke/*` API; Reflex only serves the page and hands the script its settings.
+`assets/karaoke_admin.js`, which loads `assets/karaoke_tap.js`) because the timing runs in the
+browser every frame, against the gateway's `/karaoke/*` API; Reflex only serves the page and
+hands the script its settings.
 
 The elders' words are here in English, Hindi and Telugu, in one place for a native reader to
 check: **the Hindi and Telugu were written by an AI assistant and have not been read by a native
-speaker.** The admin page is English only.
+speaker.** The admin page is English only, except its "tap to time" part (`tap_*` words,
+assets/karaoke_tap.js), which has its own English / Hindi / Telugu switch: organisers who are
+more at ease in Hindi or Telugu do the slow part, tapping along a whole song, in their language.
 """
 
 import json
@@ -51,6 +54,55 @@ TEXTS = {
         "err_audio": "The song could not be loaded. Please try again.",
         "err_generic": "Something went wrong. Please try again.",
         "nav": "Bhajan sessions",
+        "tap_heading_new": "Make a song by tapping along",
+        "tap_heading_edit": "Change the song: {title}",
+        "tap_title": "Name of the bhajan",
+        "tap_language": "Language it is sung in",
+        "tap_lyrics": "Lyrics: one sung line on each line",
+        "tap_lyrics_help": (
+            "Write (3) at the end of a line that is sung 3 times. Write [ First "
+            "words ... ] on a line of its own to sing an earlier line again."
+        ),
+        "tap_recording": "Recording of the lead singer",
+        "tap_keep_recording": "Leave this empty to keep the current recording.",
+        "tap_next": "Next: tap along",
+        "tap_cancel": "Stop changing this song",
+        "tap_how": (
+            "Press Play. Each time the lead singer starts a line, tap the big "
+            "button (or press Space). For a better 'your turn', keep holding it "
+            "until the lead stops singing the line."
+        ),
+        "tap_play": "Play",
+        "tap_pause": "Pause",
+        "tap_button": "TAP: the line starts",
+        "tap_progress": "Line {i} of {n}",
+        "tap_next_line": "next line:",
+        "tap_all_done": "Every line is timed. Preview it, then save.",
+        "tap_undo": "Undo last tap",
+        "tap_redo_from": "Tap again from here",
+        "tap_play_first": "Press Play first.",
+        "tap_preview": "Preview",
+        "tap_play_from_start": "Play from the start",
+        "tap_back_to_tap": "Back to tapping",
+        "tap_back_to_lyrics": "Change the lyrics",
+        "tap_save": "Save the song",
+        "tap_saving": "Saving...",
+        "tap_saved": "Saved: {title}",
+        "tap_loading": "Loading the song...",
+        "tap_err_title": "Please write the name of the bhajan.",
+        "tap_err_lyrics": "Please write the lyrics.",
+        "tap_err_repeat": "Line {n}: the number in ( ) must be from 1 to 20.",
+        "tap_err_back": 'Line {n}: no earlier line starts with "{text}".',
+        "tap_err_long": "Line {n} is too long.",
+        "tap_err_recording": "Please choose the recording.",
+        "tap_err_audio": "The recording could not be used. Please choose another file.",
+        "tap_err_too_many": "Too many lines for one song (at most 200).",
+        "tap_err_not_done": "Tap every line first ({i} of {n} done).",
+        "tap_err_live": (
+            "This song is playing in a live session now. Please try again after it ends."
+        ),
+        "tap_err_save": "Could not save. {why}",
+        "tap_err_audio_save": "The lyrics were saved, but the recording was not. {why}",
     },
     "hi": {
         "title": "भजन सत्र",
@@ -85,6 +137,53 @@ TEXTS = {
         "err_audio": "भजन लोड नहीं हो पाया। फिर से कोशिश करें।",
         "err_generic": "कुछ गड़बड़ हो गई। फिर से कोशिश करें।",
         "nav": "भजन सत्र",
+        "tap_heading_new": "साथ में टैप करके भजन बनाएँ",
+        "tap_heading_edit": "भजन बदलें: {title}",
+        "tap_title": "भजन का नाम",
+        "tap_language": "भजन किस भाषा में गाया जाता है",
+        "tap_lyrics": "बोल: हर पंक्ति में एक गाई जाने वाली पंक्ति",
+        "tap_lyrics_help": (
+            "जो पंक्ति 3 बार गाई जाती है, उसके अंत में (3) लिखें। पहले की पंक्ति "
+            "दोबारा गाने के लिए अलग पंक्ति में [ पहले शब्द ... ] लिखें।"
+        ),
+        "tap_recording": "मुख्य गायक की रिकॉर्डिंग",
+        "tap_keep_recording": "अभी वाली रिकॉर्डिंग रखनी हो तो इसे खाली छोड़ें।",
+        "tap_next": "आगे: साथ में टैप करें",
+        "tap_cancel": "यह भजन बदलना बंद करें",
+        "tap_how": (
+            "चलाएँ दबाएँ। जब भी मुख्य गायक कोई पंक्ति शुरू करें, बड़ा बटन दबाएँ (या "
+            "Space)। 'अब आप गाएँ' और सही हो, इसके लिए गायक के पंक्ति खत्म करने तक "
+            "बटन दबाए रखें।"
+        ),
+        "tap_play": "चलाएँ",
+        "tap_pause": "रोकें",
+        "tap_button": "टैप: पंक्ति शुरू",
+        "tap_progress": "पंक्ति {i} / {n}",
+        "tap_next_line": "अगली पंक्ति:",
+        "tap_all_done": "हर पंक्ति का समय हो गया। देखें, फिर सहेजें।",
+        "tap_undo": "आखिरी टैप हटाएँ",
+        "tap_redo_from": "यहाँ से फिर टैप करें",
+        "tap_play_first": "पहले चलाएँ दबाएँ।",
+        "tap_preview": "देखें",
+        "tap_play_from_start": "शुरू से चलाएँ",
+        "tap_back_to_tap": "टैप करने पर वापस",
+        "tap_back_to_lyrics": "बोल बदलें",
+        "tap_save": "भजन सहेजें",
+        "tap_saving": "सहेज रहे हैं...",
+        "tap_saved": "सहेजा गया: {title}",
+        "tap_loading": "भजन लोड हो रहा है...",
+        "tap_err_title": "कृपया भजन का नाम लिखें।",
+        "tap_err_lyrics": "कृपया बोल लिखें।",
+        "tap_err_repeat": "पंक्ति {n}: ( ) में संख्या 1 से 20 तक होनी चाहिए।",
+        "tap_err_back": 'पंक्ति {n}: पहले की कोई पंक्ति "{text}" से शुरू नहीं होती।',
+        "tap_err_long": "पंक्ति {n} बहुत लंबी है।",
+        "tap_err_recording": "कृपया रिकॉर्डिंग चुनें।",
+        "tap_err_audio": "यह रिकॉर्डिंग नहीं चल पाई। कृपया दूसरी फ़ाइल चुनें।",
+        "tap_err_too_many": "एक भजन के लिए बहुत सारी पंक्तियाँ हैं (ज़्यादा से ज़्यादा 200)।",
+        "tap_err_not_done": "पहले हर पंक्ति पर टैप करें ({n} में से {i} हुईं)।",
+        "tap_err_live": "यह भजन अभी एक सत्र में चल रहा है। सत्र खत्म होने के बाद फिर कोशिश करें।",
+        "tap_err_save": "सहेजा नहीं जा सका। {why}",
+        "tap_err_audio_save": "बोल सहेज लिए गए, पर रिकॉर्डिंग नहीं। {why}",
     },
     "te": {
         "title": "భజన సత్రాలు",
@@ -119,6 +218,52 @@ TEXTS = {
         "err_audio": "భజన లోడ్ కాలేదు. మళ్ళీ ప్రయత్నించండి.",
         "err_generic": "ఏదో తప్పు జరిగింది. మళ్ళీ ప్రయత్నించండి.",
         "nav": "భజన సత్రాలు",
+        "tap_heading_new": "తట్టుతూ భజనను తయారు చేయండి",
+        "tap_heading_edit": "భజనను మార్చండి: {title}",
+        "tap_title": "భజన పేరు",
+        "tap_language": "భజన పాడే భాష",
+        "tap_lyrics": "సాహిత్యం: ప్రతి వరుసలో పాడే ఒక పంక్తి",
+        "tap_lyrics_help": (
+            "3 సార్లు పాడే పంక్తి చివర (3) రాయండి. ముందటి పంక్తిని మళ్ళీ పాడటానికి వేరే వరుసలో [ మొదటి పదాలు ... ] రాయండి."
+        ),
+        "tap_recording": "ముఖ్య గాయకుడి రికార్డింగ్",
+        "tap_keep_recording": "ఇప్పటి రికార్డింగ్ ఉంచాలంటే దీన్ని ఖాళీగా వదలండి.",
+        "tap_next": "తరువాత: తట్టండి",
+        "tap_cancel": "ఈ భజనను మార్చడం ఆపండి",
+        "tap_how": (
+            "ప్లే నొక్కండి. ముఖ్య గాయకుడు పంక్తి మొదలుపెట్టిన ప్రతిసారీ పెద్ద "
+            "బటన్‌ను తట్టండి (లేదా Space). 'ఇప్పుడు మీరు పాడండి' ఇంకా సరిగా "
+            "ఉండటానికి, గాయకుడు పంక్తి ముగించే వరకు బటన్‌ను నొక్కి ఉంచండి."
+        ),
+        "tap_play": "ప్లే",
+        "tap_pause": "ఆపండి",
+        "tap_button": "తట్టండి: పంక్తి మొదలు",
+        "tap_progress": "పంక్తి {i} / {n}",
+        "tap_next_line": "తదుపరి పంక్తి:",
+        "tap_all_done": "ప్రతి పంక్తికి సమయం అయింది. చూసి, తర్వాత సేవ్ చేయండి.",
+        "tap_undo": "చివరి తట్టు తీసివేయండి",
+        "tap_redo_from": "ఇక్కడి నుండి మళ్ళీ తట్టండి",
+        "tap_play_first": "ముందు ప్లే నొక్కండి.",
+        "tap_preview": "చూడండి",
+        "tap_play_from_start": "మొదటి నుండి ప్లే",
+        "tap_back_to_tap": "తట్టడానికి వెనక్కి",
+        "tap_back_to_lyrics": "సాహిత్యం మార్చండి",
+        "tap_save": "భజనను సేవ్ చేయండి",
+        "tap_saving": "సేవ్ అవుతోంది...",
+        "tap_saved": "సేవ్ అయింది: {title}",
+        "tap_loading": "భజన లోడ్ అవుతోంది...",
+        "tap_err_title": "దయచేసి భజన పేరు రాయండి.",
+        "tap_err_lyrics": "దయచేసి సాహిత్యం రాయండి.",
+        "tap_err_repeat": "పంక్తి {n}: ( ) లోని సంఖ్య 1 నుండి 20 వరకు ఉండాలి.",
+        "tap_err_back": 'పంక్తి {n}: "{text}" తో మొదలయ్యే ముందటి పంక్తి లేదు.',
+        "tap_err_long": "పంక్తి {n} చాలా పొడవుగా ఉంది.",
+        "tap_err_recording": "దయచేసి రికార్డింగ్ ఎంచుకోండి.",
+        "tap_err_audio": "ఈ రికార్డింగ్ వాడలేకపోయాం. దయచేసి వేరే ఫైల్ ఎంచుకోండి.",
+        "tap_err_too_many": "ఒక భజనకు చాలా ఎక్కువ పంక్తులు (గరిష్ఠం 200).",
+        "tap_err_not_done": "ముందు ప్రతి పంక్తిని తట్టండి ({n} లో {i} అయ్యాయి).",
+        "tap_err_live": ("ఈ భజన ఇప్పుడు ఒక సత్రంలో ప్లే అవుతోంది. సత్రం ముగిసిన తర్వాత మళ్ళీ ప్రయత్నించండి."),
+        "tap_err_save": "సేవ్ కాలేదు. {why}",
+        "tap_err_audio_save": "సాహిత్యం సేవ్ అయింది, కానీ రికార్డింగ్ కాలేదు. {why}",
     },
 }
 

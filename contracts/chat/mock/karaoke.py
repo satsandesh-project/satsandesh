@@ -11,6 +11,8 @@ Same rules as the real gateway, so a client written against this works there:
 - A session's status comes from the clock: scheduled before `start_at`, live while its songs play,
   ended after; only `cancelled` is stored. "Start now" moves `start_at` to a few seconds from now.
 - A song with no recording cannot be put in a session (409).
+- A song's title, lyrics and length can be replaced (`PUT /karaoke/songs/{id}`), except while a
+  session with it is live (409).
 """
 
 import uuid
@@ -33,6 +35,7 @@ from contracts.chat.karaoke import (
     SongList,
     SongOut,
     SongSummary,
+    SongUpdate,
     SuggestionCreate,
     SuggestionDecision,
     SuggestionList,
@@ -170,6 +173,21 @@ def add_song(body: SongCreate, x_mock_role: str | None = Header(default=None)) -
         "created_at": _now(),
     }
     return _song_out(_songs[sid])
+
+
+@router.put("/songs/{song_id}", response_model=SongOut)
+def update_song(
+    song_id: str, body: SongUpdate, x_mock_role: str | None = Header(default=None)
+) -> SongOut:
+    _require_admin(x_mock_role)
+    row = _songs.get(song_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Song not found")
+    for session in _sessions.values():
+        if song_id in session["song_ids"] and _session_out(session).status is SessionStatus.LIVE:
+            raise HTTPException(status_code=409, detail="The song is playing in a live session now")
+    row.update(title=body.title, duration_s=body.duration_s, lines=body.lines)
+    return _song_out(row)
 
 
 @router.put("/songs/{song_id}/audio", response_model=SongSummary)

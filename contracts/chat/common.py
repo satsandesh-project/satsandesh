@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.13.0"
+CONTRACTS_VERSION = "0.14.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -12,6 +12,10 @@ consumer can tell which shape it is looking at. The two version strings are
 independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
+
+0.13.0 -> 0.14.0 (Week 11): new payload `SongUpdate` for `PUT /karaoke/songs/{id}` (an
+organiser changes a song's title, lyrics and length after it was added). `SongCreate` now
+shares its rules through a base class; its shape did not change. No other payload changed.
 
 0.12.0 -> 0.13.0 (Week 11): REMOVED the bhajan rooms payloads (contracts/chat/rooms.py,
 `/rooms/*`, added in 0.9.0). Bhajan karaoke sessions (0.12.0) replace the live rooms; no
