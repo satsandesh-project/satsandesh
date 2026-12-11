@@ -17,7 +17,11 @@ import pytest
 from app.db import repository
 from app.db.repository import claim_next_job, enqueue_job
 
-T0 = datetime(2026, 10, 20, 12, 0, tzinfo=UTC)
+# The frozen clock's start. It must lie AFTER the database's real now(): a job enqueued with no due time
+# gets the column's server default (the real now()), and the frozen clock has to see it as already due.
+# A fixed date stops being in the future once real time passes it (2026-10-20 12:00 UTC did), so it is
+# a day ahead of the real clock instead. Every other test only compares T0 with offsets from T0.
+T0 = datetime.now(UTC).replace(microsecond=0) + timedelta(days=1)
 
 
 class _Clock:
