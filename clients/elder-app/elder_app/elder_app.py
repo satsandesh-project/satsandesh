@@ -184,6 +184,18 @@ TEXTS = {
         "heading": "Your People",
         "mic_aria": "Hold to speak a message",
         "tab_people": "People",
+        "menu_label": "Menu",
+        "menu_close": "Close menu",
+        "menu_chats": "Chats",
+        "menu_groups": "Group chats",
+        "menu_bhajan": "Bhajan sessions",
+        "menu_settings": "Settings",
+        "menu_help": "Help",
+        "help_1": "Tap the orange circle at the top to open the menu.",
+        "help_2": "Chats: talk to one person. Tap + Add someone and type their ID.",
+        "help_3": "Group chats: create a circle, or join one with its ID, then chat with everyone in it.",
+        "help_4": "Bhajan sessions: sing along at the set time. You can also open them from the menu.",
+        "help_5": "Your ID is on the home page. Share it with family so they can add you.",
         "tab_satsang": "Satsang",
         "create_circle": "+ Create a circle",
         "join_circle": "Join a circle",
@@ -292,6 +304,18 @@ TEXTS = {
         "heading": "మీ వాళ్ళు",
         "mic_aria": "మాట్లాడటానికి నొక్కి పట్టుకోండి",
         "tab_people": "మీ వాళ్ళు",
+        "menu_label": "మెనూ",
+        "menu_close": "మెనూ మూసివేయండి",
+        "menu_chats": "చాట్‌లు",
+        "menu_groups": "గ్రూప్ చాట్‌లు",
+        "menu_bhajan": "భజన సెషన్లు",
+        "menu_settings": "సెట్టింగ్‌లు",
+        "menu_help": "సహాయం",
+        "help_1": "మెనూ తెరవడానికి పైన ఉన్న నారింజ వృత్తాన్ని నొక్కండి.",
+        "help_2": "చాట్‌లు: ఒకరితో మాట్లాడండి. '+ ఎవరినైనా చేర్చు' నొక్కి వారి ఐడీ టైప్ చేయండి.",
+        "help_3": "గ్రూప్ చాట్‌లు: సర్కిల్ సృష్టించండి లేదా ఐడీతో చేరండి, అందరితో మాట్లాడండి.",
+        "help_4": "భజన సెషన్లు: నిర్ణీత సమయంలో కలిసి పాడండి. వీటిని మెనూ నుండి కూడా తెరవచ్చు.",
+        "help_5": "మీ ఐడీ హోమ్ పేజీలో ఉంది. కుటుంబంతో పంచుకోండి, వారు మిమ్మల్ని చేర్చుకోవచ్చు.",
         "tab_satsang": "సత్సంగం",
         "create_circle": "+ సర్కిల్ సృష్టించండి",
         "join_circle": "సర్కిల్‌లో చేరండి",
@@ -1975,6 +1999,10 @@ class State(rx.State):
     language: str = "en"
     current_contact_id: str = ""
     active_tab: str = "people"
+    # Which page of the app is open ("home", "chats", "groups", "settings", "help"), and the
+    # slide-out menu opened from the orange circle.
+    page: str = "home"
+    menu_open: bool = False
     contacts: list[dict[str, str]] = []
 
     # Real circles (services/gateway/'s app/circles.py) -- create, list,
@@ -2157,6 +2185,18 @@ class State(rx.State):
             self.language = ui_language_for(saved["lang"], saved.get("ui"))
         self.prefs_loaded = True
         return self._sync_prefs()
+
+    def toggle_menu(self):
+        self.menu_open = not self.menu_open
+
+    def close_menu(self):
+        self.menu_open = False
+
+    def go_page(self, page: str):
+        self.page = page
+        self.menu_open = False
+        self.current_contact_id = ""
+        self.current_circle_id = ""
 
     def set_active_tab(self, tab: str):
         self.active_tab = tab
@@ -2644,7 +2684,10 @@ def app_header() -> rx.Component:
                             "background": COLOR["halo_ring"],
                         }
                     ),
+                    on_click=State.toggle_menu,
+                    custom_attrs={"role": "button", "tabIndex": "0", "aria-label": State.t["menu_label"]},
                     style={
+                        "cursor": "pointer",
                         "width": "52px",
                         "height": "52px",
                         "border_radius": "16px",
@@ -3952,18 +3995,148 @@ def karaoke_home_card() -> rx.Component:
     return home_card()
 
 
+def menu_item(label: rx.Var, on_click) -> rx.Component:
+    return rx.button(
+        label,
+        on_click=on_click,
+        style={
+            "width": "100%",
+            "min_height": "64px",
+            "justify_content": "flex-start",
+            "text_align": "left",
+            "padding": "0 22px",
+            "font_family": FONT_LATIN,
+            "font_weight": "700",
+            "font_size": "1.2rem",
+            "color": COLOR["ink"],
+            "background": "transparent",
+            "border": "none",
+            "border_bottom": f"1px solid {COLOR['warm_border']}",
+            "border_radius": "0",
+            "cursor": "pointer",
+        },
+    )
+
+
+def side_menu() -> rx.Component:
+    """The panel that slides in from the left when the orange circle is tapped: words, not icons,
+    written left to right. The backdrop closes it."""
+    from elder_app.pages.karaoke import ROUTE as KARAOKE_ROUTE
+
+    return rx.box(
+        rx.box(
+            on_click=State.close_menu,
+            style={
+                "position": "absolute",
+                "inset": "0",
+                "background": "rgba(30, 25, 15, 0.45)",
+                "opacity": rx.cond(State.menu_open, "1", "0"),
+                "transition": "opacity 0.25s ease",
+            },
+        ),
+        rx.box(
+            rx.hstack(
+                rx.text(
+                    State.t["app_name"],
+                    style={"font_family": FONT_SERIF, "font_weight": "600", "font_size": "1.5rem",
+                           "color": COLOR["ink"]},
+                ),
+                rx.button(
+                    "✕",
+                    on_click=State.close_menu,
+                    custom_attrs={"aria-label": State.t["menu_close"]},
+                    style={"min_width": "48px", "min_height": "48px", "font_size": "1.3rem",
+                           "background": "transparent", "border": "none", "cursor": "pointer",
+                           "color": COLOR["ink"]},
+                ),
+                justify="between",
+                align="center",
+                style={"padding": "14px 14px 14px 22px",
+                       "border_bottom": f"1px solid {COLOR['warm_border']}"},
+            ),
+            menu_item(State.t["menu_chats"], lambda: State.go_page("chats")),
+            menu_item(State.t["menu_groups"], lambda: State.go_page("groups")),
+            rx.link(
+                menu_item(State.t["menu_bhajan"], State.close_menu),
+                href=KARAOKE_ROUTE,
+                style={"width": "100%", "text_decoration": "none"},
+            ),
+            menu_item(State.t["menu_settings"], lambda: State.go_page("settings")),
+            menu_item(State.t["menu_help"], lambda: State.go_page("help")),
+            style={
+                "position": "absolute",
+                "top": "0",
+                "left": "0",
+                "bottom": "0",
+                "width": "min(82vw, 320px)",
+                "background": COLOR["card_cream"],
+                "box_shadow": "4px 0 24px rgba(0,0,0,0.18)",
+                "transform": rx.cond(State.menu_open, "translateX(0)", "translateX(-105%)"),
+                "transition": "transform 0.25s ease",
+                "overflow_y": "auto",
+            },
+        ),
+        style={
+            "position": "fixed",
+            "inset": "0",
+            "z_index": "50",
+            "pointer_events": rx.cond(State.menu_open, "auto", "none"),
+        },
+    )
+
+
+def page_title(key: str) -> rx.Component:
+    return rx.heading(
+        State.t[key],
+        style={
+            "margin": "24px 20px 4px",
+            "font_family": FONT_LATIN,
+            "font_weight": "700",
+            "font_size": "1.4rem",
+            "color": COLOR["ink"],
+        },
+    )
+
+
+def help_page() -> rx.Component:
+    return rx.vstack(
+        *[
+            rx.text(
+                State.t[f"help_{i}"],
+                style={
+                    "font_family": FONT_LATIN,
+                    "font_size": "1.1rem",
+                    "line_height": "1.5",
+                    "color": COLOR["ink"],
+                    "padding": "14px 16px",
+                    "background": COLOR["card_cream"],
+                    "border": f"1px solid {COLOR['warm_border']}",
+                    "border_radius": "14px",
+                    "width": "100%",
+                },
+            )
+            for i in range(1, 6)
+        ],
+        spacing="3",
+        style={"padding": "12px 20px 28px"},
+    )
+
+
 def home_screen() -> rx.Component:
     return rx.box(
         rx.box(
             app_header(),
-            thought_card(),
-            id_and_bhajan_row(),
-            settings_card(),
-            section_heading(),
-            rx.cond(State.active_tab == "people", contact_list(), circle_list()),
+            rx.match(
+                State.page,
+                ("chats", rx.fragment(page_title("menu_chats"), contact_list())),
+                ("groups", rx.fragment(page_title("menu_groups"), circle_list())),
+                ("settings", rx.fragment(page_title("menu_settings"), settings_card())),
+                ("help", rx.fragment(page_title("menu_help"), help_page())),
+                rx.fragment(thought_card(), id_and_bhajan_row()),
+            ),
             style={"flex": "1", "min_height": "0", "overflow_y": "auto"},
         ),
-        bottom_tabs(),
+        side_menu(),
         style={
             "min_height": "100vh",
             "max_width": "560px",
@@ -3973,6 +4146,7 @@ def home_screen() -> rx.Component:
             "color": COLOR["ink"],
             "display": "flex",
             "flex_direction": "column",
+            "position": "relative",
         },
     )
 
