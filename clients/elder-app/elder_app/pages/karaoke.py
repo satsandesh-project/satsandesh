@@ -208,3 +208,8 @@ def home_card() -> rx.Component:
             "box_shadow": f"0 0 0 2px {COLOR['deep_green']}",
         },
     )
+
+
+def register(app: rx.App) -> None:
+    app.add_page(karaoke_page, route=ROUTE, title="Bhajan sessions")
+    app.add_page(karaoke_admin_page, route=ADMIN_ROUTE, title="Bhajan sessions: admin")
