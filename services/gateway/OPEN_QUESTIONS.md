@@ -998,8 +998,7 @@ while the page is open, and `GET /sessions/{id}/questions/mine` every 8 s for an
 defined in `contracts/chat/envelope.py`, a shared contract file that is not mine (a new frame type is a shared
 contract change); the speaker has no page of their own yet (the admin page, #47, is a plain page that holds no socket) and
 the elder app has no WebSocket for satsang at all; and at pilot size (one speaker, tens of questions) a
-request every 5 s is nothing. (I first wrote that the listener screens already poll; they are in #172, not
-on `main`, and I did not check what they do, so that is not an argument here.) The 5 s adds to a pipeline that takes a minute or more (D7), so it is not what the
+request every 5 s is nothing. The 5 s adds to a pipeline that takes a minute or more (D7), so it is not what the
 asker waits for. *Reopen if:* more than one speaker or more than a few hundred askers, or if the poll is seen to
 matter in the measurement D7 asks for.
 
