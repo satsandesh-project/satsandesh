@@ -35,6 +35,7 @@ import uuid
 from datetime import UTC, datetime
 
 import qrcode
+from contracts.chat.claims import ClaimRedeemedOut, ClaimRedeemIn
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy import delete
@@ -43,6 +44,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.config import get_settings
 from app.db.base import get_db
+from app.db.claims import GONE, redeem_claim
 from app.db.models import Invite
 from app.db.models import User as DbUser
 from app.models import User
@@ -235,4 +237,23 @@ def activate_invite(
         user_id=user_id,
         display_name=display_name,
         language=language,
+    )
+
+
+@router.post("/claim", response_model=ClaimRedeemedOut)
+def redeem_sign_in_claim(req: ClaimRedeemIn, db: Session = Depends(get_db)) -> ClaimRedeemedOut:
+    """A person's device trades an admin-issued single-use code (`POST /admin/users/{id}/claim`)
+    for a signed session token, once. No authentication: the code is the authority, so every
+    refused code gets the same 410 (app/db/claims.py). The person already exists -- unlike
+    /activate, nothing is created."""
+    user_id = redeem_claim(db, req.claim_code)
+    db.commit()
+    user = db.get(DbUser, user_id) if user_id is not None else None
+    if user is None:
+        raise HTTPException(status_code=410, detail=GONE)
+    return ClaimRedeemedOut(
+        access_token=issue_token(user.id),
+        user_id=str(user.id),
+        display_name=user.name,
+        language=user.preferred_language,
     )
