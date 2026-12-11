@@ -541,15 +541,19 @@ def _queued_question(session_id: str, question_id: str, user_id: str, role: str 
     return question
 
 
-@router.post("/{session_id}/questions/{question_id}/answer", response_model=QuestionOut)
+@router.post("/{session_id}/questions/{question_id}/answered", response_model=QuestionOut)
 def answer_question(
     session_id: str,
     question_id: str,
     x_mock_user_id: str = Header(default="mock-user-1"),
     x_mock_role: str | None = Header(default=None),
 ) -> QuestionOut:
-    """The speaker has read it: "done". Only from `queued`, once."""
+    """The speaker has read it: "done". Moves a `queued` question to `answered`; pressing it again
+    returns the same answer unchanged (a retry after a dropped ack is not an error). Any other
+    state cannot be answered (409)."""
     question = _queued_question(session_id, question_id, x_mock_user_id, x_mock_role)
+    if question["status"] is QuestionStatus.ANSWERED:
+        return _speaker_view(session_id, question)
     if question["status"] is not QuestionStatus.QUEUED:
         raise HTTPException(
             status_code=409, detail=f"a {question['status'].value} question cannot be answered"

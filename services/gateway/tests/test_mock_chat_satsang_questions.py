@@ -146,7 +146,7 @@ def test_an_asker_may_ask_again_once_the_first_is_answered(client) -> None:
     _queue(client, made)  # settles it
     assert (
         client.post(
-            f"/sessions/{made.session.id}/questions/{first.id}/answer", headers=SPEAKER
+            f"/sessions/{made.session.id}/questions/{first.id}/answered", headers=SPEAKER
         ).status_code
         == 200
     )
@@ -305,7 +305,7 @@ def test_no_response_carries_the_askers_id(client) -> None:
     question_id = _mine(client, made).json()["items"][0]["id"]
     bodies.append(
         client.post(
-            f"/sessions/{made.session.id}/questions/{question_id}/answer", headers=SPEAKER
+            f"/sessions/{made.session.id}/questions/{question_id}/answered", headers=SPEAKER
         ).text
     )
     _ask(client, made, text="[held] x")
@@ -323,7 +323,9 @@ def test_the_speaker_marks_a_question_answered_and_the_next_moves_up(client) -> 
     _ask(client, made, headers=ANAND, text="First")
     _ask(client, made, headers=LAKSHMI, text="Second")
     first, second = QuestionList.model_validate(_queue(client, made).json()).items
-    resp = client.post(f"/sessions/{made.session.id}/questions/{first.id}/answer", headers=SPEAKER)
+    resp = client.post(
+        f"/sessions/{made.session.id}/questions/{first.id}/answered", headers=SPEAKER
+    )
     assert resp.status_code == 200
     done = QuestionOut.model_validate(resp.json())
     assert done.status is SpeakerQuestionStatus.ANSWERED
@@ -336,21 +338,32 @@ def test_the_speaker_marks_a_question_answered_and_the_next_moves_up(client) -> 
     assert mine.items[0].status is AskerQuestionStatus.ANSWERED
 
 
-def test_a_question_is_answered_once(client) -> None:
+def test_pressing_done_twice_is_the_same_answer_not_an_error(client) -> None:
+    # A retry after a dropped ack must not read as a failure, and must not move the time.
     made = _live(client)
     _ask(client, made)
     qid = QuestionList.model_validate(_queue(client, made).json()).items[0].id
-    url = f"/sessions/{made.session.id}/questions/{qid}/answer"
-    assert client.post(url, headers=SPEAKER).status_code == 200
+    url = f"/sessions/{made.session.id}/questions/{qid}/answered"
+    first = client.post(url, headers=SPEAKER)
     again = client.post(url, headers=SPEAKER)
-    assert again.status_code == 409
+    assert first.status_code == 200 and again.status_code == 200
+    assert again.json() == first.json()
+
+
+def test_a_question_left_unanswered_by_the_end_cannot_be_answered_after(client) -> None:
+    made = _live(client)
+    _ask(client, made)
+    qid = QuestionList.model_validate(_queue(client, made).json()).items[0].id
+    assert _done(client, made).status_code == 200  # the satsang ends
+    url = f"/sessions/{made.session.id}/questions/{qid}/answered"
+    assert client.post(url, headers=SPEAKER).status_code == 409
 
 
 def test_only_the_speaker_or_a_moderator_presses_done_and_the_asker_cannot(client) -> None:
     made = _live(client)
     _ask(client, made)
     qid = QuestionList.model_validate(_queue(client, made).json()).items[0].id
-    url = f"/sessions/{made.session.id}/questions/{qid}/answer"
+    url = f"/sessions/{made.session.id}/questions/{qid}/answered"
     assert client.post(url, headers=ANAND).status_code == 404
     assert client.post(url, headers={}).status_code == 404
     assert client.post(url, headers=MOD).status_code == 200
@@ -359,11 +372,13 @@ def test_only_the_speaker_or_a_moderator_presses_done_and_the_asker_cannot(clien
 def test_a_question_that_is_not_queued_cannot_be_answered(client) -> None:
     made = _live(client)
     asked = QuestionAskerOut.model_validate(_ask(client, made, text="[held] x").json())
-    resp = client.post(f"/sessions/{made.session.id}/questions/{asked.id}/answer", headers=SPEAKER)
+    resp = client.post(
+        f"/sessions/{made.session.id}/questions/{asked.id}/answered", headers=SPEAKER
+    )
     assert resp.status_code == 404  # the speaker is not told a held question exists
     assert (
         client.post(
-            f"/sessions/{made.session.id}/questions/nope/answer", headers=SPEAKER
+            f"/sessions/{made.session.id}/questions/nope/answered", headers=SPEAKER
         ).status_code
         == 404
     )
@@ -483,5 +498,5 @@ def test_a_question_nobody_ruled_on_is_never_shown_to_the_speaker_when_the_satsa
     assert _queue(client, made).json()["items"] == []
     mine = QuestionAskerList.model_validate(_mine(client, made).json())
     assert [(q.id, q.status) for q in mine.items] == [(asked.id, AskerQuestionStatus.UNANSWERED)]
-    url = f"/sessions/{made.session.id}/questions/{asked.id}/answer"
+    url = f"/sessions/{made.session.id}/questions/{asked.id}/answered"
     assert client.post(url, headers=SPEAKER).status_code == 404
