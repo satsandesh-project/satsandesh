@@ -69,7 +69,8 @@ header, the pivot is a fake `[en] <text>`, there is no WebSocket push.
   signed token there**, in every `AUTH_MODE` (PR #125): a bare user id, which
   the legacy auth treats as that user, gets 401 "Moderation requires a signed
   token" before anything else runs. So `CONSOLE_GATEWAY_TOKEN` must be a signed
-  one. The console itself is still not served by the compose stack.
+  one. To run the console on the server, see `DEPLOY.md`
+  (`docker-compose.console.yml`).
 - **The token must belong to a user whose `users.role` is `moderator` or
   `admin`**; the gateway checks the *database* role on every request. A signed
   token comes from an operator: `python -m app.tokens <user-uuid>`. The same
@@ -176,6 +177,8 @@ checks.
   moderator or admin `users.role`, so a wrong token gets 401 or 403), but
   anyone who can open the console in a browser can use that token's powers:
   keep it on the network, not public. `docs/security-checklist.md` B5 tracks it.
+  The deployment (`DEPLOY.md`) puts an HTTPS-only password in front of it; every
+  action is still recorded as the token's admin.
 - **A voice note's transcript is not displayed yet.** `ModerationQueueItem`
   carries `transcript` / `transcript_language` (contracts/chat 0.6.0), kept
   apart from `original_text` on purpose: one is what the sender typed, the
