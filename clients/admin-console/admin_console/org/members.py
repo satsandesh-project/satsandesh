@@ -389,15 +389,18 @@ def members_page() -> rx.Component:
         ui.heading("Members", "Everyone in the community. Add a new person here."),
         ui.banner(MembersState.banner, MembersState.banner_is_error),
         _claim_box(),
-        _add_form(),
-        ui.card(
-            rx.heading("Everyone", size="5"),
-            rx.cond(
-                MembersState.users.length() > 0,
-                rx.foreach(MembersState.users, _person_row),
-                rx.text("No one yet.", style={"color": COLOR["muted"]}),
+        ui.columns(
+            _add_form(),
+            ui.card(
+                rx.heading("Everyone", size="5"),
+                rx.cond(
+                    MembersState.users.length() > 0,
+                    rx.foreach(MembersState.users, _person_row),
+                    rx.text("No one yet.", style={"color": COLOR["muted"]}),
+                ),
             ),
         ),
         rx.text(MembersState.source_label, style={"color": COLOR["muted"], "font_size": "14px"}),
         on_mount=MembersState.open_page,
+        two_up=True,
     )

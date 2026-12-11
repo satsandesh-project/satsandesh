@@ -727,3 +727,33 @@ on the sample data: the link has the right shape, the QR is drawn at 280 px and 
 press, Copy puts exactly the link on the clipboard, Done hides it, no sideways scroll.
 
 **Where it ran:** local.
+
+## 2026-12-11 — The console's layout: one frame for every page, and phone/desktop fixes
+
+**Asked for:** the console layout pass I planned after #132 and #181: the review queue in the same
+frame as the organisation pages, compact tabs on a desktop, tabs on one row on a phone, Release and
+Block big enough for a finger, form and list side by side on a large screen, and the small things
+(a clipped placeholder, line length, the empty queue).
+
+**Produced:** the queue now uses the shared header, palette, banner and page title; the tabs sit at
+the right on a desktop at their own width, and two by two on a phone; Release, Block and "Back to the
+queue" are 48px; Members and Circles go side by side from 1200px (a page of 1280px) and keep their
+order on a phone; reading text stops at 70 characters; the empty queue says what will appear and how
+to check. 10 tests.
+
+**Corrected:** the plan said one row of tabs on a phone. Measured, the four names need about 480px
+and a 320px phone has 288, so that would mean small text or new names; they are an even 2 x 2 instead
+(they had been wrapping 3 and 1, though the docstring promised two by two). Tightening the phone
+padding was needed too: at 320px "Review queue" wrapped inside its half and made the bar taller.
+
+**Decided differently:** two items from the audit were not problems once measured: the
+announcement placeholder is in a text area, which wraps, and the 28px tick-boxes sit in a 56px row
+that is one label, so the row is the target.
+
+**Verified by:** Chrome at 320, 375, 768, 1440 and 1920px before and after, with the sample data on
+screen: no sideways scroll anywhere; tab widths 275-474px before and 83-166px after on a desktop;
+Release/Block 32px before and 48px after; the review text 1,500px wide before and 880px after at
+1920px; a block from a phone and from a desktop shows the banner. 136 console tests; 9 of the 10 new
+ones fail on main's code (the tenth guards the phone order, which did not change); ruff clean.
+
+**Where it ran:** local.
