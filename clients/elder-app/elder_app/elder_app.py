@@ -2182,9 +2182,9 @@ class State(rx.State):
         ]
 
     def on_name_loaded(self, name: str):
-        if not name:
-            return None
-        self.my_display_name = name
+        # No "What should we call you?" step: a saved name is used if one exists, otherwise
+        # a neutral default, and the person goes straight to Home.
+        self.my_display_name = name or "Friend"
         self.joined = True
         return self.connect_chat()
 
@@ -4172,20 +4172,16 @@ def chat_screen() -> rx.Component:
 
 def index() -> rx.Component:
     return rx.box(
+        # Until the saved prefs are read, show the app as before: flashing the choice
+        # screen at someone who already chose would invite a stray tap.
         rx.cond(
-            State.joined,
-            # Until the saved prefs are read, show the app as before: flashing the choice
-            # screen at someone who already chose would invite a stray tap.
+            State.lang_locked | ~State.prefs_loaded,
             rx.cond(
-                State.lang_locked | ~State.prefs_loaded,
-                rx.cond(
-                    (State.current_contact_id == "") & (State.current_circle_id == ""),
-                    home_screen(),
-                    chat_screen(),
-                ),
-                language_screen(),
+                (State.current_contact_id == "") & (State.current_circle_id == ""),
+                home_screen(),
+                chat_screen(),
             ),
-            join_screen(),
+            language_screen(),
         ),
         on_mount=State.bootstrap,
         style={"background": COLOR["cream_canvas"], "font_family": FONT_LATIN},
