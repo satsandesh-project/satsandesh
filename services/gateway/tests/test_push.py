@@ -12,6 +12,7 @@ Written before app/push.py exists — collecting this file is expected to
 fail (ModuleNotFoundError) until Step 2's implementation lands.
 """
 
+import json
 from datetime import UTC, datetime, time
 from types import SimpleNamespace
 
@@ -172,6 +173,56 @@ def test_send_push_calls_webpush_with_right_payload_and_keys(db_session, monkeyp
         .all()
     )
     assert len(rows) == 1
+
+
+def _capture_payloads(db_session, monkeypatch):
+    """One subscribed user, and a `webpush` that records the JSON it was given."""
+    import app.push as push_module
+
+    user = _make_user(db_session, "Alice")
+    upsert_push_subscription(
+        db_session,
+        user_id=user.id,
+        endpoint="https://fcm.googleapis.com/fcm/send/abc123",
+        p256dh="p256dh-value",
+        auth="auth-value",
+    )
+    sent: list[dict] = []
+    monkeypatch.setattr(
+        push_module,
+        "webpush",
+        lambda subscription_info, data=None, **kw: sent.append(json.loads(data)),
+    )
+    return user, sent
+
+
+def test_a_push_with_no_data_is_exactly_title_and_body_as_before(db_session, monkeypatch):
+    """Other callers (a chat message's push) must not change: no `data` key appears unless asked."""
+    user, sent = _capture_payloads(db_session, monkeypatch)
+    send_push(db_session, user_id=user.id, title="Hello", body="World")
+    assert sent == [{"title": "Hello", "body": "World"}]
+
+
+def test_a_push_can_carry_data_for_the_service_worker_to_read(db_session, monkeypatch):
+    """`data` is how a notification says WHERE a tap should go (a session id and a path); the title
+    and body stay what they were."""
+    user, sent = _capture_payloads(db_session, monkeypatch)
+    data = {"url": "/satsang/abc-123", "session_id": "abc-123"}
+    send_push(db_session, user_id=user.id, title="Hello", body="World", data=data)
+    assert sent == [{"title": "Hello", "body": "World", "data": data}]
+
+
+def test_an_empty_data_is_left_out_not_sent_as_an_empty_object(db_session, monkeypatch):
+    user, sent = _capture_payloads(db_session, monkeypatch)
+    send_push(db_session, user_id=user.id, title="Hello", body="World", data={})
+    assert sent == [{"title": "Hello", "body": "World"}]
+
+
+def test_data_is_keyword_only_so_an_old_positional_call_cannot_pass_it_by_mistake():
+    import inspect
+
+    param = inspect.signature(send_push).parameters["data"]
+    assert param.kind is inspect.Parameter.KEYWORD_ONLY and param.default is None
 
 
 def test_send_push_deletes_subscription_on_404(db_session, monkeypatch):

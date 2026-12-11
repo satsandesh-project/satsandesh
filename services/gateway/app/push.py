@@ -93,14 +93,27 @@ def is_quiet_hours(
     return local_time >= start or local_time < end
 
 
-def send_push(session: Session, *, user_id: uuid.UUID, title: str, body: str) -> None:
-    """Best-effort push to every device this user has subscribed. A single
+def send_push(
+    session: Session,
+    *,
+    user_id: uuid.UUID,
+    title: str,
+    body: str,
+    data: dict[str, str] | None = None,
+) -> None:
+    """Best-effort push to every device this user has subscribed. `data` is optional and is how a
+    notification says where a tap should go (a service worker reads `data.url`); it is left out of
+    the payload when empty, so a push that carries none is byte-for-byte what it always was.
+    A single
     dead subscription (404/410 — the Push API's own signal that the
     endpoint is gone for good) is cleaned up and skipped; any other
     failure is logged and skipped. Either way, one bad subscription never
     stops delivery to the user's other devices."""
     settings = get_settings()
-    payload = json.dumps({"title": title, "body": body})
+    message: dict[str, object] = {"title": title, "body": body}
+    if data:
+        message["data"] = data
+    payload = json.dumps(message)
 
     for subscription in list_push_subscriptions_for_user(session, user_id=user_id):
         try:
