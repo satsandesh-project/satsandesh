@@ -32,7 +32,7 @@ from contracts.chat.admin_org import AdminUserCreate, SiteRole
 
 MEMBERS_ROUTE = "/members"
 APP_URL_ENV = "CONSOLE_ELDER_APP_URL"
-SIGN_IN_NEXT = "To sign them in on their phone, press Sign-in QR next to their name below."
+SIGN_IN_NEXT = "To sign them in on their phone, press Sign-in QR next to their name under Everyone."
 # The QR box sits at the top of the page and its button far down the list; without a scroll the
 # press would appear to do nothing (measured: the QR landed 1,000-1,300 px above the screen).
 CLAIM_BOX_ID = "sign-in-qr"
