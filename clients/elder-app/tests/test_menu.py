@@ -28,3 +28,26 @@ def test_go_page_opens_a_page_and_closes_the_menu():
     assert state.menu_open is True
     state.close_menu()
     assert state.menu_open is False
+
+
+def test_orange_circle_first_tap_goes_home_second_tap_within_five_seconds_opens_menu(monkeypatch):
+    state = main.State(_reflex_internal_init=True)
+    state.page = "help"
+    clock = [100.0]
+    monkeypatch.setattr(main.time, "monotonic", lambda: clock[0])
+    state.tap_circle()
+    assert state.page == "home" and state.menu_open is False
+    clock[0] += 4.9
+    state.tap_circle()
+    assert state.menu_open is True
+    # the window is used up: the next tap is a first tap again
+    state.menu_open = False
+    state.page = "chats"
+    clock[0] += 1
+    state.tap_circle()
+    assert state.page == "home" and state.menu_open is False
+    # after more than five seconds a tap is a first tap again, not a second one
+    clock[0] += 5.1
+    state.page = "help"
+    state.tap_circle()
+    assert state.page == "home" and state.menu_open is False

@@ -85,6 +85,7 @@ shared-circle-only version:
 """
 
 import json
+import time
 import os
 
 import reflex as rx
@@ -172,6 +173,9 @@ def ui_language_for(chosen: str, saved_ui: str | None = None) -> str:
     return saved_ui if saved_ui in ("en", chosen) else chosen
 
 
+# Seconds in which a second tap on the orange circle opens the menu.
+CIRCLE_TAP_WINDOW_S = 5
+
 TEXTS = {
     "en": {
         "app_name": "SatSandesh",
@@ -191,7 +195,7 @@ TEXTS = {
         "menu_bhajan": "Bhajan sessions",
         "menu_settings": "Settings",
         "menu_help": "Help",
-        "help_1": "Tap the orange circle at the top to open the menu.",
+        "help_1": "Tap the orange circle at the top to go to the home page. Tap it again within 5 seconds to open the menu.",
         "help_2": "Chats: talk to one person. Tap + Add someone and type their ID.",
         "help_3": "Group chats: create a circle, or join one with its ID, then chat with everyone in it.",
         "help_4": "Bhajan sessions: sing along at the set time. You can also open them from the menu.",
@@ -311,7 +315,7 @@ TEXTS = {
         "menu_bhajan": "భజన సెషన్లు",
         "menu_settings": "సెట్టింగ్‌లు",
         "menu_help": "సహాయం",
-        "help_1": "మెనూ తెరవడానికి పైన ఉన్న నారింజ వృత్తాన్ని నొక్కండి.",
+        "help_1": "హోమ్ పేజీకి వెళ్ళడానికి పైన ఉన్న నారింజ వృత్తాన్ని నొక్కండి. మెనూ తెరవడానికి 5 సెకన్లలో మళ్ళీ నొక్కండి.",
         "help_2": "చాట్‌లు: ఒకరితో మాట్లాడండి. '+ ఎవరినైనా చేర్చు' నొక్కి వారి ఐడీ టైప్ చేయండి.",
         "help_3": "గ్రూప్ చాట్‌లు: సర్కిల్ సృష్టించండి లేదా ఐడీతో చేరండి, అందరితో మాట్లాడండి.",
         "help_4": "భజన సెషన్లు: నిర్ణీత సమయంలో కలిసి పాడండి. వీటిని మెనూ నుండి కూడా తెరవచ్చు.",
@@ -2003,6 +2007,7 @@ class State(rx.State):
     # slide-out menu opened from the orange circle.
     page: str = "home"
     menu_open: bool = False
+    last_circle_tap: float = 0.0
     contacts: list[dict[str, str]] = []
 
     # Real circles (services/gateway/'s app/circles.py) -- create, list,
@@ -2188,6 +2193,20 @@ class State(rx.State):
 
     def toggle_menu(self):
         self.menu_open = not self.menu_open
+
+    def tap_circle(self):
+        """The orange circle: one tap goes to the home page; a second tap within CIRCLE_TAP_WINDOW_S
+        seconds opens the menu. After that gap the next tap counts as a first tap again."""
+        now = time.monotonic()
+        if self.last_circle_tap and now - self.last_circle_tap <= CIRCLE_TAP_WINDOW_S:
+            self.last_circle_tap = 0.0
+            self.menu_open = True
+            return
+        self.last_circle_tap = now
+        self.page = "home"
+        self.menu_open = False
+        self.current_contact_id = ""
+        self.current_circle_id = ""
 
     def close_menu(self):
         self.menu_open = False
@@ -2684,7 +2703,7 @@ def app_header() -> rx.Component:
                             "background": COLOR["halo_ring"],
                         }
                     ),
-                    on_click=State.toggle_menu,
+                    on_click=State.tap_circle,
                     custom_attrs={"role": "button", "tabIndex": "0", "aria-label": State.t["menu_label"]},
                     style={
                         "cursor": "pointer",
