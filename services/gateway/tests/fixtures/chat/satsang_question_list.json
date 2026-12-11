@@ -1,11 +1,11 @@
 {
-  "contract_version": "0.14.0",
+  "contract_version": "0.15.0",
   "items": [
     {
       "answered_at": "2026-10-15T13:58:40Z",
       "asked_at": "2026-10-15T13:49:02Z",
       "asker_name": "Ramesh",
-      "contract_version": "0.14.0",
+      "contract_version": "0.15.0",
       "id": "q-0192b2f0-7a3e-7c11-9d4e-5a1f3c2b8e03",
       "original_audio_url": null,
       "pivot_text_en": "What time is the next satsang?",
@@ -20,7 +20,7 @@
       "answered_at": null,
       "asked_at": "2026-10-15T13:52:10Z",
       "asker_name": "Lakshmi Devi",
-      "contract_version": "0.14.0",
+      "contract_version": "0.15.0",
       "id": "q-0192b2f0-7a3e-7c11-9d4e-5a1f3c2b8e02",
       "original_audio_url": "/sessions/satsang-thursday-1/questions/q-0192b2f0-7a3e-7c11-9d4e-5a1f3c2b8e02/audio",
       "pivot_text_en": "Can patience be learned?",
