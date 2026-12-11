@@ -4242,11 +4242,13 @@ def tour_overlay() -> rx.Component:
                     },
                 ),
                 style={
-                    "position": "fixed",
-                    "top": "98px",
+                    # Inside the app's own column (not the browser window), so it stays under the
+                    # orange circle on a laptop and a tablet as well as on a phone.
+                    "position": "absolute",
+                    "top": "94px",
                     "left": "20px",
                     "z_index": "45",
-                    "width": "min(calc(100vw - 40px), 330px)",
+                    "width": "min(calc(100% - 40px), 330px)",
                     "padding": "16px 18px",
                     "background": COLOR["card_cream"],
                     "border": f"2px solid {COLOR['deep_green']}",
