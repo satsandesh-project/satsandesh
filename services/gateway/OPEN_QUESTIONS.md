@@ -878,6 +878,12 @@ consistent across a crash; the asker's screen says "being checked" for `received
 `UPDATE ... WHERE status = <expected>` and a trigger on my table refuses the illegal ones, as `sessions` does,
 so a retried job or a late finish cannot move a terminal question. **Why not `held` then released by a person:**
 there is no reviewer (D4), so a `held` question is final and the asker may ask again.
+**Correction (found writing the contract, PR #206):** the table above says `unanswered` is shown to the speaker
+"only if it had been `queued`", but the status alone cannot say that: a question still `received` when the
+satsang ends also becomes `unanswered`, and a speaker's list filtered on `unanswered` would show a question
+nobody had ruled on, which breaks fail-closed. So the table needs a nullable `queued_at`, set in the same
+guarded `UPDATE` that makes a question `queued`, and the speaker's queries show an `unanswered` question only
+where it is not null. The mock in #206 already does this (and a test pins it).
 
 **D2. Reuse of the pipeline, without copying and without changing messages.** A `process_question` job
 (registered in `app/main.py` like `satsang_reminder`, handler in a new `app/satsang_questions.py`) calls the
