@@ -843,3 +843,168 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+
+---
+
+## Decisions: a listener's question to the speaker (Week 11 design, 2026-12-11)
+
+Design only: no code, no contract, no migration is in the PR that carries this. It was written from
+`app/pipeline.py`, `app/db/models.py::ModerationEvent`, `app/jobs.py`, `app/ws.py`,
+`infra/satsang/README.md` and the numbers already measured in this file (#26, #27 and
+`infra/ai/GATE_WEEK8.md`); **the brief said the plan's feature text was in the brief, and it was not**, so the
+feature is taken as the brief describes it: a listener asks, the question is transcribed, translated into
+the speaker's language, ruled on, and shown to the speaker in order. Nothing here is measured on a phone or
+with a person. Decisions D1 to D8 answer the brief's items 1 to 8, in order.
+
+**D1. The lifecycle.** `received -> queued -> answered`, with the others as exits. Stored `status`:
+
+| status | meaning | terminal | the speaker sees it |
+|---|---|---|---|
+| `received` | accepted, its job enqueued in the same transaction (as `start_pipeline` does) | no | no |
+| `queued` | ruled ALLOW, in the speaker's language, waiting | no | **yes** |
+| `answered` | the speaker pressed "done" | yes | **yes** (greyed) |
+| `unanswered` | the satsang ended while it was `received` or `queued` | yes | only if it had been `queued` |
+| `held` | any verdict but ALLOW (NUDGE, HOLD), an empty transcript, a wrong-script transcript, an empty pivot | yes | no |
+| `blocked` | verdict BLOCK | yes | no |
+| `failed` | the job died with no verdict, or the audio was over the limit | yes | no |
+| `withdrawn` | the asker took it back while `received` | yes | no |
+
+*Agreed, with two additions:* with fail-closed moderation the speaker sees only `queued` and `answered`, plus
+`unanswered` for what they had already been shown. *`processing` is not a stored status:* the job row already
+says whether a job is running, and a second write per question for a word nobody reads would be a state to keep
+consistent across a crash; the asker's screen says "being checked" for `received`. *Not stored either:*
+"skipped": the speaker has one button, so a question they decline to answer stays `queued` and becomes
+`unanswered` at the end (reopen if the pilot shows the list clogging). Every move is a guarded
+`UPDATE ... WHERE status = <expected>` and a trigger on my table refuses the illegal ones, as `sessions` does,
+so a retried job or a late finish cannot move a terminal question. **Why not `held` then released by a person:**
+there is no reviewer (D4), so a `held` question is final and the asker may ask again.
+
+**D2. Reuse of the pipeline, without copying and without changing messages.** A `process_question` job
+(registered in `app/main.py` like `satsang_reminder`, handler in a new `app/satsang_questions.py`) calls the
+same stage helpers as `process_message`. Today `_run_stages` is one 200-line function that mixes AI calls with
+writes to `messages`, so what must come out of it is the AI half of each stage, as functions with the same
+bodies, in a new `app/pipeline_stages.py`:
+- *Already free of `Message`, only move:* `_ai`, `_fail_or_retry`, `_primary_subtag`, `SUPPORTED_LANGUAGES`.
+- *Take an `author` or a `message` but use one field, so they get that field as a parameter:*
+  `_asr_language_fallback` (uses `author.preferred_language`), `_translate_notice` (same), `_source_language`
+  (`message.source_lang`, the author's language), `_hold_if_wrong_script` (split into a pure
+  `wrong_script_reason(transcript, language) -> str | None`; the hold stays with the caller).
+- *Inline in `_run_stages`, extracted as they are:* `transcribe(session, client, audio, declared_lang,
+  stored_lang, subject)` (the try, the one fallback retry and its log line; `subject` is `"message <id>"` so
+  the message's log line is the same), `pivot_to_english(...)`, `moderate(...)`.
+- *Stay in `pipeline.py`:* every write to `messages`, `message_renderings`, `set_message_status`, `_finish`,
+  `_hold_for_pipeline`, `_notify_author`, `_request_delivery`, `_ai_client`, `_target_languages`,
+  `build_status_frame` (tests patch and import exactly these names: `_ai_client`, `_request_delivery`,
+  `_notify_author`, `_target_languages`, `build_status_frame`), and `_store_pivot_rendering`/`_render_missing`
+  (they write the message's rows). The question path writes its own columns (D3, D4).
+**How messages are proved unchanged**, in this order, as its own PR merged before any question code:
+(1) *first,* on the untouched code, a characterization test over a fixed set of messages (voice declared, voice
+undeclared with the ASR fallback, typed, empty transcript, wrong script, NUDGE to a circle, HOLD, BLOCK, a
+render failure, a resumed run) with a recording fake AI client, whose golden file holds the ordered AI calls
+(method and request), the message and event rows after each stage and the fallback log line, committed with the
+SHA it was taken at; (2) the extraction commit must leave that golden and every existing test file untouched
+(`git diff --stat` shows only additions under `tests/`) and must show as moves under
+`git diff --color-moved`; (3) the existing 1,855 lines of `test_pipeline*.py` run unchanged; (4) one sabotage
+(flip the `hint is not None` test in the moved fallback) must turn the golden red, then be restored. *What this
+does not prove:* behaviour the set does not exercise, or the real AI services (the fake stands in).
+
+**D3. Translation target.** The speaker's language is `users.preferred_language` of the satsang's
+`speaker_user_id`, read when the question clears and stored on the question (`speaker_language`), so it is
+fixed then, as renderings are fixed at delivery (M1's answer on #83). The pivot to English always runs, because
+moderation rules on English (same as messages, which pivot even English). If the asker's language equals the
+speaker's, **the render call is skipped** (as `_target_languages` skips a message's own language) and the
+speaker reads the original text; the English pivot is stored beside it either way, so the speaker's screen can
+offer "show in English" (#136's idea). If the speaker's language is not one the pipeline renders (not
+`en`/`hi`/`te`), the speaker reads the English pivot and is told it is English. One render result per question
+means columns on the question row (`text`, `source_language`, `pivot_text_en`, `speaker_language`,
+`speaker_text`), not a child table. **A cost to name:** `RenderRequest` has no "text only" flag, so the render
+service makes audio for a question the speaker will only read and the audio is thrown away; asking M3 for a
+flag is a request, not a change made here (`contracts/ai/` is not mine).
+
+**D4. Moderation of a question.** `moderation_events.message_id` is `NOT NULL`, a foreign key to `messages`
+with `ON DELETE RESTRICT`, and its CHECKs and the wire `ModerationEvent` are M4's contract: **it cannot record a
+question**, and adding a `question_id` to it would alter M4's shared table and a contract, which is not mine to
+do. So my own migration adds `satsang_question_events`, the same columns as `moderation_events` without the
+moderator actor (`actor_kind IN ('classifier','system')`), the same CHECKs that apply, `question_id` as a
+`RESTRICT` foreign key to `satsang_questions`, and the same append-only trigger (UPDATE, DELETE and TRUNCATE
+refused). Every verdict and every system hold is a new row. I write my own insert rather than import
+`record_classifier_decision` (it takes a `message_id` and lives in M4's area); the duplication is about thirty
+lines and is the price of not touching his file. **Verdicts:** ALLOW queues; NUDGE, HOLD and BLOCK all keep it
+from the speaker, and NUDGE is treated as a circle's is (held), because the speaker's answer goes to the whole
+community. **M4's console reviews messages only, so these decisions are recorded and nobody reads them yet:**
+raised for M4 as a question (a read-only list), not assumed. **What the asker sees when it is held** (reusing
+#18's answer): the status and, when the classifier produced one, its notice in the asker's own language;
+never the label, confidence, rationale or model; held and blocked read the same to them. For a hold with no
+classifier notice (a system hold, a failure: #18's still-open point 1 for messages) I own the wording for
+questions: one calm fixed sentence per language ("your question was not sent to the speaker; you may ask
+again"), written in the three languages, **unreviewed by a native reader like every other Telugu or Hindi
+sentence here.**
+
+**D5. Order.** By **when the elder finished asking, as the server saw it**: the time the question request was
+accepted (a voice question's audio is uploaded first and the question request follows at once), not when the
+pipeline finished. *Why:* Telugu voice is the slow path (the whole pipeline took 74 to 120 s for a 30 s Telugu
+note, Hindi's ASR a fifth of that, #27) and a typed question takes a few seconds, so ordering by finish time
+would put every Telugu asker behind everyone else by construction. *The cost, said plainly:* an earlier question
+can clear after a later one and appear above it. The speaker's screen therefore never reorders what is already
+on it; a late-clearing older question is added by its place and marked "new". **`position` is not a stored
+counter.** The order key is `ticket`, a Postgres `GENERATED ALWAYS AS IDENTITY` bigint assigned by the `INSERT`:
+two questions arriving together get two different tickets with no lock and no retry (a gap from a rolled-back
+insert is harmless, order is all that matters). What the asker is shown ("2 questions before yours") is
+computed when read: the `queued` questions with a lower ticket. A UUIDv7 or the timestamp would be a tie waiting
+to happen.
+
+**D6. Limits.**
+- *Only while the satsang is `live`:* otherwise 409 (`scheduled`: "not yet"; `ended`/`cancelled`: "over"). The
+  speaker is not on the air before, and a question asked after has nobody to answer it.
+- *One open question per asker per satsang* (`received` or `queued`): a second is 409 until the first leaves
+  those states. Each Telugu voice question costs the shared AI host about two minutes (#27), the speaker's
+  time is the scarce thing, and a `held` or `failed` question is terminal so the asker is not locked out.
+  *Also at most 5 asked per asker per satsang and at most 100 open in one satsang*: **these two numbers are
+  judgment for a pilot, not measured**; they are settings, not code.
+- *Length:* voice 20 s, stopped by the app; typed text 300 characters; the server refuses the audio over
+  256 KiB (about 32 s at 64 kbit/s) because the **client-declared `duration_ms` on `POST /media` is untrusted**
+  and the ASR reports the true duration only after it has been paid for; if it then reports over 30 s the
+  question is `failed` with the length reason. Typed text is the fast path and skips the ASR.
+- *When the satsang ends:* in the same transaction as the end (both `on_publish_done` and the admin's end, in
+  `app/satsang.py`) every `received` and `queued` question becomes `unanswered`. A job still running finishes
+  its call, finds a terminal status, writes nothing but its audit event, and a job not yet started returns at
+  once; no inference is spent on a satsang that is over.
+- *A job that dies:* `app/jobs.py` has no way to register a dead-letter hook (`_DEAD_LETTER_HANDLERS` is private
+  and fixed), and `jobs.py` is not in my files. So the question routes sweep lazily: any `received` question
+  whose `process_question` job is `dead`, or that is older than 10 minutes, becomes `failed` before a list is
+  returned (both screens poll, so it runs while it matters). **Alternative, needing the user's yes because it
+  touches a shared file outside the allowed list:** an additive `register_dead_letter_handler` in `jobs.py`.
+- *Who:* asking works with the elder app's bare-UUID identity (it has no signed token, #32); reading the queue
+  and pressing "done" need a signed token and the satsang's own speaker (or a moderator or admin), as key
+  rotation does. No user id is ever returned; the speaker sees the asker's display name.
+
+**D7. The delay, and what the screens say.** Two delays, neither small. The elder hears the speaker about 15 s
+late (**predicted, never measured on a phone**: `infra/satsang/README.md`, GATE_WEEK10). A question reaches the
+speaker after the pipeline, and the measured numbers are **not "several seconds"**: 74 to 120 s whole-pipeline for
+a 30 s Telugu note, ASR alone p50 79.9 s (synthetic speech, a shared 16-CPU host, #27); Hindi's ASR 15.7 s; typed
+text skips ASR but still pays a pivot, a moderation call and a render (render alone 2 to 43 s there). So no
+screen promises a time. *The asker's screen*, in their language, after asking: "Your question has been sent. It
+can take a minute or more to reach the speaker, and the speaker may answer a little later. What you hear is a few
+seconds behind", then status words only (being checked, with the speaker, answered, not sent). *The speaker's
+screen*: each question says how long ago it was asked ("about 2 minutes ago"), and one standing line says that
+listeners hear them about 15 s late and questions take a minute or more to arrive, so a question may be about
+something said a few minutes ago. **Before any pilot, measure ask-to-appears-on-the-speaker's-screen end to end,
+for typed, Hindi and Telugu questions, on the real stack, and write the number here;** the 74 to 120 s above is
+the only evidence today and it is old.
+
+**D8. How the speaker's screen refreshes: polling.** `GET /sessions/{id}/questions?since=<ticket>` every 5 s
+while the page is open, and `GET /sessions/{id}/questions/mine` every 8 s for an asker with an open question.
+*Why not the WebSocket:* `app/ws.py`'s manager is in memory in one process and delivers `FrameType` frames
+defined in `contracts/chat/envelope.py`, a shared contract file that is not mine (a new frame type is a shared
+contract change); the speaker has no page of their own yet (the admin page, #47, is a plain page that holds no socket) and
+the elder app has no WebSocket for satsang at all; and at pilot size (one speaker, tens of questions) a
+request every 5 s is nothing. (I first wrote that the listener screens already poll; they are in #172, not
+on `main`, and I did not check what they do, so that is not an argument here.) The 5 s adds to a pipeline that takes a minute or more (D7), so it is not what the
+asker waits for. *Reopen if:* more than one speaker or more than a few hundred askers, or if the poll is seen to
+matter in the measurement D7 asks for.
+
+**Not decided here, owner:** the contract shape (new payloads in `contracts/chat/satsang.py` and the mock, its
+own PR first; whether it bumps `CONTRACTS_VERSION` is the user's call, as on #199), M2; the migration (two new
+tables, one head, re-pointed onto whatever `main`'s head is when it is written), M2; a read-only list of
+question verdicts in the console, M4; a text-only render flag, M3; the Telugu and Hindi wording and a native
+read, the user; the speaker's sign-in for the queue (#32), M1.
