@@ -180,9 +180,8 @@ def karaoke_admin_page() -> rx.Component:
 
 
 def home_card() -> rx.Component:
-    """The way into the sessions: a square icon, shown beside the "Your ID" card on Home. It keeps
-    one size on every screen (the ID card gives way, not the icon), and is named in the app's
-    language for screen readers."""
+    """The way into the sessions: a picture tile with its name under it, as big as the Chats and
+    Group chats tiles, shown beside the "Your ID" card on Home. The whole tile is the link."""
     from elder_app.elder_app import COLOR, State
 
     label = rx.match(
@@ -195,17 +194,28 @@ def home_card() -> rx.Component:
         rx.image(
             src="/bhajan_icon.png",
             alt=label,
-            style={"width": "100%", "height": "100%", "display": "block", "border_radius": "18px"},
+            style={"width": "100%", "aspect_ratio": "1 / 1", "display": "block", "border_radius": "22px"},
+        ),
+        rx.text(
+            label,
+            style={
+                "margin_top": "8px",
+                "text_align": "center",
+                "font_weight": "700",
+                "font_size": "1.2rem",
+                "line_height": "1.2",
+                "color": COLOR["ink"],
+            },
         ),
         href=ROUTE,
         title=label,
         aria_label=label,
         style={
-            "flex": "0 0 auto",
-            "width": "76px",
-            "height": "76px",
-            "border_radius": "18px",
-            "box_shadow": f"0 0 0 2px {COLOR['deep_green']}",
+            "flex": "1 1 0",
+            "min_width": "0",
+            "max_width": "240px",
+            "display": "block",
+            "text_decoration": "none",
         },
     )
 

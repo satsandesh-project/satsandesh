@@ -189,6 +189,7 @@ TEXTS = {
         "mic_aria": "Hold to speak a message",
         "tab_people": "People",
         "menu_label": "Menu",
+        "tour_text": "Welcome! Tap the orange circle twice to open everything.",
         "menu_close": "Close menu",
         "menu_chats": "Chats",
         "menu_groups": "Group chats",
@@ -309,6 +310,7 @@ TEXTS = {
         "mic_aria": "మాట్లాడటానికి నొక్కి పట్టుకోండి",
         "tab_people": "మీ వాళ్ళు",
         "menu_label": "మెనూ",
+        "tour_text": "స్వాగతం! అన్నీ తెరవడానికి నారింజ వృత్తాన్ని రెండు సార్లు నొక్కండి.",
         "menu_close": "మెనూ మూసివేయండి",
         "menu_chats": "చాట్‌లు",
         "menu_groups": "గ్రూప్ చాట్‌లు",
@@ -475,6 +477,14 @@ SAVE_NAME_JS_TEMPLATE = """
     localStorage.setItem("satsandesh_my_name", %(name)s);
     return "ok";
 })()
+"""
+
+LOAD_TOUR_JS = """
+(() => localStorage.getItem("satsandesh_tour_done") || "")()
+"""
+
+TOUR_DONE_JS = """
+(() => { localStorage.setItem("satsandesh_tour_done", "1"); return "ok"; })()
 """
 
 LOAD_CONTACTS_JS = """
@@ -2008,6 +2018,8 @@ class State(rx.State):
     page: str = "home"
     menu_open: bool = False
     last_circle_tap: float = 0.0
+    # The first-time guide: dims the app and points at the orange circle until it is tapped twice.
+    tour_active: bool = False
     contacts: list[dict[str, str]] = []
 
     # Real circles (services/gateway/'s app/circles.py) -- create, list,
@@ -2191,6 +2203,9 @@ class State(rx.State):
         self.prefs_loaded = True
         return self._sync_prefs()
 
+    def on_tour_loaded(self, done: str):
+        self.tour_active = done != "1"
+
     def toggle_menu(self):
         self.menu_open = not self.menu_open
 
@@ -2201,7 +2216,10 @@ class State(rx.State):
         if self.last_circle_tap and now - self.last_circle_tap <= CIRCLE_TAP_WINDOW_S:
             self.last_circle_tap = 0.0
             self.menu_open = True
-            return
+            if self.tour_active:
+                self.tour_active = False
+                return rx.call_script(TOUR_DONE_JS)
+            return None
         self.last_circle_tap = now
         self.page = "home"
         self.menu_open = False
@@ -2237,6 +2255,7 @@ class State(rx.State):
             rx.call_script(LOAD_CONTACTS_JS, callback=State.on_contacts_loaded),
             self.load_circles(),
             rx.call_script(LOAD_PREFS_JS, callback=State.on_prefs_loaded),
+            rx.call_script(LOAD_TOUR_JS, callback=State.on_tour_loaded),
             self.load_settings(),
         ]
 
@@ -2751,6 +2770,8 @@ def app_header() -> rx.Component:
         ),
         style={
             "padding": "20px 20px 16px",
+            "position": "relative",
+            "z_index": rx.cond(State.tour_active, "45", "auto"),
             "background": COLOR["card_cream"],
             "border_bottom": f"1px solid {COLOR['warm_border']}",
         },
@@ -2923,9 +2944,9 @@ def your_id_card() -> rx.Component:
 
 
 def id_and_bhajan_row() -> rx.Component:
-    """The bhajan icon and the "Your ID" card, side by side. A row that never wraps, so the icon
-    stays beside the card on a phone, a tablet and a computer alike; the card is the part that
-    narrows."""
+    """The bhajan tile (as big as the Chats and Group chats tiles) and the "Your ID" card, side by
+    side. A row that never wraps, so the tile stays beside the card on a phone, a tablet and a
+    computer alike."""
     return rx.box(
         karaoke_home_card(),
         your_id_card(),
@@ -2933,7 +2954,7 @@ def id_and_bhajan_row() -> rx.Component:
             "display": "flex",
             "flex_wrap": "nowrap",
             "align_items": "stretch",
-            "gap": "10px",
+            "gap": "16px",
             "margin": "16px 20px 0",
         },
     )
@@ -4181,6 +4202,63 @@ def chat_tiles() -> rx.Component:
     )
 
 
+def tour_overlay() -> rx.Component:
+    """First-time guide: the app is dimmed (and cannot be tapped) except the header, and a small
+    speech box under the orange circle says to tap it twice. Tapping it twice opens the menu,
+    which ends the guide."""
+    return rx.cond(
+        State.tour_active & (State.page == "home") & State.lang_locked,
+        rx.fragment(
+            rx.box(
+                style={
+                    "position": "fixed",
+                    "inset": "0",
+                    "z_index": "40",
+                    "background": "rgba(30, 25, 15, 0.5)",
+                },
+            ),
+            rx.box(
+                rx.box(
+                    style={
+                        "position": "absolute",
+                        "top": "-9px",
+                        "left": "30px",
+                        "width": "16px",
+                        "height": "16px",
+                        "background": COLOR["card_cream"],
+                        "border_left": f"2px solid {COLOR['deep_green']}",
+                        "border_top": f"2px solid {COLOR['deep_green']}",
+                        "transform": "rotate(45deg)",
+                    },
+                ),
+                rx.text(
+                    State.t["tour_text"],
+                    style={
+                        "font_family": FONT_LATIN,
+                        "font_weight": "700",
+                        "font_size": "1.15rem",
+                        "line_height": "1.35",
+                        "color": COLOR["ink"],
+                    },
+                ),
+                style={
+                    "position": "fixed",
+                    "top": "98px",
+                    "left": "20px",
+                    "z_index": "45",
+                    "width": "min(calc(100vw - 40px), 330px)",
+                    "padding": "16px 18px",
+                    "background": COLOR["card_cream"],
+                    "border": f"2px solid {COLOR['deep_green']}",
+                    "border_radius": "18px",
+                    "box_shadow": "0 8px 24px rgba(0,0,0,0.25)",
+                },
+            ),
+        ),
+        rx.fragment(),
+    )
+
+
 def home_screen() -> rx.Component:
     return rx.box(
         rx.box(
@@ -4196,6 +4274,7 @@ def home_screen() -> rx.Component:
             style={"flex": "1", "min_height": "0", "overflow_y": "auto"},
         ),
         side_menu(),
+        tour_overlay(),
         style={
             "min_height": "100vh",
             "max_width": "560px",
