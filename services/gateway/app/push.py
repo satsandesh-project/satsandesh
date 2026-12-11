@@ -11,12 +11,14 @@ already established for the WS fan-out case.
 
 import json
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, time
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends
+from contracts.chat.push import VAPID_PUBLIC_KEY_PATTERN, VapidPublicKeyOut
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from pywebpush import WebPushException, webpush
 from sqlalchemy.orm import Session
@@ -249,3 +251,15 @@ def post_push_unsubscribe(
     delete_push_subscription(db, endpoint=body.endpoint, user_id=uuid.UUID(user.id))
     db.commit()
     return {"status": "ok"}
+
+
+@router.get("/push/vapid-public-key", response_model=VapidPublicKeyOut)
+def get_vapid_public_key() -> VapidPublicKeyOut:
+    """The key a page subscribes with (contracts/chat/push.py). Public, so no sign-in. Served as
+    configured; a value that is not the shape a browser takes (an uncompressed P-256 point, URL-safe
+    base64) is refused with 503, and never echoed, so a misconfigured key shows up here and not as
+    a failed subscribe on someone's phone."""
+    key = get_settings().VAPID_PUBLIC_KEY
+    if not re.fullmatch(VAPID_PUBLIC_KEY_PATTERN, key):
+        raise HTTPException(status_code=503, detail="push is not configured on this server")
+    return VapidPublicKeyOut(public_key=key)
