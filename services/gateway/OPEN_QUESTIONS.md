@@ -683,6 +683,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     reached the answer is a 502 and the person keeps what their token gave them, so the short token is
     still the first line of defence. Found by M2's review of #151. **Owner:** M1, to show it on a real
     LiveKit with real devices (deferred, see #36).
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
 
 36. **Bhajan rooms: what is not done, and why.** (a) *TURN over TLS on 443* (the plan's fallback for
     networks that block UDP and TCP 7881): not built. Ports below 1024 are not ours on the shared
@@ -697,6 +699,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     devices with headphones, check that only the lead is heard, that a hand-over is one tap, and
     that the old lead cannot speak after (also by rejoining). **Until then Weeks 9 and 10 are
     built and tested in software, not demonstrated.** **Owner:** M1.
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
 37. **A publish that arrives while the satsang is already live used to END it. Fixed: it is now
     refused.** Measured on the real stack: a second ffmpeg publishing to the same URL while the first
     connection was still open was accepted by the hook, then refused by nginx-rtmp ("Already
@@ -843,3 +847,15 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+
+54. **A karaoke recording is loaded whole into the gateway's memory for every download.**
+    `GET /karaoke/songs/{id}/audio` reads the recording (up to 15 MB, `MAX_SONG_AUDIO_BYTES`) from
+    Postgres into memory and sends it in one piece, in a sync handler. When a session starts, every
+    elder who joined fetches it at once: 30 elders and a 15 MB song is up to ~450 MB, plus the same
+    over the database connection (arithmetic, **not measured**; raised by M2 on #187). It matters
+    most on a 512 MB host such as the Render trial. Already in place: the browser keeps the
+    recording for a day (`Cache-Control: private, max-age=86400`), and the URL carries a version
+    (`?v=<size>`), so a re-upload is not served stale. **Options if it bites:** stream the bytes
+    from the database in chunks (`substring(audio from ... for ...)`) instead of loading them
+    whole; or store recordings as files or in object storage and let Caddy serve them; or cap songs
+    lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.

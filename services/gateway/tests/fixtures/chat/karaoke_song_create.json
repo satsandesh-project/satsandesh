@@ -1,0 +1,50 @@
+{
+  "contract_version": "0.13.0",
+  "title": "Radhe Govinda Radhe Gopala",
+  "language": "hi",
+  "duration_s": 164.0,
+  "lines": [
+    {
+      "contract_version": "0.13.0",
+      "t": 6.0,
+      "end": 11.6,
+      "phase": "lead",
+      "text": "राधे गोविंदा राधे गोपाला साईं",
+      "words": null
+    },
+    {
+      "contract_version": "0.13.0",
+      "t": 11.9,
+      "end": 17.5,
+      "phase": "you",
+      "text": "राधे गोविंदा राधे गोपाला साईं",
+      "words": [
+        {
+          "contract_version": "0.13.0",
+          "t": 11.9,
+          "e": 13.0
+        },
+        {
+          "contract_version": "0.13.0",
+          "t": 13.0,
+          "e": 14.2
+        },
+        {
+          "contract_version": "0.13.0",
+          "t": 14.2,
+          "e": 15.2
+        },
+        {
+          "contract_version": "0.13.0",
+          "t": 15.2,
+          "e": 16.4
+        },
+        {
+          "contract_version": "0.13.0",
+          "t": 16.4,
+          "e": 17.5
+        }
+      ]
+    }
+  ]
+}
