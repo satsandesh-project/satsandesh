@@ -18,6 +18,7 @@ import hashlib
 import importlib
 import json
 import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -26,6 +27,7 @@ from contracts.chat.satsang import (
     SatsangSessionCreated,
     SatsangSessionList,
     SatsangSessionOut,
+    SatsangSessionPublic,
     SatsangStatus,
 )
 from sqlalchemy import select, text
@@ -310,6 +312,7 @@ def test_no_get_route_under_sessions_returns_a_key(client, db_session, admin, sw
         p for p, ops in app.openapi()["paths"].items() if p.startswith("/sessions") and "get" in ops
     )
     assert gets, "no GET found under /sessions: this test would be checking nothing"
+    assert "/sessions/{session_id}" in gets, "the single-satsang read is not being checked"
     for path in gets:
         resp = client.get(path.replace("{session_id}", made.session.id), headers=_as(admin))
         # The reminder routes answer 404 until the reminder has been SENT (a freshly scheduled satsang
@@ -317,7 +320,54 @@ def test_no_get_route_under_sessions_returns_a_key(client, db_session, admin, sw
         expected = 404 if path.endswith(("/reminder", "/reminder/audio")) else 200
         assert resp.status_code == expected, (path, resp.text)
         assert made.stream_key not in resp.text, path
+        assert _hash(made.stream_key) not in resp.text, path
         assert "stream_key" not in resp.text, path
+
+
+# --- one satsang by id (OPEN_QUESTIONS #48) ------------------------------------------------------
+
+
+def test_one_satsang_by_id_is_the_elder_shape_the_list_gives_to_any_signed_in_user(
+    client, db_session, admin, swami, elder
+) -> None:
+    made = _schedule(client, admin, swami)
+    listed = client.get("/sessions", headers=_as(elder)).json()["items"][0]
+    for headers in (_as(elder), _legacy(elder), _as(swami)):
+        resp = client.get(f"/sessions/{made.session.id}", headers=headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == listed
+    assert client.get(f"/sessions/{made.session.id}").status_code == 401
+
+
+def test_one_satsang_by_id_that_does_not_exist_or_is_malformed_is_404(
+    client, db_session, admin, swami, elder
+) -> None:
+    _schedule(client, admin, swami)
+    for bad in (str(uuid.uuid4()), "not-a-uuid", "12345"):
+        resp = client.get(f"/sessions/{bad}", headers=_as(elder))
+        assert resp.status_code == 404, (bad, resp.status_code, resp.text)
+
+
+@pytest.mark.parametrize("status", ["scheduled", "live", "ended", "cancelled"])
+def test_one_satsang_by_id_in_every_status_never_carries_a_key_and_has_audio_only_while_live(
+    client, db_session, admin, swami, elder, status
+) -> None:
+    """Every status, including `ended`, which the list never shows: that is the point (#48). The
+    serialized body is checked as text, the way the listing's guard does, and the contract's own
+    validator decides whether `status` and `hls_url` agree."""
+    row, key = _insert(
+        db_session, swami, admin, status=status, minutes=-30 if status != "scheduled" else 60
+    )
+    resp = client.get(f"/sessions/{row.id}", headers=_as(elder))
+    assert resp.status_code == 200, resp.text
+    one = SatsangSessionPublic.model_validate(resp.json())  # the agree-about-on-air validator
+    assert one.status.value == status and one.id == str(row.id)
+    assert one.hls_url == (f"/hls/{row.id}.m3u8" if status == "live" else None)
+    body = resp.text
+    for leaked in (key, _hash(key), "stream_key", "ingest_url", "speaker_user_id", str(swami.id)):
+        assert leaked not in body, leaked
+    for bookkeeping in ("reminder_sent_at", "created_by", "started_at", "ended_at"):
+        assert bookkeeping not in body, bookkeeping
 
 
 # --- the key: only its owner (and a moderator) can be given a new one -------------------------------
