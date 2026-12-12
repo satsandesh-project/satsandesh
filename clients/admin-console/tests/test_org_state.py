@@ -54,12 +54,104 @@ def test_an_admin_adds_a_person_and_the_session_token_is_not_kept(source, monkey
     state.create_member()
 
     assert state.banner_is_error is False and "Meera Joshi has been added" in state.banner
-    assert members.SIGN_IN_LATER in state.banner, "says plainly that phone sign-in is not here yet"
+    assert members.SIGN_IN_NEXT in state.banner, "says how to sign them in on their phone"
     assert any(u.name == "Meera Joshi" for u in state.users)
     assert handed_back and handed_back[0], "the source did return a token"
     assert handed_back[0] not in str(state.dict()), "and the page kept none of it"
     assert state.form_name == "" and not any(c.ticked for c in state.circles), "form is cleared"
     assert any(m.name == "Meera Joshi" for m in source.list_members(notices.id))
+
+
+APP = "https://app.example.org"
+
+
+def _person(state, name="Kamala Devi"):
+    return next(u for u in state.users if u.name == name)
+
+
+def test_a_sign_in_qr_is_a_one_time_link_into_the_app(source, monkeypatch) -> None:
+    monkeypatch.setenv(members.APP_URL_ENV, APP + "/")
+    state = _state(members.MembersState, source)
+    kamala = _person(state)
+
+    scroll = state.show_claim(kamala.id)
+
+    assert scroll is not None, "the page scrolls up to the QR, or the press looks like nothing"
+    code = state.claim_link.removeprefix(APP + "/#claim=")
+    assert state.claim_link == f"{APP}/#claim={code}" and len(code) >= 16
+    assert state.claim_user_id == kamala.id and state.claim_name == "Kamala Devi"
+    assert state.claim_qr.startswith("data:image/svg+xml"), "drawn as a QR (segno is installed)"
+    assert state.claim_until, "says until when it works"
+    assert code not in state.banner, "the code is shown only in the QR box, never in a message"
+    assert source.list_actions(limit=5)[0].action.value == "user.issue_claim"
+
+
+def test_hiding_the_qr_forgets_the_code(source, monkeypatch) -> None:
+    monkeypatch.setenv(members.APP_URL_ENV, APP)
+    state = _state(members.MembersState, source)
+    state.show_claim(_person(state).id)
+    code = state.claim_link.rsplit("=", 1)[1]
+
+    state.hide_claim()
+
+    assert (state.claim_user_id, state.claim_link, state.claim_qr, state.claim_until) == ("",) * 4
+    assert code not in str(state.dict())
+
+
+def test_coming_back_to_the_page_does_not_show_an_old_code(source, monkeypatch) -> None:
+    monkeypatch.setenv(members.APP_URL_ENV, APP)
+    state = _state(members.MembersState, source)
+    state.show_claim(_person(state).id)
+
+    state.open_page()
+
+    assert state.claim_link == "" and state.claim_user_id == ""
+    assert state.users, "and the list is loaded as usual"
+
+
+def test_a_new_code_for_someone_replaces_the_one_on_screen(source, monkeypatch) -> None:
+    monkeypatch.setenv(members.APP_URL_ENV, APP)
+    state = _state(members.MembersState, source)
+    state.show_claim(_person(state).id)
+    first = state.claim_link
+    state.show_claim(_person(state, "Ravi Teja").id)
+    assert state.claim_name == "Ravi Teja" and state.claim_link != first
+
+
+def test_without_the_app_s_address_no_code_is_made(source, monkeypatch) -> None:
+    """A QR must open the app; without its address there is nothing useful to draw, and issuing
+    anyway would leave a live code (and an audit row) for nobody."""
+    monkeypatch.delenv(members.APP_URL_ENV, raising=False)
+    state = _state(members.MembersState, source)
+    before = len(source.list_actions(limit=50))
+
+    state.show_claim(_person(state).id)
+
+    assert state.banner_is_error and members.APP_URL_ENV in state.banner
+    assert state.claim_link == ""
+    assert len(source.list_actions(limit=50)) == before, "nothing was issued"
+
+
+@pytest.mark.parametrize("bad", ["app.example.org", "ftp://app.example.org", "javascript:alert(1)"])
+def test_an_app_address_that_is_not_a_web_address_is_refused(source, monkeypatch, bad) -> None:
+    monkeypatch.setenv(members.APP_URL_ENV, bad)
+    state = _state(members.MembersState, source)
+    state.show_claim(_person(state).id)
+    assert state.banner_is_error and state.claim_link == ""
+
+
+def test_a_code_that_could_not_be_issued_says_so(source, monkeypatch) -> None:
+    monkeypatch.setenv(members.APP_URL_ENV, APP)
+    state = _state(members.MembersState, source)
+
+    def refuse(user_id):
+        raise SourceError("The gateway is not answering.")
+
+    monkeypatch.setattr(source, "issue_claim", refuse)
+    state.show_claim(_person(state).id)
+
+    assert state.banner_is_error and "not answering" in state.banner
+    assert state.claim_link == ""
 
 
 def test_adding_without_a_name_asks_for_one_and_creates_nothing(source) -> None:
@@ -88,20 +180,23 @@ def test_a_refused_add_says_why_and_keeps_what_was_typed(source, monkeypatch) ->
 
 def test_the_page_cannot_issue_a_session_token(source, monkeypatch) -> None:
     """Re-issuing makes a NEW 30-day credential (and logs `user.reissue_token`), so hiding what it
-    shows is not enough: nothing on the page may call it."""
+    shows is not enough: nothing on the page may call it -- the sign-in QR included, which must
+    use the single-use claim instead."""
 
     def refuse(user_id):
         raise AssertionError("the Members page asked the gateway for a session token")
 
     monkeypatch.setattr(source, "reissue_token", refuse)
+    monkeypatch.setenv(members.APP_URL_ENV, "https://app.example.org")
     state = _state(members.MembersState, source)
     state.set_form_name("Asha")
     state.create_member()
     state.change_role(state.users[-1].id, "moderator")
+    state.show_claim(state.users[-1].id)
+    state.hide_claim()
     handlers = [n for n in vars(members.MembersState) if not n.startswith("_")]
-    assert not any("signin" in n or "code" in n or "token" in n for n in handlers), handlers
-    rendered = str(members.members_page().render())
-    assert "Sign-in code" not in rendered and "QR code" not in rendered
+    assert not any("token" in n for n in handlers), handlers
+    assert "sample-token-" not in str(state.dict()), "the fixture's session-token shape never shows"
 
 
 def test_changing_a_role_works_and_a_refusal_resets_the_dropdown(source) -> None:
