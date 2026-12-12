@@ -179,7 +179,7 @@ TEXTS = {
         "lang_switch_label": "తెలుగు",
         "lang_aria": "Switch to Telugu",
         "thought_label": "Thought for the day",
-        "thought_text": "Speak kindly, and the whole hall grows quiet enough to listen.",
+        "thought_text": "Love all, serve all. Help ever, hurt never.",
         "listen_aria": "Listen to the thought for the day",
         "heading": "Your People",
         "mic_aria": "Hold to speak a message",
@@ -287,7 +287,7 @@ TEXTS = {
         "lang_switch_label": "English",
         "lang_aria": "Switch to English",
         "thought_label": "ఈ రోజు ఆలోచన",
-        "thought_text": "మృదువుగా మాట్లాడండి — సభ అంతా వినడానికి నిశ్శబ్దమవుతుంది.",
+        "thought_text": "అందరినీ ప్రేమించండి, అందరికీ సేవ చేయండి. ఎల్లప్పుడూ సహాయం చేయండి, ఎప్పుడూ బాధించకండి.",
         "listen_aria": "ఈ రోజు ఆలోచన వినండి",
         "heading": "మీ వాళ్ళు",
         "mic_aria": "మాట్లాడటానికి నొక్కి పట్టుకోండి",
@@ -2182,9 +2182,9 @@ class State(rx.State):
         ]
 
     def on_name_loaded(self, name: str):
-        if not name:
-            return None
-        self.my_display_name = name
+        # No "What should we call you?" step: a saved name is used if one exists, otherwise
+        # a neutral default, and the person goes straight to Home.
+        self.my_display_name = name or "Friend"
         self.joined = True
         return self.connect_chat()
 
@@ -4165,20 +4165,16 @@ def chat_screen() -> rx.Component:
 
 def index() -> rx.Component:
     return rx.box(
+        # Until the saved prefs are read, show the app as before: flashing the choice
+        # screen at someone who already chose would invite a stray tap.
         rx.cond(
-            State.joined,
-            # Until the saved prefs are read, show the app as before: flashing the choice
-            # screen at someone who already chose would invite a stray tap.
+            State.lang_locked | ~State.prefs_loaded,
             rx.cond(
-                State.lang_locked | ~State.prefs_loaded,
-                rx.cond(
-                    (State.current_contact_id == "") & (State.current_circle_id == ""),
-                    home_screen(),
-                    chat_screen(),
-                ),
-                language_screen(),
+                (State.current_contact_id == "") & (State.current_circle_id == ""),
+                home_screen(),
+                chat_screen(),
             ),
-            join_screen(),
+            language_screen(),
         ),
         on_mount=State.bootstrap,
         style={"background": COLOR["cream_canvas"], "font_family": FONT_LATIN},
