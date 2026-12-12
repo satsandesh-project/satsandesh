@@ -24,3 +24,9 @@ Tests: `pytest tests/test_satsang_elder.py tests/test_satsang_player.py` (the pl
 run under Node; without Node they are skipped, and pytest says so). Not covered by any test: a real
 phone, an iPhone, and the Telugu wording. Read the module docstring of `satsang_common.py` first.
 
+## Questions to the speaker (Week 11)
+
+While a satsang is live, `/satsang/<id>` has a hold-to-ask button (`assets/satsang_ask.js`), and
+`/satsang-queue` shows the speaker what is waiting (sign in with a signed token). Tests:
+`pytest tests/test_satsang_ask*.py tests/test_satsang_queue.py` (Node). An iPhone older than iOS 18.4
+is expected not to record a format the gateway takes (not tested). Telugu and Hindi are unread.
