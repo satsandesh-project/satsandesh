@@ -831,7 +831,7 @@ def test_elder_app_py_gained_an_import_two_add_page_lines_and_one_entry_line():
         re.findall(r"satsang_\w+", imports[0])
     )
     adds = [ln for ln in source.splitlines() if "app.add_page(" in ln and "satsang_" in ln]
-    assert len(adds) == 3, adds  # the admin page, the list, the listen screen
+    assert len(adds) == 4, adds  # the admin page, the list, the listen screen, the queue
     entries = [ln for ln in source.splitlines() if "satsang_upcoming.entry_card()" in ln]
     assert len(entries) == 1
     # and the Satsang TAB, which shows the circles list, is not touched
