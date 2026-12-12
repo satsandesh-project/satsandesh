@@ -809,6 +809,18 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     the administrator gives them), and it is in English only. The elder-app tests are not run by CI
     (`.github/workflows/ci.yml` has no job for them), so they run on a developer's machine, and the
     browser-script tests need Node. **Owner:** M2, Week 10 for the page; M1 for #32.
+49. **The reminder holds a database connection and a row lock while it sends every push.**
+    `satsang_reminder.deliver` calls `send_push` once per recipient inside the job's transaction,
+    with the satsang row locked `FOR UPDATE` and the worker's pooled connection held until the job
+    completes. `send_push` never raises, so one slow or dead endpoint does not fail the job, but it
+    does keep the lock, and anything else that wants to update that satsang (end it, move it) would
+    wait for it. With the pilot's few subscribers that is harmless; with many subscribers or a slow
+    push service the time grows with their number. **Not measured:** neither the time per push nor the
+    pool headroom was timed for this. A fix is to decide and render under the lock, send outside any
+    lock, and record `reminder_sent_at` in a second transaction; that trades "at most once" for "at
+    least once" if the process dies between the two, which is the user's decision. (The Phase 2
+    version renders before it takes the lock the second time, so only the sends remain inside it.)
+    **Owner:** M2, Week 10. Raised in review on #170.
 48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
     `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
     listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
@@ -893,6 +905,12 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
+    `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
+    listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
+    on the list" for an id it never saw. Up to 12 seconds can pass between the end and the words.
+    A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
+    contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
 
 **Week 10 phase 3 update (2026-12-12), on #51 (the reminder reaches no phone).** *Closed in code:* a service worker,
 a "Remind me" button, `/push*` in Caddy, a tap address, and a time-to-live (every push had 0, so a sleeping phone
