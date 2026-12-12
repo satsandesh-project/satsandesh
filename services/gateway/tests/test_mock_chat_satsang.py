@@ -11,9 +11,12 @@ not hand out is not in anything we hand out".
 """
 
 import json
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from contracts.chat.admin_org import AdminActionsOut
+from contracts.chat.mock import admin_org as mock_admin
 from contracts.chat.mock import app as mock_app
 from contracts.chat.mock import satsang as mock_satsang
 from contracts.chat.satsang import (
@@ -21,6 +24,7 @@ from contracts.chat.satsang import (
     SatsangSessionCreated,
     SatsangSessionList,
     SatsangSessionOut,
+    SatsangSessionPublic,
     SatsangStatus,
 )
 from fastapi.testclient import TestClient
@@ -35,6 +39,7 @@ def client():
     with TestClient(mock_app.app) as test_client:
         yield test_client
     mock_satsang.reset()
+    mock_admin._actions.clear()
 
 
 def _in(minutes: int) -> str:
@@ -133,7 +138,9 @@ def test_the_key_never_appears_in_any_other_response(client) -> None:
     reads = {
         "elder listing": client.get("/sessions", headers=ELDER),
         "console listing": client.get("/sessions/manage", headers=MOD),
+        "one satsang, scheduled": client.get(f"/sessions/{session_id}", headers=ELDER),
         "cancel": client.post(f"/sessions/{session_id}/cancel", headers=MOD),
+        "one satsang, cancelled": client.get(f"/sessions/{session_id}", headers=ELDER),
     }
     for label, resp in reads.items():
         assert resp.status_code == 200, (label, resp.text)
@@ -163,6 +170,7 @@ def test_no_get_route_under_sessions_reads_a_key_back(client) -> None:
     schema = mock_app.app.openapi()["paths"]
     gets = sorted(p for p, ops in schema.items() if p.startswith("/sessions") and "get" in ops)
     assert gets, "no GET found under /sessions: this test would be checking nothing"
+    assert "/sessions/{session_id}" in gets, "the single-satsang read is not being checked"
     for path in gets:
         resp = client.get(path.replace("{session_id}", made.session.id), headers=MOD)
         assert resp.status_code == 200, (path, resp.text)
@@ -297,3 +305,118 @@ def test_the_console_sees_every_status_and_a_stranger_cannot(client) -> None:
 def test_a_session_that_does_not_exist_is_404(client) -> None:
     assert client.post("/sessions/nope/cancel", headers=MOD).status_code == 404
     assert client.post("/sessions/nope/key", headers=MOD).status_code == 404
+
+
+# --- one satsang by id (contracts 0.11.0, OPEN_QUESTIONS #48) -----------------------------------
+
+
+def _one(client, session_id: str, headers=ELDER):
+    resp = client.get(f"/sessions/{session_id}", headers=headers)
+    assert resp.status_code == 200, resp.text
+    return SatsangSessionPublic.model_validate(resp.json())
+
+
+def test_one_satsang_by_id_is_the_same_elder_shape_the_list_gives(client) -> None:
+    made = _schedule(client)
+    listed = client.get("/sessions", headers=ELDER).json()["items"][0]
+    resp = client.get(f"/sessions/{made.session.id}", headers=ELDER)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == listed
+    raw = json.dumps(resp.json())
+    for leaked in ("stream_key", "speaker_user_id", "reminder_sent_at", "created_by", "ingest_url"):
+        assert leaked not in raw, leaked
+
+
+def test_one_satsang_by_id_follows_it_on_air_and_off_which_the_list_cannot(client) -> None:
+    """#48: the listen screen used to infer "ended" from the satsang vanishing from the list. The
+    single read says so: `ended`, and no playlist."""
+    made = _schedule(client, minutes=-1)
+    assert _one(client, made.session.id).hls_url is None
+    _publish(client, made)
+    live = _one(client, made.session.id)
+    assert live.status is SatsangStatus.LIVE
+    assert live.hls_url == f"/hls/{made.session.id}.m3u8"
+    _done(client, made)
+    ended = _one(client, made.session.id)
+    assert ended.status is SatsangStatus.ENDED and ended.hls_url is None
+    assert made.session.id not in [i["id"] for i in client.get("/sessions").json()["items"]]
+
+
+def test_one_satsang_by_id_says_when_it_was_called_off(client) -> None:
+    made = _schedule(client)
+    client.post(f"/sessions/{made.session.id}/cancel", headers=MOD)
+    assert _one(client, made.session.id).status is SatsangStatus.CANCELLED
+
+
+def test_one_satsang_by_id_that_does_not_exist_or_is_malformed_is_404(client) -> None:
+    _schedule(client)
+    assert client.get(f"/sessions/{uuid.uuid4()}", headers=ELDER).status_code == 404
+    assert client.get("/sessions/not-a-uuid", headers=ELDER).status_code == 404
+
+
+def test_the_single_read_does_not_swallow_the_console_listing(client) -> None:
+    """`/sessions/manage` and `/sessions/{id}` share a prefix: the console listing must still be the
+    console listing (and still refuse an elder), not a lookup of a satsang called "manage"."""
+    _schedule(client)
+    assert client.get("/sessions/manage", headers=ELDER).status_code == 403
+    assert "items" in client.get("/sessions/manage", headers=MOD).json()
+
+
+# --- the audit trail (contracts 0.11.0) ---------------------------------------------------------
+
+
+def _audit(client) -> list:
+    resp = client.get("/admin/actions", headers=ADMIN)
+    assert resp.status_code == 200, resp.text
+    return AdminActionsOut.model_validate(resp.json()).items
+
+
+def test_scheduling_rekeying_cancelling_and_ending_each_write_one_audit_row(client) -> None:
+    cancelled = _schedule(client, title="Called off")
+    client.post(f"/sessions/{cancelled.session.id}/key", headers=MOD)
+    assert client.post(f"/sessions/{cancelled.session.id}/cancel", headers=MOD).status_code == 200
+    ended = _schedule(client, title="Went ahead")
+    assert _publish(client, ended).status_code == 200
+    assert client.post(f"/sessions/{ended.session.id}/end", headers=ADMIN).status_code == 200
+
+    rows = list(reversed(_audit(client)))  # oldest first
+    assert [(r.action.value, r.target_id, r.admin_id) for r in rows] == [
+        ("session.create", cancelled.session.id, "moderator-1"),
+        ("session.rotate_key", cancelled.session.id, "moderator-1"),
+        ("session.cancel", cancelled.session.id, "moderator-1"),
+        ("session.create", ended.session.id, "moderator-1"),
+        ("session.end", ended.session.id, "admin-1"),
+    ]
+    assert {r.target_type for r in rows} == {"session"}
+    assert rows[0].details["title"] == "Called off"
+    assert rows[2].details["reminder_sent"] is False
+
+
+def test_a_speaker_rekeying_their_own_satsang_is_audited_as_theirs(client) -> None:
+    made = _schedule(client)
+    speaker = {"X-Mock-User-Id": "user-swami-1"}
+    assert client.post(f"/sessions/{made.session.id}/key", headers=speaker).status_code == 200
+    rotated = _audit(client)[0]
+    assert rotated.action.value == "session.rotate_key"
+    assert rotated.admin_id == "user-swami-1"
+    assert rotated.details["by"] == "speaker"
+
+
+def test_the_rtmp_servers_own_hooks_are_not_audited(client) -> None:
+    """Going on air and the stream stopping are the ingest server's calls, not a person's."""
+    made = _schedule(client)
+    assert _publish(client, made).status_code == 200
+    assert _done(client, made).status_code == 200
+    assert [r.action.value for r in _audit(client)] == ["session.create"]
+
+
+def test_no_audit_row_holds_a_stream_key_or_an_ingest_url(client) -> None:
+    """Every admin can read the log; the key is shown once, to whoever scheduled or re-keyed."""
+    made = _schedule(client)
+    rotated = SatsangSessionCreated.model_validate(
+        client.post(f"/sessions/{made.session.id}/key", headers=MOD).json()
+    )
+    client.post(f"/sessions/{made.session.id}/cancel", headers=MOD)
+    log = client.get("/admin/actions", headers=ADMIN).text
+    for secret in (made.stream_key, made.ingest_url, rotated.stream_key, rotated.ingest_url):
+        assert secret not in log
