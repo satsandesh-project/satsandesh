@@ -1,0 +1,26 @@
+# For clients/admin-console/Dockerfile only. BuildKit reads <Dockerfile>.dockerignore in place of
+# the root .dockerignore, which excludes clients/ -- the one directory this image needs.
+# The image needs exactly: contracts/ and clients/admin-console/ (minus tests and local state).
+.git/
+.env
+**/.venv/
+**/venv/
+**/.web/
+**/reflex.lock
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/tests/
+**/conftest.py
+**/requirements-dev.txt
+*.log
+*.zip
+
+ai-services/
+backbone/
+clients/elder-app/
+db/
+docs/
+eda_output/
+infra/
+services/
