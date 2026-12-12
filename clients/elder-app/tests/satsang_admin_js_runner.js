@@ -3,9 +3,10 @@
 // context so one step can leave something for the next. Read by tests/test_satsang_admin.py.
 //
 //   stdin  : {"steps": [<js string> | {"fire_timers": true}], "dom": {id: {value, textContent, dataset}},
-//             "storage": {...}, "fetches": [{"status": 200, "body": {...}} | {"throw": true}],
-//             "clipboard_fails": false}
-//   stdout : {"results": [...], "calls": [...], "dom": {...}, "store": {...}, "clipboard": ..., "timers": [ms]}
+//             "storage": {...} (sessionStorage), "local": {...} (localStorage), "fetches": [{"status": 200, "body": {...}} | {"throw": true}],
+//             "clipboard_fails": false, "play_rejects": false}
+//   stdout : {"results": [...], "calls": [...], "dom": {...}, "store": {...}, "clipboard": ..., "timers": [ms],
+//             "played": [ids of elements whose play() was called]}
 //
 // Set the TZ environment variable to choose the time zone the browser would be in.
 const vm = require("vm");
@@ -17,14 +18,22 @@ const timers = [];
 const clip = { text: null, fail: !!input.clipboard_fails };
 
 const dom = {};
+const played = [];
+let blobUrls = 0;
 for (const [id, spec] of Object.entries(input.dom || {})) {
   dom[id] = Object.assign({ id, value: "", textContent: "", dataset: {}, style: {} }, spec);
   dom[id].dataset = Object.assign({}, spec.dataset || {});
+  dom[id].play = async () => {
+    if (input.play_rejects) throw new Error("NotAllowedError");
+    played.push(id);
+  };
 }
 const store = Object.assign({}, input.storage || {});
+const localStore = Object.assign({}, input.local || {});
 const queue = (input.fetches || []).slice();
 
 const ctx = {
+  URL: { createObjectURL: () => "blob:" + ++blobUrls, revokeObjectURL: () => {} },
   document: { getElementById: (id) => dom[id] || null },
   sessionStorage: {
     getItem: (k) => (k in store ? store[k] : null),
@@ -33,6 +42,15 @@ const ctx = {
     },
     removeItem: (k) => {
       delete store[k];
+    },
+  },
+  localStorage: {
+    getItem: (k) => (k in localStore ? localStore[k] : null),
+    setItem: (k, v) => {
+      localStore[k] = String(v);
+    },
+    removeItem: (k) => {
+      delete localStore[k];
     },
   },
   navigator: {
@@ -62,6 +80,7 @@ const ctx = {
     return {
       ok: r.status >= 200 && r.status < 300,
       status: r.status,
+      blob: async () => ({ size: 1 }),
       json: async () => {
         if (r.body === undefined) throw new Error("no body");
         return r.body;
@@ -88,7 +107,9 @@ vm.createContext(ctx);
       calls,
       dom,
       store,
+      local: localStore,
       clipboard: clip.text,
+      played,
       timers: timers.map((t) => t.ms),
     })
   );
