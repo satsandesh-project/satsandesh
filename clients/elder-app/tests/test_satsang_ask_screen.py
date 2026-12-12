@@ -146,7 +146,7 @@ def test_a_question_not_passed_on_shows_the_gateways_notice():
 
 def test_while_recording_the_button_says_so_and_the_old_status_is_put_away():
     a = told(state="recording", seconds=4, question=q("answered"))
-    assert a.recording is True and "4" in a.button_label
+    assert "4" in a.button_label
     assert a.status_line == "" and a.waiting is False
     assert told(state="starting").button_label == ASK_TEXTS["en"]["starting"]
     assert told(state="sending").button_label == ASK_TEXTS["en"]["sending"]
@@ -194,3 +194,33 @@ def test_the_button_is_large_and_does_not_select_text_or_scroll_when_held():
     assert int(str(style["minHeight"]).strip('"').removesuffix("px")) >= 140
     assert int(str(style["fontSize"]).strip('"').removesuffix("px")) >= 28
     assert "none" in str(style["touchAction"]) and "none" in str(style["userSelect"])
+
+
+# The gateway's own sentences for a question it did not pass on (app/satsang_questions.py), which
+# this app does not import. They begin with the same words as the status line.
+GATEWAY_NOT_SENT = {
+    "en": "Your question was not sent to the speaker. You may ask again.",
+    "hi": "आपका प्रश्न वक्ता तक नहीं भेजा गया। आप दोबारा पूछ सकते हैं।",
+    "te": "మీ ప్రశ్న వక్తకు పంపబడలేదు. మీరు మళ్లీ అడగవచ్చు.",
+}
+GATEWAY_FAILED = {
+    "en": "Something went wrong and your question was not sent. Please ask again.",
+    "hi": "कुछ गड़बड़ हो गई और आपका प्रश्न नहीं भेजा जा सका। कृपया दोबारा पूछें।",
+    "te": "ఏదో లోపం జరిగింది, మీ ప్రశ్న పంపబడలేదు. దయచేసి మళ్లీ అడగండి.",
+}
+
+
+@pytest.mark.parametrize("lang", ["en", "te", "hi"])
+@pytest.mark.parametrize(
+    "status,table", [("not_sent", GATEWAY_NOT_SENT), ("failed", GATEWAY_FAILED)]
+)
+def test_the_gateways_sentence_is_not_said_twice(lang, status, table):
+    a = told(question=q(status, notice=table[lang]), lang=lang)
+    assert a.status_line == ASK_TEXTS[lang][f"q_{status}"]
+    assert a.notice and a.status_line not in a.notice
+    assert f"{a.status_line} {a.notice}" == table[lang], "together they are the gateway's words"
+
+
+def test_the_button_changes_colour_from_the_pages_mark_not_from_the_poll():
+    style = str(satsang_ask.ask_button().style)
+    assert "data-satsang-ask='recording'" in style and "data-satsang-ask='starting'" in style

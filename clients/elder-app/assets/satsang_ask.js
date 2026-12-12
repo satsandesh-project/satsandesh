@@ -14,6 +14,9 @@
 //   note : "" | too_short | press_again | no_mic | unsupported | no_identity | already_open |
 //          over | limit | too_long | network | server
 //
+// The state is also written on the page (body[data-satsang-ask]) the moment it changes, so the
+// button can change colour at once instead of at the next poll.
+//
 // The satsang's own sound is left alone: this script never touches its <audio> element. It asks
 // for echo cancellation because that sound may be coming out of the phone's speaker.
 //
@@ -50,6 +53,13 @@
       lookedAt: null,
       looking: false,
     };
+  }
+
+  function become(current, state) {
+    if (current.state === state) return;
+    current.state = state;
+    var body = root.document.body;
+    if (body) body.setAttribute("data-satsang-ask", state);
   }
 
   function config() {
@@ -129,7 +139,7 @@
     }
     var mine = ++generation;
     var current = s;
-    current.state = "starting";
+    become(current, "starting");
     current.held = true;
     listen(true);
     root.navigator.mediaDevices
@@ -139,7 +149,7 @@
           if (mine !== generation) return stopTracks(stream);
           if (!current.held) {
             stopTracks(stream);
-            current.state = "idle";
+            become(current, "idle");
             current.note = "press_again";
             return;
           }
@@ -148,7 +158,7 @@
         function () {
           if (mine !== generation) return;
           listen(false);
-          current.state = "idle";
+          become(current, "idle");
           current.note = "no_mic";
         }
       );
@@ -167,7 +177,7 @@
     current.chunks = chunks;
     recorder.start();
     current.startedAt = root.Date.now();
-    current.state = "recording";
+    become(current, "recording");
     current.timer = root.setTimeout(release, MAX_MS);
   }
 
@@ -187,7 +197,7 @@
       current.note = "too_short";
       return;
     }
-    current.state = "sending";
+    become(current, "sending");
     current.recorder.onstop = function () {
       stopTracks(current.stream);
       send(current, new root.Blob(current.chunks, { type: current.mime }), ms);
@@ -205,7 +215,7 @@
     stopTracks(current.stream);
     current.recorder = null;
     current.stream = null;
-    current.state = "idle";
+    become(current, "idle");
   }
 
   function cancel() {
@@ -281,7 +291,7 @@
     } catch (e) {
       current.note = "network";
     } finally {
-      current.state = "idle";
+      become(current, "idle");
     }
   }
 

@@ -31,8 +31,8 @@ ASK_TEXTS: dict[str, dict[str, str]] = {
         "q_queued": "Your question is with the speaker.",
         "q_answered": "The speaker has answered your question.",
         "q_unanswered": "The satsang ended before your question was read.",
-        "q_not_sent": "Your question was not passed on.",
-        "q_failed": "Your question could not be sent. Please ask again.",
+        "q_not_sent": "Your question was not sent to the speaker.",
+        "q_failed": "Something went wrong and your question was not sent.",
         "ahead": "Questions before yours: {n}",
         "delay": (
             "It can take a minute or more to reach the speaker, and the speaker may answer "
@@ -61,7 +61,7 @@ ASK_TEXTS: dict[str, dict[str, str]] = {
         "q_answered": "వక్త మీ ప్రశ్నకు సమాధానం ఇచ్చారు.",
         "q_unanswered": "మీ ప్రశ్న చదవకముందే సత్సంగం ముగిసింది.",
         "q_not_sent": "మీ ప్రశ్న వక్తకు పంపబడలేదు.",
-        "q_failed": "మీ ప్రశ్న పంపలేకపోయాము. దయచేసి మళ్లీ అడగండి.",
+        "q_failed": "ఏదో లోపం జరిగింది, మీ ప్రశ్న పంపబడలేదు.",
         "ahead": "మీ కంటే ముందు ఉన్న ప్రశ్నలు: {n}",
         "delay": "వక్తకు చేరడానికి ఒక నిమిషం లేదా ఎక్కువ పట్టవచ్చు. వక్త కొంచెం తర్వాత సమాధానం ఇవ్వవచ్చు.",
         "note_too_short": "మాట్లాడేంత సేపు బటన్‌ను పట్టుకునే ఉండండి.",
@@ -86,8 +86,8 @@ ASK_TEXTS: dict[str, dict[str, str]] = {
         "q_queued": "आपका प्रश्न वक्ता के पास पहुँच गया है।",
         "q_answered": "वक्ता ने आपके प्रश्न का उत्तर दे दिया है।",
         "q_unanswered": "आपका प्रश्न पढ़े जाने से पहले सत्संग समाप्त हो गया।",
-        "q_not_sent": "आपका प्रश्न आगे नहीं भेजा गया।",
-        "q_failed": "आपका प्रश्न भेजा नहीं जा सका। कृपया फिर से पूछें।",
+        "q_not_sent": "आपका प्रश्न वक्ता तक नहीं भेजा गया।",
+        "q_failed": "कुछ गड़बड़ हो गई और आपका प्रश्न नहीं भेजा जा सका।",
         "ahead": "आपसे पहले के प्रश्न: {n}",
         "delay": "वक्ता तक पहुँचने में एक मिनट या उससे अधिक लग सकता है, और वक्ता थोड़ी देर बाद उत्तर दे सकते हैं।",
         "note_too_short": "बोलते समय बटन दबाए रखें।",
@@ -113,7 +113,6 @@ class SatsangAskState(rx.State):
 
     words: dict[str, str] = ASK_TEXTS["en"]
     button_label: str = ASK_TEXTS["en"]["ask"]
-    recording: bool = False
     waiting: bool = False  # a question of this person's is still open, so there is no button
     status_line: str = ""
     ahead: str = ""
@@ -146,7 +145,6 @@ class SatsangAskState(rx.State):
             return
         words = ASK_TEXTS.get(data.get("lang"), ASK_TEXTS["en"])
         self.words = words
-        self.recording = state == "recording"
         if state == "recording":
             self.button_label = words["recording"].format(s=seconds)
         else:
@@ -158,7 +156,9 @@ class SatsangAskState(rx.State):
         self.status_line = words.get(f"q_{status}", "") if status else ""
         self.ahead = words["ahead"].format(n=ahead) if status == "queued" and ahead > 0 else ""
         self.delay = words["delay"] if status in _OPEN else ""
-        self.notice = notice if status in _NOTICED else ""
+        # The gateway's own sentence starts with the words already shown: say only what it adds.
+        said = notice.removeprefix(self.status_line).strip() if self.status_line else notice
+        self.notice = said if status in _NOTICED else ""
 
 
 A = SatsangAskState
@@ -201,7 +201,13 @@ def ask_button() -> rx.Component:
             "font_size": "28px",
             "border_radius": "32px",
             "cursor": "pointer",
-            "background": rx.cond(A.recording, COLOR["live"], COLOR["green"]),
+            "background": COLOR["green"],
+            # from the recorder's mark on the page, which changes the moment the state does
+            "body[data-satsang-ask='starting'] &": {"outline": f"6px solid {COLOR['primary']}"},
+            "body[data-satsang-ask='recording'] &": {
+                "background": COLOR["live"],
+                "outline": f"6px solid {COLOR['ink']}",
+            },
             "color": COLOR["white"],
             "touch_action": "none",  # holding and drifting a little must not scroll the page
             "user_select": "none",

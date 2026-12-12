@@ -71,6 +71,7 @@ class FakeRecorder {
 
 const ctx = {
   document: {
+    body: { setAttribute: (name, value) => log.push(name + "=" + value) },
     getElementById: (id) =>
       id === "satsang-ask-config" ? config : id === "satsang-audio" ? satsangAudio : null,
   },

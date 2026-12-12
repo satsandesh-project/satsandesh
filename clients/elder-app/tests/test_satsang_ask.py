@@ -281,3 +281,27 @@ def test_another_satsang_starts_from_nothing():
     assert out["results"][1]["question"]["status"] == "queued"
     assert out["results"][3]["question"] is None, "never another satsang's status"
     assert out["calls"][1]["url"] == "http://gw/sessions/s-2/questions/mine"
+
+
+def marks(out):
+    return [line.split("=", 1)[1] for line in out["log"] if line.startswith("data-satsang-ask=")]
+
+
+def test_the_page_is_marked_at_once_so_the_button_can_change_before_the_next_poll():
+    """The words come from a once-a-second poll. The colour must not wait for it: an elder has to
+    see that the press was taken and when to start speaking."""
+    out = run([PRESS, GRANT, wait(3000), RELEASE], fetches=[UPLOADED, asked()])
+    assert marks(out) == ["starting", "recording", "sending", "idle"]
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [PRESS, GRANT, {"call": "cancel"}],
+        [PRESS, RELEASE, GRANT],
+        [PRESS, {"deny": "NotAllowedError"}],
+        held_for(300),
+    ],
+)
+def test_the_mark_always_returns_to_idle(steps):
+    assert marks(run(steps))[-1] == "idle"
