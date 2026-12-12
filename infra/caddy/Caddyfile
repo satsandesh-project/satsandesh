@@ -119,6 +119,11 @@
 	handle /sessions* {
 		reverse_proxy gateway:8000
 	}
+	# Bhajan karaoke sessions (services/gateway/app/karaoke.py): songs, sessions, suggestions and
+	# the clock. The elders' page is /sing, served by the elder app below.
+	handle /karaoke* {
+		reverse_proxy gateway:8000
+	}
 
 	# Everything else -- both the elder-app frontend itself (compiled
 	# pages, JS bundles) AND Reflex's own internal backend paths (/ping,

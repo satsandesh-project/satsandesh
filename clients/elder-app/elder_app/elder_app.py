@@ -1696,7 +1696,7 @@ SYNC_PREFS_JS_TEMPLATE = """
             wasLocked = !!JSON.parse(localStorage.getItem("sat_prefs") || "{}").locked;
         } catch (e) {}
         localStorage.setItem("sat_prefs", JSON.stringify({
-            lang: prefs.lang, tts: prefs.tts, autoplay: prefs.autoplay,
+            lang: prefs.lang, tts: prefs.tts, autoplay: prefs.autoplay, ui: prefs.ui,
             locked: !!prefs.locked || wasLocked,
         }));
     } catch (e) {}
@@ -2811,7 +2811,7 @@ def your_id_card() -> rx.Component:
                 style={
                     "font_family": FONT_LATIN,
                     "font_weight": "600",
-                    "font_size": "0.9rem",
+                    "font_size": "0.72rem",
                     "color": COLOR["green_ink"],
                 },
             ),
@@ -2819,7 +2819,7 @@ def your_id_card() -> rx.Component:
                 State.my_user_id,
                 style={
                     "font_family": FONT_MONO,
-                    "font_size": "0.85rem",
+                    "font_size": "0.7rem",
                     "color": COLOR["muted_ink"],
                     "word_break": "break-all",
                     "user_select": "all",
@@ -2839,8 +2839,9 @@ def your_id_card() -> rx.Component:
             on_click=State.copy_my_id,
             style={
                 "flex_shrink": "0",
-                "min_height": "56px",
-                "padding": "0 18px",
+                "min_height": "40px",
+                "padding": "0 12px",
+                "font_size": "0.85rem",
                 "border_radius": "14px",
                 "font_weight": "700",
                 "cursor": "pointer",
@@ -2848,13 +2849,31 @@ def your_id_card() -> rx.Component:
             },
         ),
         style={
-            "margin": "16px 20px 0",
-            "padding": "16px 18px",
+            "flex": "1 1 0",
+            "min_width": "0",
+            "padding": "10px 12px",
             "background": COLOR["green_tint"],
             "border_radius": "18px",
         },
         align="center",
-        spacing="3",
+        spacing="2",
+    )
+
+
+def id_and_bhajan_row() -> rx.Component:
+    """The bhajan icon and the "Your ID" card, side by side. A row that never wraps, so the icon
+    stays beside the card on a phone, a tablet and a computer alike; the card is the part that
+    narrows."""
+    return rx.box(
+        karaoke_home_card(),
+        your_id_card(),
+        style={
+            "display": "flex",
+            "flex_wrap": "nowrap",
+            "align_items": "stretch",
+            "gap": "10px",
+            "margin": "16px 20px 0",
+        },
     )
 
 
@@ -3927,12 +3946,18 @@ def bottom_tabs() -> rx.Component:
     )
 
 
+def karaoke_home_card() -> rx.Component:
+    from elder_app.pages.karaoke import home_card
+
+    return home_card()
+
+
 def home_screen() -> rx.Component:
     return rx.box(
         rx.box(
             app_header(),
             thought_card(),
-            your_id_card(),
+            id_and_bhajan_row(),
             settings_card(),
             section_heading(),
             rx.cond(State.active_tab == "people", contact_list(), circle_list()),
@@ -4188,3 +4213,8 @@ def index() -> rx.Component:
 app = rx.App(stylesheets=STYLESHEETS)
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
+
+# Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
+from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402
+
+register_karaoke(app)
