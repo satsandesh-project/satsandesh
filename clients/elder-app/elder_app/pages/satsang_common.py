@@ -298,7 +298,10 @@ def phase_for(
 ) -> str:
     """Which screen the elder is looking at. The list outranks the player (a satsang that has left
     the list is over, whatever the player thinks), except that a FAILED REFRESH of the list never
-    cuts off someone who is listening: a phone's signal blips, and the discourse is the point."""
+    cuts off someone who is listening: a phone's signal blips, and the discourse is the point.
+    A player that is finishing is still being listened to, though the satsang is over."""
+    if player == "finishing":
+        return "playing"
     listening = player != "idle"
     if load_state == "loading":
         return "loading"
@@ -442,6 +445,7 @@ JS_STATUS = (
     "{status: 'idle', waiting_s: 0, error_kind: ''})"
 )
 JS_STOP = "window.satsang && window.satsang.stop()"
+JS_FINISH = "window.satsang && window.satsang.finish()"  # play out the buffer, then stop
 
 
 def js_load_sessions() -> str:
