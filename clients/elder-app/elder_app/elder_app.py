@@ -90,7 +90,8 @@ import os
 import reflex as rx
 from rxconfig import config
 
-from elder_app.pages import satsang_admin
+from elder_app.pages import satsang_admin, satsang_listen, satsang_upcoming
+from elder_app.ui_texts_hi import TEXTS_HI
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
 
@@ -128,7 +129,7 @@ COLOR = {
     "halo_ring": "#F6D68A",
 }
 
-FONT_LATIN = "Mulish, 'Noto Sans Telugu', system-ui, sans-serif"
+FONT_LATIN = "Mulish, 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif"
 FONT_SERIF = "Lora, Georgia, serif"
 FONT_MONO = "ui-monospace, Menlo, monospace"
 
@@ -136,7 +137,8 @@ TINTS = ["#F2E3C9", "#E7EFE6", "#F7E2D6", "#EFE7D2", "#E9E6DE"]
 
 STYLESHEETS = [
     "https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;700;800"
-    "&family=Noto+Sans+Telugu:wght@400;600;700&family=Lora:wght@600&display=swap",
+    "&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700"
+    "&family=Lora:wght@600&display=swap",
     # Responsive root font-size (assets/global.css) -- see that file's own
     # comment for why this is needed: every rem-based size below is
     # relative to the root, which stays browser-default 16px on every
@@ -153,6 +155,22 @@ STYLESHEETS = [
 # TEXTS), so a person who cannot read the app's current language can still find their own.
 LANGUAGE_NATIVE = {"te": "తెలుగు", "hi": "हिन्दी", "en": "English"}
 LANGUAGE_CODES = tuple(LANGUAGE_NATIVE)
+
+# The app's own words come in English and in the language the person chose, when that is not
+# English: a Telugu chooser reads Telugu or English, a Hindi chooser Hindi or English, an English
+# chooser English only (and is shown no switch button). `State.language` is the one in use now.
+NATIVE_UI_LANGUAGES = ("te", "hi")
+LANGUAGE_ENGLISH_NAME = {"te": "Telugu", "hi": "Hindi", "en": "English"}
+
+
+def ui_language_for(chosen: str, saved_ui: str | None = None) -> str:
+    """The language of the app's own words for someone who chose `chosen`: their saved switch
+    (English or their own language) if it is one they may use, otherwise their own language, so
+    nobody has to read the app in English to carry on. An English chooser always gets English."""
+    if chosen not in NATIVE_UI_LANGUAGES:
+        return "en"
+    return saved_ui if saved_ui in ("en", chosen) else chosen
+
 
 TEXTS = {
     "en": {
@@ -255,6 +273,7 @@ TEXTS = {
         "recv_show_original": "Show original",
         "recv_show_english": "Show English",
         "recv_show_translation": "Show translation",
+        "recv_original_text": "Original message",
         "recv_audio_failed": "Could not load the audio. Tap to try again.",
         "recv_speed": "Speed",
         "recv_transcript": "Text",
@@ -360,6 +379,7 @@ TEXTS = {
         "recv_show_original": "అసలు చూపించు",
         "recv_show_english": "ఇంగ్లీష్ చూపించు",
         "recv_show_translation": "అనువాదం చూపించు",
+        "recv_original_text": "అసలు సందేశం",
         "recv_audio_failed": "ఆడియో లోడ్ కాలేదు. మళ్లీ ప్రయత్నించడానికి నొక్కండి.",
         "recv_speed": "వేగం",
         "recv_transcript": "వచనం",
@@ -368,6 +388,8 @@ TEXTS = {
         "recv_approximate": "సుమారు అనువాదం",
     },
 }
+
+TEXTS["hi"] = TEXTS_HI
 
 # ---------------------------------------------------------------------------
 # Client-side JS: real identity bootstrap + a persistent WebSocket carrying
@@ -621,6 +643,7 @@ window.__satsandeshWsInit = true;
   const RECV_TEXT = %(recv_text)s;
   const SPEEDS = [0.8, 1, 1.2];
   window.__satShowOriginal = window.__satShowOriginal || {};
+  window.__satTextMode = window.__satTextMode || {};
   window.__satAudioUrls = window.__satAudioUrls || {};
   window.__satAudioPending = window.__satAudioPending || {};
 
@@ -677,16 +700,52 @@ window.__satsandeshWsInit = true;
     return String(ref.uri || "").replace(/^media:/, "");
   }
 
+  // At most three audio downloads at a time. Opening a chat with many voice notes used to ask for
+  // every one at once (15 to 20 requests together), which used up the gateway's database
+  // connections and made some of them fail with a 500 (issue 154). They now queue, oldest first.
+  const MAX_AUDIO_FETCHES = 3;
+  window.__satAudioActive = window.__satAudioActive || 0;
+  window.__satAudioQueue = window.__satAudioQueue || [];
+
+  function withAudioSlot(task) {
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        window.__satAudioActive += 1;
+        task().then(resolve, reject).finally(() => {
+          window.__satAudioActive -= 1;
+          const next = window.__satAudioQueue.shift();
+          if (next) next();
+        });
+      };
+      if (window.__satAudioActive < MAX_AUDIO_FETCHES) run();
+      else window.__satAudioQueue.push(run);
+    });
+  }
+
+  function fetchAudioBlob(id) {
+    return fetch(GATEWAY_URL + "/media/" + id, {
+      headers: { Authorization: "Bearer " + window.__satToken },
+    }).then((resp) => {
+      if (!resp.ok) {
+        const error = new Error("audio fetch failed: " + resp.status);
+        error.status = resp.status;
+        throw error;
+      }
+      return resp.blob();
+    });
+  }
+
   function loadAudioUrl(ref) {
     const id = mediaIdOf(ref);
     if (window.__satAudioUrls[id]) return Promise.resolve(window.__satAudioUrls[id]);
     if (!window.__satAudioPending[id]) {
-      window.__satAudioPending[id] = fetch(GATEWAY_URL + "/media/" + id, {
-        headers: { Authorization: "Bearer " + window.__satToken },
-      })
-        .then((resp) => {
-          if (!resp.ok) throw new Error("audio fetch failed: " + resp.status);
-          return resp.blob();
+      // A server error (a busy gateway) is tried once more after a moment; anything else is not.
+      window.__satAudioPending[id] = withAudioSlot(() => fetchAudioBlob(id))
+        .catch((error) => {
+          if (!(error.status >= 500)) throw error;
+          return new Promise((resolve) => setTimeout(resolve, 1500)).then(() =>
+            withAudioSlot(() => fetchAudioBlob(id))
+          );
         })
         .then((blob) => {
           const url = URL.createObjectURL(blob);
@@ -804,8 +863,15 @@ window.__satsandeshWsInit = true;
     const lang = prefs.lang || "en";
     const rendering = isOwn ? null : findRendering(msg, lang);
     const english = rendering && lang !== "en" ? findRendering(msg, "en") : null;
-    const canToggle = !!rendering && lang !== "en";
-    const showOriginal = !rendering || (canToggle && !!window.__satShowOriginal[key]);
+    // Typed text (not a voice note) in another person's language: the reader sees the translation,
+    // and may always switch to what the sender actually typed (or, for a reader of another
+    // language, to the English version). The mode is kept per message in __satTextMode.
+    const typed = msg.kind === "text" && !!rendering;
+    const textMode = typed ? window.__satTextMode[key] || "translation" : null;
+    const canToggle = !textMode && !!rendering && lang !== "en";
+    const showOriginal = textMode
+      ? false
+      : !rendering || (canToggle && !!window.__satShowOriginal[key]);
     // The sender's real recording, under a translation. A translation replaces the words, not the
     // voice: the person who sent it should always be one tap away, without opening anything. (An
     // English reader gets the recording as their play button below, so it is not added twice.)
@@ -815,7 +881,12 @@ window.__satsandeshWsInit = true;
       bubble.appendChild(audioPlayer(msg.media_ref, key + ":o", resume));
     };
 
-    if (rendering && !showOriginal) {
+    if (textMode === "original") {
+      bubble.appendChild(noteLine(t.recv_original_text));
+      bubble.appendChild(textBlock(msg.text));
+    } else if (textMode === "english" && english) {
+      bubble.appendChild(textBlock(english.text));
+    } else if (rendering && !showOriginal) {
       bubble.appendChild(textBlock(rendering.text));
       const playRealRecording = lang === "en" && msg.kind === "voice" && msg.media_ref;
       if (playRealRecording) {
@@ -824,8 +895,8 @@ window.__satsandeshWsInit = true;
         if (rendering.audio) {
           bubble.appendChild(audioPlayer(rendering.audio, key + ":t", resume));
         } else if (
-          rendering.degraded_reason === "text_only" ||
-          rendering.degraded_reason === "tts_skipped"
+          msg.kind !== "text" &&
+          (rendering.degraded_reason === "text_only" || rendering.degraded_reason === "tts_skipped")
         ) {
           bubble.appendChild(noteLine(t.recv_no_audio));
         }
@@ -846,6 +917,22 @@ window.__satsandeshWsInit = true;
       }
     } else {
       bubble.appendChild(textBlock(msg.text));
+    }
+
+    if (textMode) {
+      const go = (mode) => () => {
+        window.__satTextMode[key] = mode;
+        renderCurrentThread();
+      };
+      const addChoice = (label, mode) => {
+        const choice = makeButton(label, go(mode));
+        choice.style.marginTop = "8px";
+        choice.style.marginRight = "8px";
+        bubble.appendChild(choice);
+      };
+      if (textMode !== "translation") addChoice(t.recv_show_translation, "translation");
+      if (textMode !== "original") addChoice(t.recv_show_original, "original");
+      if (textMode !== "english" && english) addChoice(t.recv_show_english, "english");
     }
 
     if (canToggle) {
@@ -1643,6 +1730,7 @@ RECEIVER_TEXT_KEYS = (
     "recv_show_original",
     "recv_show_english",
     "recv_show_translation",
+    "recv_original_text",
     "recv_audio_failed",
     "recv_speed",
     "recv_transcript",
@@ -1972,7 +2060,18 @@ class State(rx.State):
 
     @rx.var
     def t(self) -> dict[str, str]:
-        return TEXTS[self.language]
+        table = dict(TEXTS[self.language])
+        if self.language == "en" and self.preferred_language_input in NATIVE_UI_LANGUAGES:
+            # In English, the switch offers the language this person chose (not always Telugu).
+            native = self.preferred_language_input
+            table["lang_switch_label"] = LANGUAGE_NATIVE[native]
+            table["lang_aria"] = "Switch to " + LANGUAGE_ENGLISH_NAME[native]
+        return table
+
+    @rx.var
+    def show_language_switch(self) -> bool:
+        # An English chooser has only English: no button to switch to anything.
+        return self.lang_locked and self.preferred_language_input in NATIVE_UI_LANGUAGES
 
     @rx.var
     def chosen_language_name(self) -> str:
@@ -2022,7 +2121,11 @@ class State(rx.State):
         self.current_circle_id = ""
 
     def toggle_language(self):
-        self.language = "te" if self.language == "en" else "en"
+        native = self.preferred_language_input
+        if native not in NATIVE_UI_LANGUAGES:
+            self.language = "en"
+        else:
+            self.language = native if self.language == "en" else "en"
         return self._sync_prefs()
 
     def _sync_prefs(self):
@@ -2049,6 +2152,9 @@ class State(rx.State):
             self.autoplay_input = saved["autoplay"]
         if saved.get("locked") is True and saved.get("lang") in LANGUAGE_CODES:
             self.lang_locked = True
+            # The words of the app follow the language chosen at the start (or the switch the
+            # person last used), not always English after a reload.
+            self.language = ui_language_for(saved["lang"], saved.get("ui"))
         self.prefs_loaded = True
         return self._sync_prefs()
 
@@ -2096,7 +2202,10 @@ class State(rx.State):
             "connecting": json.dumps(TEXTS["en"]["connecting"]),
             "no_messages": json.dumps(TEXTS["en"]["no_messages"]),
             "status_text": json.dumps(
-                {lang: {key: TEXTS[lang][key] for key in STATUS_TEXT_KEYS} for lang in ("en", "te")}
+                {
+                    lang: {key: TEXTS[lang][key] for key in STATUS_TEXT_KEYS}
+                    for lang in ("en", "te", "hi")
+                }
             ),
             "status_pending": json.dumps(TEXTS["en"]["status_pending"]),
             "status_sent": json.dumps(TEXTS["en"]["status_sent"]),
@@ -2107,7 +2216,7 @@ class State(rx.State):
             "recv_text": json.dumps(
                 {
                     lang: {key: TEXTS[lang][key] for key in RECEIVER_TEXT_KEYS}
-                    for lang in ("en", "te")
+                    for lang in ("en", "te", "hi")
                 }
             ),
             "uuid_v4_fallback": _UUID_V4_JS_FALLBACK,
@@ -2421,9 +2530,8 @@ class State(rx.State):
         self.lang_locked = True
         self.pending_language = ""
         self.settings_saved = False
-        # Someone who chose Telugu should not have to read the app in English to carry on.
-        if code == "te":
-            self.language = "te"
+        # Someone who chose Telugu or Hindi should not have to read the app in English to carry on.
+        self.language = ui_language_for(code)
         return [self._sync_prefs(), self._save_prefs("preferred_language")]
 
     def set_tts_on_input(self, value: bool):
@@ -2588,6 +2696,12 @@ def app_header() -> rx.Component:
 
 
 def language_toggle() -> rx.Component:
+    """The switch between English and the person's own language, shown only to someone who chose
+    Telugu or Hindi: an English chooser has nothing to switch to."""
+    return rx.cond(State.show_language_switch, _language_button(), rx.fragment())
+
+
+def _language_button() -> rx.Component:
     return rx.button(
         rx.hstack(
             rx.box(
@@ -3818,6 +3932,7 @@ def home_screen() -> rx.Component:
         rx.box(
             app_header(),
             thought_card(),
+            satsang_upcoming.entry_card(),
             your_id_card(),
             settings_card(),
             section_heading(),
@@ -4074,3 +4189,5 @@ def index() -> rx.Component:
 app = rx.App(stylesheets=STYLESHEETS)
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
+app.add_page(satsang_upcoming.page, route=satsang_upcoming.ROUTE, title=satsang_upcoming.TITLE)
+app.add_page(satsang_listen.page, route=satsang_listen.ROUTE, title=satsang_listen.TITLE)

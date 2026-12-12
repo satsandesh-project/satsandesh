@@ -36,6 +36,8 @@ MODELS_BY_FIXTURE: dict[str, type[BaseModel]] = {
     "satsang_session_out.json": SatsangSessionOut,
     "satsang_session_created.json": SatsangSessionCreated,
     "satsang_session_public.json": SatsangSessionPublic,
+    # `GET /sessions/{id}`: the one read that hands an elder an ENDED satsang (the list never does).
+    "satsang_session_public_ended.json": SatsangSessionPublic,
     "satsang_session_list.json": SatsangSessionList,
     "satsang_session_admin_list.json": SatsangSessionAdminList,
 }
