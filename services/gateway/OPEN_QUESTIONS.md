@@ -843,3 +843,13 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+
+**Week 11 phase 8 (2026-12-12): what the question screens and their gate left open.** The gate
+(`infra/satsang/GATE_WEEK11.md`) is **FAIL**: no real speech, translation or moderation has run on a question.
+(a) **D8 is amended:** the speaker's page reads the whole queue, not `?since=<ticket>`. Questions do not finish in
+ticket order (a typed one skips the speech step), so a cursor at the highest ticket seen would never fetch a slower,
+earlier one. The route still takes `since`; no caller should use it as a cursor. (b) The speaker signs in by pasting a
+token, which no real speaker will do comfortably. (c) A Hindi asker's words are Hindi but the rest of the listen
+screen is English. (d) A phone that records only MP4 (iPhone below iOS 18.4, expected, not tested) cannot ask aloud,
+and there is no typed-question box on the screen although the route takes text. (e) The ask-to-appears time D7 asks
+for is still unmeasured. **Owner:** M2, Week 11; (b) to (d) need the user's call before a pilot.
