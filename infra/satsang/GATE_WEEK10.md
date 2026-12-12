@@ -50,6 +50,7 @@ about 10 to 12 s (16 Oct: a clean end and the 15 s and 25 s pauses of #43), whic
 
 Built since 16 Oct: the site's service worker (`sw.js`), a "Remind me" button on the list screen, `/push*` through
 Caddy, the key route, a tap address on each reminder, and a time-to-live on every push (it was 0, "now or never").
+The screen a tap opens now shows the reminder's words and plays its sound.
 
 **Seen**, 2026-12-12, on a Windows laptop with real Chrome 158, the real gateway, job worker and Postgres, scripted AI,
 no Caddy and no media server:
@@ -58,11 +59,13 @@ no Caddy and no media server:
   itself was answered by a test command, not a person.
 - The reminder job fired 20 s later, pushed the one subscriber and recorded it as sent.
 - A message handed to the worker by DevTools was shown as a notification with its title, body and address.
+- Headless Chrome: a listen screen opened before the start picked up the reminder when the job sent it, and one click
+  on its button played the sound to the end. The sound was a test tone, not speech.
 
 **Not seen: the reminder arriving.** No push reached that browser, from the job or from two direct test sends Google
 accepted (201). Chrome's own page showed its push connection `WAITING FOR BACKOFF`, so this laptop's Chrome could not
 receive anything; why was not found. A headless Chrome run either saw nothing or never finished subscribing.
 
 So the clause stays **FAIL**. What would turn it: the deploy, then one person on one phone tapping "Remind me" and
-seeing the reminder with the screen locked. Also still open: nothing plays the reminder's audio; an iPhone needs the
+seeing the reminder with the screen locked. Also still open: nobody has heard the reminder spoken; an iPhone needs the
 site added to its home screen first, which the app does not yet offer (not tested).

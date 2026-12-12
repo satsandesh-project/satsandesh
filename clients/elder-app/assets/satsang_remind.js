@@ -1,4 +1,5 @@
-// "Remind me": one global, `window.satsangRemind` = { check, enable, status }.
+// The reminder, both ends: one global, `window.satsangRemind`
+// = { check, enable, status, load, hear, hush, reminderStatus }.
 //
 //   check()   When the satsang list opens. It NEVER asks for permission and registers nothing; if this
 //             phone is already subscribed it tells the gateway again (the gateway forgets a
@@ -8,11 +9,19 @@
 //   status()  { state }: checking | off | working | on | denied | unsupported | unavailable |
 //             failed | no_identity. The words are chosen in Python (satsang_common.py).
 //
+//   load(id)  A satsang's reminder, once it has been sent: its words in the elder's language and,
+//             when there is speech, the sound, fetched ahead so hear() can start it in the tap.
+//   hear() / hush()      play it (from the button's own click) / stop it.
+//   reminderStatus()     { session, text, audio }
+//
 // The gateway's address comes from #satsang-remind-config (data-gateway).
 (function (root) {
   "use strict";
 
   var state = "checking";
+  var held = { session: "", text: "", audio: false };
+  var player = null;
+  var soundUrl = null;
 
   function supported() {
     return !!(root.navigator && root.navigator.serviceWorker && root.PushManager && root.Notification);
@@ -135,11 +144,62 @@
       });
   }
 
+  function hush() {
+    if (player) player.pause();
+  }
+
+  function load(sessionId) {
+    if (sessionId !== held.session) {
+      hush();
+      if (soundUrl) root.URL.revokeObjectURL(soundUrl);
+      player = soundUrl = null;
+      held = { session: sessionId, text: "", audio: false };
+    }
+    if (!sessionId || !identity()) return;
+    var auth = { headers: { Authorization: "Bearer " + identity() } };
+    root
+      .fetch(gateway() + "/sessions/" + encodeURIComponent(sessionId) + "/reminder", auth)
+      .then(function (resp) {
+        return resp.ok ? resp.json() : null; // 404 until the reminder has been sent
+      })
+      .then(function (body) {
+        if (!body || held.session !== sessionId) return null;
+        held.text = body.text || "";
+        if (!body.audio_url || soundUrl) return null;
+        return root
+          .fetch(gateway() + body.audio_url, auth)
+          .then(function (resp) {
+            return resp.ok ? resp.blob() : null;
+          })
+          .then(function (blob) {
+            if (!blob || held.session !== sessionId) return;
+            soundUrl = root.URL.createObjectURL(blob);
+            player = new root.Audio(soundUrl);
+            held.audio = true;
+          });
+      })
+      .catch(function () {
+        // no signal: the screen still says when the satsang is, and load() is asked again
+      });
+  }
+
+  function hear() {
+    if (!player) return;
+    var started = player.play();
+    if (started && started.catch) started.catch(function () {});
+  }
+
   root.satsangRemind = {
     check: check,
     enable: enable,
     status: function () {
       return { state: state };
+    },
+    load: load,
+    hear: hear,
+    hush: hush,
+    reminderStatus: function () {
+      return { session: held.session, text: held.text, audio: held.audio };
     },
   };
 })(typeof window !== "undefined" ? window : this);

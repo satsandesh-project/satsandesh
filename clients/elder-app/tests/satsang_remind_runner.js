@@ -1,7 +1,8 @@
 // Runs assets/satsang_remind.js against a fake browser. Read by tests/test_satsang_remind.py.
 //   stdin : {supported, identity, permission, answer, subscription: null | {key}, key_status,
-//            post_status, steps: ["check" | "enable", ...]}
-//   stdout: {"log": [...], "states": [state after each step], "posts": [...]}
+//            post_status, reminder: null | {text, audio}, audio_status,
+//            steps: ["check" | "enable" | "hear" | "hush" | ["load", <session id>], ...]}
+//   stdout: {"log": [...], "states": [...], "reminders": [what it holds after each step], "posts": [...]}
 const vm = require("vm");
 const fs = require("fs");
 const path = require("path");
@@ -50,8 +51,37 @@ const ctx = {
   document: { getElementById: () => ({ dataset: { gateway: "https://gw.example" } }) },
   atob: (s) => Buffer.from(s, "base64").toString("binary"),
   Uint8Array,
+  Audio: class {
+    constructor(src) {
+      this.src = src;
+    }
+    play() {
+      log.push("play:" + this.src);
+      return Promise.resolve();
+    }
+    pause() {
+      log.push("pause:" + this.src);
+    }
+  },
+  URL: { createObjectURL: (blob) => "blob:" + blob.from, revokeObjectURL: (u) => log.push("revoke:" + u) },
   fetch(url, options) {
     log.push("fetch:" + url.replace("https://gw.example", ""));
+    if (url.endsWith("/reminder") || url.endsWith("/reminder/audio")) {
+      posts.push({ auth: options.headers.Authorization, url: url.replace("https://gw.example", "") });
+      if (url.endsWith("/audio")) {
+        const status = input.audio_status || 200;
+        return Promise.resolve({ ok: status === 200, status, blob: () => Promise.resolve({ from: "audio" }) });
+      }
+      if (!input.reminder) return Promise.resolve({ ok: false, status: 404 });
+      const sid = url.split("/sessions/")[1].split("/")[0];
+      const spoken = input.reminder.audio && !(input.silent || []).includes(sid);
+      const audio_url = spoken ? "/sessions/" + sid + "/reminder/audio" : null;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ text: input.reminder.text, audio_url }),
+      });
+    }
     if (url.endsWith("/push/vapid-public-key")) {
       const status = input.key_status || 200;
       return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve({ public_key: KEY }) });
@@ -69,13 +99,16 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "assets", "satsang_re
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 (async () => {
   const states = [];
+  const reminders = [];
   for (const step of input.steps) {
-    ctx.satsangRemind[step]();
-    if (step === "enable") log.push("tap-returned");
+    const [name, arg] = Array.isArray(step) ? step : [step];
+    ctx.satsangRemind[name](arg);
+    if (name === "enable" || name === "hear") log.push("tap-returned");
     for (let i = 0; i < 20; i++) await settle();
     states.push(ctx.satsangRemind.status().state);
+    reminders.push(JSON.parse(JSON.stringify(ctx.satsangRemind.reminderStatus())));
   }
-  process.stdout.write(JSON.stringify({ log, states, posts }));
+  process.stdout.write(JSON.stringify({ log, states, reminders, posts }));
 })().catch((e) => {
   process.stdout.write(JSON.stringify({ error: String((e && e.stack) || e) }));
   process.exit(1);

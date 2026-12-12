@@ -193,6 +193,7 @@ _PHASE_TEXTS_TE = {
 }
 
 _COMMON_EN = {
+    "hear_reminder": "🔊 Hear the reminder",
     "remind_button": "🔔 Remind me",
     "remind_off": "Get a notice on this phone 30 minutes before each satsang.",
     "remind_working": "Turning reminders on…",
@@ -230,6 +231,7 @@ _COMMON_EN = {
 }
 
 _COMMON_TE = {
+    "hear_reminder": "🔊 సందేశాన్ని వినండి",
     "remind_button": "🔔 నాకు గుర్తు చేయండి",
     "remind_off": "ప్రతి సత్సంగానికి 30 నిమిషాల ముందు ఈ ఫోన్‌లో సందేశం వస్తుంది.",
     "remind_working": "గుర్తుచేయడం ఆన్ చేస్తున్నాము…",
@@ -475,6 +477,21 @@ JS_REMIND_CHECK = (
     "(function f(n){ if (window.satsangRemind) return window.satsangRemind.check(); "
     "if (n) setTimeout(function(){ f(n - 1); }, 300); })(20)"
 )
+
+
+JS_REMINDER_STATUS = (
+    "JSON.stringify(window.satsangRemind ? window.satsangRemind.reminderStatus() : {})"
+)
+JS_REMINDER_HUSH = "window.satsangRemind && window.satsangRemind.hush()"
+
+
+def js_load_reminder(session_id: str) -> str:
+    """`session_id` must already be a checked id. Retried: the script may still be loading."""
+    return (
+        "(function f(n){ if (window.satsangRemind) return window.satsangRemind.load("
+        + json.dumps(session_id)
+        + "); if (n) setTimeout(function(){ f(n - 1); }, 300); })(20)"
+    )
 
 
 def js_load_sessions() -> str:

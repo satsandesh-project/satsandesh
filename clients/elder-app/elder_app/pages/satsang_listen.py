@@ -25,12 +25,16 @@ import reflex as rx
 
 from elder_app.pages.satsang_common import (
     COLOR,
+    GATEWAY_PUBLIC_URL,
     JS_FINISH,
+    JS_REMINDER_HUSH,
+    JS_REMINDER_STATUS,
     JS_STATUS,
     JS_STOP,
     LIST_EVERY_TICKS,
     LISTEN_TICK_MS,
     TEXTS,
+    js_load_reminder,
     js_load_sessions,
     parse_load,
     phase_for,
@@ -83,6 +87,9 @@ class SatsangListenState(rx.State):
     show_retry: bool = False
     show_check: bool = False
     show_home: bool = False
+    reminder_text: str = ""
+    reminder_audio: bool = False
+    show_reminder: bool = False
     valid_id: bool = False
     _sid: str = ""
     _ticks: int = 0
@@ -119,7 +126,28 @@ class SatsangListenState(rx.State):
         events = [rx.call_script(JS_STATUS, callback=SatsangListenState.after_status)]
         if self._ticks % LIST_EVERY_TICKS == 0:
             events.append(self.check_again())
+        if self.phase == "scheduled":
+            events.append(
+                rx.call_script(JS_REMINDER_STATUS, callback=SatsangListenState.after_reminder)
+            )
+            # the reminder goes out 30 minutes before: it may arrive while the elder waits here
+            if self._ticks % LIST_EVERY_TICKS == 0 and not self.reminder_text:
+                events.append(rx.call_script(js_load_reminder(self._sid)))
         return events
+
+    def after_reminder(self, raw: str):
+        try:
+            data = json.loads(raw)
+            session, text, audio = data["session"], str(data["text"]), bool(data["audio"])
+        except (TypeError, ValueError, KeyError):
+            return
+        if session == self._sid:
+            self.reminder_text, self.reminder_audio = text, audio
+            self._show()
+
+    def leave(self):
+        """The screen is being left: stop the satsang and the reminder's sound."""
+        return [self.stop(), rx.call_script(JS_REMINDER_HUSH)]
 
     def stop(self):
         self.player, self.waiting_s, self.error_kind = "idle", 0, ""
@@ -143,6 +171,8 @@ class SatsangListenState(rx.State):
         else:
             self.load_state, self.load_error = "error", loaded["error"]
         self._show()
+        if self.phase == "scheduled" and not self.reminder_text:
+            return rx.call_script(js_load_reminder(self._sid))
         if self.phase not in _OVER or self.player == "idle":
             return None
         heard = self.player == "playing" or (
@@ -203,6 +233,7 @@ class SatsangListenState(rx.State):
         self.show_retry = self.phase == "load_error"
         self.show_check = self.phase == "stalled_long"
         self.show_home = self.phase == "need_identity"
+        self.show_reminder = self.phase == "scheduled" and bool(self.reminder_text)
 
 
 S = SatsangListenState
@@ -300,10 +331,39 @@ def _notes() -> rx.Component:
     )
 
 
+def _reminder() -> rx.Component:
+    """What the notification said, for a satsang not yet on. The click is the browser's own."""
+    return rx.vstack(
+        rx.text(S.reminder_text, style={"font_size": "28px", "line_height": "1.4"}),
+        rx.cond(
+            S.reminder_audio,
+            rx.button(
+                S.t["hear_reminder"],
+                type="button",
+                custom_attrs={"onClick": rx.Var("() => window.satsangRemind.hear()")},
+                style=_quiet_button(),
+            ),
+            rx.fragment(),
+        ),
+        spacing="3",
+        align="center",
+        width="100%",
+        style={
+            "padding": "16px 20px",
+            "box_sizing": "border-box",
+            "border_radius": "16px",
+            "background": COLOR["card"],
+            "border": f"2px solid {COLOR['border']}",
+        },
+    )
+
+
 def page() -> rx.Component:
     return rx.box(
         rx.script(src="/vendor/hls.min.js"),
         rx.script(src="/satsang_player.js"),
+        rx.script(src="/satsang_remind.js"),
+        rx.el.div(id="satsang-remind-config", custom_attrs={"data-gateway": GATEWAY_PUBLIC_URL}),
         rx.el.audio(
             id="satsang-audio",
             custom_attrs={"data-url": S.stream_url},
@@ -331,6 +391,7 @@ def page() -> rx.Component:
             rx.text(
                 S.body, style={"font_size": "26px", "line_height": "1.4", "text_align": "center"}
             ),
+            rx.cond(S.show_reminder, _reminder(), rx.fragment()),
             rx.cond(S.show_play, play_button(), rx.fragment()),
             rx.cond(S.show_stop, stop_button(), rx.fragment()),
             rx.cond(S.show_check, _text_button(S.t["check_again"], S.check_again), rx.fragment()),
@@ -344,7 +405,7 @@ def page() -> rx.Component:
         ),
         on_mount=S.boot,
         # a removed <audio> element keeps playing, so leaving the screen stops the sound
-        on_unmount=S.stop,
+        on_unmount=S.leave,
         style={
             "min_height": "100vh",
             "background": COLOR["canvas"],

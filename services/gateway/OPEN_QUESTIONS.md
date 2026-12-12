@@ -914,7 +914,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
 
 **Week 10 phase 3 update (2026-12-12), on #51 (the reminder reaches no phone).** *Closed in code:* a service worker,
 a "Remind me" button, `/push*` in Caddy, a tap address, and a time-to-live (every push had 0, so a sleeping phone
-lost it). *Still open:* (a) no push has been seen arriving from the job: the only browser tried had no connection to
-Google's push service (`GATE_WEEK10.md`, update); (b) nothing plays the reminder's audio, which needs a gateway route
-to serve it and a screen that asks for it; (c) an iPhone only takes web push from a site on the home screen, and the
+lost it). Also closed the same day: the listen screen
+shows the reminder's words and plays its sound. *Still open:* (a) no push has been seen arriving from the job: the only browser tried had no connection to
+Google's push service (`GATE_WEEK10.md`, update); (b) nobody has heard a spoken reminder (the
+browser check used a test tone); (c) an iPhone only takes web push from a site on the home screen, and the
 app has no manifest; (d) the message pushes now wait 24 h for an unreachable phone. **Owner:** M2; (c) with M1.
