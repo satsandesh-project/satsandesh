@@ -165,6 +165,14 @@ class CirclesState(rx.State):
     def close_circle(self) -> None:
         self._close()
 
+    def note_copied(self) -> None:
+        # The copy itself happens in the browser (rx.set_clipboard); this only says so, because a
+        # copy with no visible result leaves the volunteer unsure whether anything happened.
+        self._say(
+            f"The ID of “{self.selected_name}” is copied. Send it to the people you want in this "
+            "circle; in the app they open Satsang, tap Join a circle and paste it."
+        )
+
     def set_rename_text(self, value: str) -> None:
         self.rename_text = value
 
@@ -369,6 +377,49 @@ def _add_person() -> rx.Component:
     )
 
 
+def _share_circle() -> rx.Component:
+    """The circle's ID, for people to join it themselves from the app ("Join a circle", which
+    calls POST /circles/{id}/join). An admin-made circle has no members to read the ID from in
+    the app, so without this nobody could see it."""
+    return rx.box(
+        ui.label("Share this circle"),
+        rx.text(
+            "People can join from the SatSandesh app: Satsang tab, then Join a circle, then "
+            "paste this ID.",
+            style={"color": COLOR["muted"], "margin_bottom": "8px"},
+        ),
+        rx.flex(
+            rx.input(
+                value=CirclesState.selected_id,
+                read_only=True,
+                aria_label="Circle ID of " + CirclesState.selected_name,
+                style={
+                    **ui.FIELD_STYLE,
+                    "flex": "1",
+                    "min_width": "260px",
+                    "font_family": "ui-monospace, Consolas, Menlo, monospace",
+                    # The whole 36-character ID must stay visible on a phone, not only copyable.
+                    "font_size": "clamp(11px, 3.2vw, 16px)",
+                },
+            ),
+            ui.big_button(
+                "Copy ID",
+                [rx.set_clipboard(CirclesState.selected_id), CirclesState.note_copied],
+                primary=False,
+                aria_label="Copy the circle ID of " + CirclesState.selected_name,
+            ),
+            gap="12px",
+            wrap="wrap",
+            align="center",
+        ),
+        rx.text(
+            "Anyone who has this ID can join this circle, now or later, and the ID cannot be "
+            "changed. Send it only to the people you want in it.",
+            style={"color": COLOR["muted"], "font_size": "15px", "margin_top": "8px"},
+        ),
+    )
+
+
 def _open_circle() -> rx.Component:
     return rx.cond(
         CirclesState.selected_id != "",
@@ -394,6 +445,7 @@ def _open_circle() -> rx.Component:
                 gap="12px",
                 wrap="wrap",
             ),
+            _share_circle(),
             ui.label("People in this circle"),
             rx.cond(
                 CirclesState.members.length() > 0,
@@ -412,34 +464,39 @@ def circles_page() -> rx.Component:
         CIRCLES_ROUTE,
         ui.heading("Circles", "Groups of people who talk together, and announcement circles."),
         ui.banner(CirclesState.banner, CirclesState.banner_is_error),
-        _open_circle(),
-        ui.card(
-            rx.heading("All circles", size="5"),
-            rx.cond(
-                CirclesState.circles.length() > 0,
-                rx.foreach(CirclesState.circles, _circle_line),
-                rx.text("No circles yet.", style={"color": COLOR["muted"]}),
-            ),
-        ),
-        ui.card(
-            rx.heading("Make a new circle", size="5"),
-            ui.label("Name"),
-            ui.text_field(
-                "For example: Evening Satsang",
-                CirclesState.new_name,
-                CirclesState.set_new_name,
-                aria_label="Name of the new circle",
-            ),
-            ui.label("What kind"),
-            _kind_buttons(),
-            rx.text(
-                "You cannot change the kind later.",
-                style={"color": COLOR["muted"], "margin_top": "6px"},
-            ),
+        ui.columns(
             rx.box(
-                ui.big_button("Make this circle", CirclesState.create_circle), margin_top="20px"
+                _open_circle(),
+                ui.card(
+                    rx.heading("All circles", size="5"),
+                    rx.cond(
+                        CirclesState.circles.length() > 0,
+                        rx.foreach(CirclesState.circles, _circle_line),
+                        rx.text("No circles yet.", style={"color": COLOR["muted"]}),
+                    ),
+                ),
+            ),
+            ui.card(
+                rx.heading("Make a new circle", size="5"),
+                ui.label("Name"),
+                ui.text_field(
+                    "Example: Evening Satsang",
+                    CirclesState.new_name,
+                    CirclesState.set_new_name,
+                    aria_label="Name of the new circle",
+                ),
+                ui.label("What kind"),
+                _kind_buttons(),
+                rx.text(
+                    "You cannot change the kind later.",
+                    style={"color": COLOR["muted"], "margin_top": "6px"},
+                ),
+                rx.box(
+                    ui.big_button("Make this circle", CirclesState.create_circle), margin_top="20px"
+                ),
             ),
         ),
         rx.text(CirclesState.source_label, style={"color": COLOR["muted"], "font_size": "14px"}),
         on_mount=CirclesState.load,
+        two_up=True,
     )

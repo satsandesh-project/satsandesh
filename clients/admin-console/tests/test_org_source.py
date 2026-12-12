@@ -27,6 +27,7 @@ from fastapi.testclient import TestClient
 
 import contracts.chat.mock.admin_org as mock_admin
 import contracts.chat.mock.app as mock_app
+import contracts.chat.mock.claims as mock_claims
 from contracts.chat.admin_org import (
     AdminActionKind,
     AdminAnnouncementIn,
@@ -44,6 +45,7 @@ def _reset_mock() -> None:
     mock_app._circles.clear()
     mock_app._memberships.clear()
     mock_app._messages.clear()
+    mock_claims.reset()
 
 
 @pytest.fixture(params=["fixture", "gateway"])
@@ -114,6 +116,28 @@ def test_a_fresh_code_can_be_made_for_someone(org) -> None:
     assert issued.user_id == person.id and issued.access_token
     with pytest.raises(SourceError):
         org.reissue_token(str(uuid.uuid4()))
+
+
+def test_a_single_use_sign_in_code_is_issued_and_logged(org) -> None:
+    import re
+    from datetime import UTC, datetime, timedelta
+
+    from contracts.chat.claims import CLAIM_CODE_PATTERN
+
+    person = org.create_user(AdminUserCreate(name="Meera")).user
+    first = org.issue_claim(person.id)
+    second = org.issue_claim(person.id)
+
+    assert first.user_id == person.id
+    assert re.fullmatch(CLAIM_CODE_PATTERN, first.claim_code)
+    assert first.claim_code != second.claim_code, "each press makes a new code"
+    now = datetime.now(UTC)
+    assert now + timedelta(days=6) < first.expires_at <= now + timedelta(days=7, minutes=1)
+    assert _kinds(org)[:2] == [AdminActionKind.USER_ISSUE_CLAIM] * 2
+    logged = str([a.model_dump(mode="json") for a in org.list_actions(limit=50)])
+    assert first.claim_code not in logged and second.claim_code not in logged
+    with pytest.raises(SourceError):
+        org.issue_claim(str(uuid.uuid4()))
 
 
 # --- circles ---------------------------------------------------------------------------------
