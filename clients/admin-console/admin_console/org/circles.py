@@ -464,34 +464,39 @@ def circles_page() -> rx.Component:
         CIRCLES_ROUTE,
         ui.heading("Circles", "Groups of people who talk together, and announcement circles."),
         ui.banner(CirclesState.banner, CirclesState.banner_is_error),
-        _open_circle(),
-        ui.card(
-            rx.heading("All circles", size="5"),
-            rx.cond(
-                CirclesState.circles.length() > 0,
-                rx.foreach(CirclesState.circles, _circle_line),
-                rx.text("No circles yet.", style={"color": COLOR["muted"]}),
-            ),
-        ),
-        ui.card(
-            rx.heading("Make a new circle", size="5"),
-            ui.label("Name"),
-            ui.text_field(
-                "For example: Evening Satsang",
-                CirclesState.new_name,
-                CirclesState.set_new_name,
-                aria_label="Name of the new circle",
-            ),
-            ui.label("What kind"),
-            _kind_buttons(),
-            rx.text(
-                "You cannot change the kind later.",
-                style={"color": COLOR["muted"], "margin_top": "6px"},
-            ),
+        ui.columns(
             rx.box(
-                ui.big_button("Make this circle", CirclesState.create_circle), margin_top="20px"
+                _open_circle(),
+                ui.card(
+                    rx.heading("All circles", size="5"),
+                    rx.cond(
+                        CirclesState.circles.length() > 0,
+                        rx.foreach(CirclesState.circles, _circle_line),
+                        rx.text("No circles yet.", style={"color": COLOR["muted"]}),
+                    ),
+                ),
+            ),
+            ui.card(
+                rx.heading("Make a new circle", size="5"),
+                ui.label("Name"),
+                ui.text_field(
+                    "Example: Evening Satsang",
+                    CirclesState.new_name,
+                    CirclesState.set_new_name,
+                    aria_label="Name of the new circle",
+                ),
+                ui.label("What kind"),
+                _kind_buttons(),
+                rx.text(
+                    "You cannot change the kind later.",
+                    style={"color": COLOR["muted"], "margin_top": "6px"},
+                ),
+                rx.box(
+                    ui.big_button("Make this circle", CirclesState.create_circle), margin_top="20px"
+                ),
             ),
         ),
         rx.text(CirclesState.source_label, style={"color": COLOR["muted"], "font_size": "14px"}),
         on_mount=CirclesState.load,
+        two_up=True,
     )

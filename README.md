@@ -6,7 +6,10 @@ Open source, self-hosted, built as seva. No advertising, no engagement traps, no
 
 Licensed under the [Apache License 2.0](LICENSE).
 
-> **Status: early development.** Month 1 of a 3-month build. Nothing here is usable yet.
+> **Status: in development, not yet piloted.** The planned 3-month build (Aug–Nov 2026) has ended;
+> development continues. On `main`: text and voice messages with translation and moderation, the
+> moderator and admin console, and satsang scheduling. The console can be deployed with the stack
+> but is not running anywhere yet.
 
 ---
 
@@ -119,13 +122,33 @@ satsandesh/
 
 ## Status
 
-Month 1 — foundations. Backbone architecture spike (Matrix/Conduit vs custom-lite)
-resolved to **Option B, custom-lite on Postgres** — `services/gateway/` (M3's), the
-gateway that is actually deployed. This reverses an earlier acceptance of Option A
-(Matrix/Tuwunel); see `docs/adr/0002-chat-backbone.md`'s "Reversal (2026-09-08)"
-section for the reasoning. Member 2's platform deliverables (Docker Compose skeleton,
-backbone spikes, deployment, Week 1-4) are complete — see `docs/prompt-journal.md`
-for the full history.
+The planned three months (from 2026-08-17) have ended; development continues. Not yet piloted.
+On `main` today:
+
+- **Messaging** — text and voice through `services/gateway/`, with HTTPS via Caddy and
+  signed session tokens behind `AUTH_MODE`.
+- **Language bridge** — `services/ai/`: speech recognition with language detection,
+  translation through an English pivot, and speech for the receiver. IndicConformer (Telugu
+  and Hindi) is opt-in and not on staging; denoising is off by default.
+- **Stewardship** — when the AI services run (`docker-compose.ai.yml`), every message is
+  screened by the moderation classifier; holds go to the moderator queue in
+  `clients/admin-console/` (release/block, audit trail, usable on a phone). The console's
+  Members, Circles and Announcements pages, on the gateway's `/admin/*` routes, are merged, and
+  `docker-compose.console.yml` deploys the console behind a password.
+- **Bhajan** — the bhajan-room contract, gateway and LiveKit setup are merged, but the room
+  screen never was and nothing is deployed. Live rooms are being replaced by karaoke
+  sessions (in review).
+- **Satsang** — scheduling and ingest, with an admin page in the elder app; the listener
+  screen is not merged; the reminder is English-only and reaches no phone yet.
+- **Elder app** — `clients/elder-app/`: language choice (Telugu, Hindi or English interface),
+  held-message notices, the original voice and text shown alongside translations.
+
+Not done yet: the admin console is not running anywhere, appeals, single-use sign-in links
+(only the console's QR is merged), and the pilot. What ships each sprint and who is blocked on whom: `docs/work-breakdown.md`.
+
+The backbone is **Option B, custom-lite on Postgres** (`services/gateway/`), reversing an
+earlier acceptance of Option A (Matrix/Tuwunel); see `docs/adr/0002-chat-backbone.md`'s
+"Reversal (2026-09-08)" section. Full history: `docs/prompt-journal.md`.
 
 ## How to run locally
 
