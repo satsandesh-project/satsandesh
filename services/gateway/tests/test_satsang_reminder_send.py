@@ -60,12 +60,16 @@ class Pushes:
 
     def __init__(self):
         self.calls: list[uuid.UUID] = []
+        self.data: list = []
+        self.ttl: list = []
         self.crash_before: uuid.UUID | None = None
         self.crash_after: uuid.UUID | None = None
         self.fail_for: uuid.UUID | None = None
         self.on_call = None
 
-    def __call__(self, session, *, user_id, title, body):
+    def __call__(self, session, *, user_id, title, body, data=None, ttl=None):
+        self.data.append(data)
+        self.ttl.append(ttl)
         if self.on_call:
             self.on_call(user_id)
         if user_id == self.crash_before:
@@ -162,7 +166,7 @@ def test_no_transaction_is_left_open_across_a_push(
     seen = []
     with Session(engine) as own:
 
-        def fake(session, *, user_id, title, body):
+        def fake(session, *, user_id, title, body, data, ttl):
             seen.append(own.in_transaction())
 
         monkeypatch.setattr(reminder, "send_push", fake)
@@ -433,3 +437,22 @@ def test_the_ledger_row_goes_with_its_satsang_and_with_its_user(
     db_session.commit()
     assert _ledger(db_session, sid) == {}
     assert db_session.get(SatsangSession, uuid.UUID(str(sid))) is None
+
+
+def test_every_reminder_says_which_satsang_a_tap_should_open(
+    client, db_session, engine, pushes, admin, swami, clock
+):
+    """assets/sw.js in the elder app opens `data.url`, and only a path on our own site."""
+    sid, order = _setup(client, db_session, admin, swami, clock, n=2)
+    _run(engine, sid)
+    assert pushes.data == [{"url": f"/satsang/{sid}"}] * len(order)
+
+
+def test_a_reminder_stays_deliverable_until_the_satsang_starts_and_no_longer(
+    client, db_session, engine, pushes, admin, swami, clock
+):
+    """A time-to-live of 0 (the library's default) tells the push service to drop the message unless
+    the phone is reachable that instant. An elder's sleeping phone would never hear of it."""
+    sid, order = _setup(client, db_session, admin, swami, clock, n=2)
+    _run(engine, sid)
+    assert pushes.ttl == [int(LEAD.total_seconds())] * len(order)

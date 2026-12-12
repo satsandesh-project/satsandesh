@@ -893,3 +893,10 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+
+**Week 10 phase 3 update (2026-12-12), on #51 (the reminder reaches no phone).** *Closed in code:* a service worker,
+a "Remind me" button, `/push*` in Caddy, a tap address, and a time-to-live (every push had 0, so a sleeping phone
+lost it). *Still open:* (a) no push has been seen arriving from the job: the only browser tried had no connection to
+Google's push service (`GATE_WEEK10.md`, update); (b) nothing plays the reminder's audio, which needs a gateway route
+to serve it and a screen that asks for it; (c) an iPhone only takes web push from a site on the home screen, and the
+app has no manifest; (d) the message pushes now wait 24 h for an unreachable phone. **Owner:** M2; (c) with M1.

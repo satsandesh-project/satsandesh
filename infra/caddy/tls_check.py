@@ -99,8 +99,8 @@ try:
         got_post,
     )
     check(
-        "/push is still NOT routed (nothing calls it: a deliberate omission, see the Caddyfile)",
-        got["/push/subscribe"].startswith("ELDER-APP"),
+        "/push reaches the gateway (the elder app subscribes to web push)",
+        got["/push/subscribe"].startswith("GATEWAY"),
         got["/push/subscribe"],
     )
     check(

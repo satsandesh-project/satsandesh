@@ -101,6 +101,9 @@ def is_quiet_hours(
 # database transaction meanwhile is cut off by Postgres after 30 s (app/db/base.py). A real push service
 # answered in 0.3 to 0.9 s (FCM, 3 runs).
 PUSH_TIMEOUT_S = (3.0, 5.0)
+# How long the push service keeps a message for a phone it cannot reach right now. The library's own
+# default is 0, "now or never", which loses every push to a sleeping or offline phone.
+DEFAULT_TTL_S = 24 * 60 * 60
 
 
 def send_push(
@@ -110,11 +113,12 @@ def send_push(
     title: str,
     body: str,
     data: dict[str, str] | None = None,
+    ttl: int = DEFAULT_TTL_S,
 ) -> None:
     """Best-effort push to every device this user has subscribed. `data` is optional and is how a
     notification says where a tap should go (a service worker reads `data.url`); it is left out of
     the payload when empty, so a push that carries none is byte-for-byte what it always was.
-    A single dead
+    `ttl` is how many seconds it stays worth delivering. A single dead
     subscription (404/410 — the Push API's own signal that the
     endpoint is gone for good) is cleaned up and skipped; any other
     failure is logged and skipped. Either way, one bad subscription never
@@ -136,6 +140,7 @@ def send_push(
                 vapid_private_key=settings.VAPID_PRIVATE_KEY,
                 vapid_claims={"sub": settings.VAPID_SUBJECT},
                 timeout=PUSH_TIMEOUT_S,
+                ttl=ttl,
             )
         except WebPushException as exc:
             status_code = exc.response.status_code if exc.response is not None else None

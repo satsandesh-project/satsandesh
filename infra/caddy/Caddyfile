@@ -65,15 +65,12 @@
 	handle /onboarding* {
 		reverse_proxy gateway:8000
 	}
-	# /push* (POST /push/subscribe, /push/unsubscribe, services/gateway/app/push.py)
-	# is deliberately NOT routed. Nothing calls it (the elder app has no service
-	# worker or subscribe call), it needs VAPID keys and a client that does not
-	# exist, and an unrouted endpoint is one less surface to a request nobody
-	# makes. It is the same one-line omission as /onboarding* was: the first
-	# client to implement web push adds
-	#     handle /push* { reverse_proxy gateway:8000 }
-	# here AND the matching check in infra/caddy/tls_check.py (which today asserts
-	# it is NOT routed, so that a later change has to be deliberate).
+	# Web push (services/gateway/app/push.py): GET /push/vapid-public-key, POST /push/subscribe and
+	# /push/unsubscribe. Unrouted until the elder app had a client (assets/sw.js and
+	# assets/satsang_remind.js). The two POSTs require the caller's identity; the key is public.
+	handle /push* {
+		reverse_proxy gateway:8000
+	}
 	# The moderator console's routes (services/gateway/app/moderation.py: queue, a message's event
 	# trail, release, block). They were deliberately unrouted while the gateway's identity was a
 	# stub (OPEN_QUESTIONS #23): any bare UUID was "that user", so a moderator's id alone read the

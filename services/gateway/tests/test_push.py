@@ -16,6 +16,7 @@ import json
 from datetime import UTC, datetime, time
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models import PushSubscription
@@ -335,3 +336,27 @@ def test_send_push_one_dead_subscription_does_not_block_the_users_other_devices(
         .all()
     )
     assert {s.endpoint for s in remaining} == {alive.endpoint}
+
+
+@pytest.mark.parametrize("given, sent", [({}, 86400), ({"ttl": 1800}, 1800)])
+def test_a_push_waits_for_a_phone_that_is_not_reachable_right_now(
+    db_session, monkeypatch, given, sent
+):
+    """Without a time-to-live the library sends 0: delivered now or thrown away."""
+    seen = []
+    import app.push as push_module
+
+    monkeypatch.setattr(push_module, "webpush", lambda **kwargs: seen.append(kwargs["ttl"]))
+    user = _make_user(db_session, "Lakshmi")
+    upsert_push_subscription(
+        db_session,
+        user_id=user.id,
+        endpoint=f"https://push.example/{user.id}",
+        p256dh="k",
+        auth="a",
+    )
+    db_session.commit()
+
+    push_module.send_push(db_session, user_id=user.id, title="t", body="b", **given)
+
+    assert seen == [sent]

@@ -193,6 +193,16 @@ _PHASE_TEXTS_TE = {
 }
 
 _COMMON_EN = {
+    "remind_button": "🔔 Remind me",
+    "remind_off": "Get a notice on this phone 30 minutes before each satsang.",
+    "remind_working": "Turning reminders on…",
+    "remind_on": "Reminders are on. This phone will tell you 30 minutes before.",
+    "remind_denied": (
+        "Notices are turned off on this phone. Someone can turn them on in the browser settings."
+    ),
+    "remind_unsupported": "This phone cannot give reminders. Please look here for the times.",
+    "remind_unavailable": "Reminders are not ready yet. Please look here for the times.",
+    "remind_failed": "That did not work. Please try again.",
     "upcoming_title": "Satsang",
     "on_now": "On now",
     "coming_up": "Coming up",
@@ -220,6 +230,14 @@ _COMMON_EN = {
 }
 
 _COMMON_TE = {
+    "remind_button": "🔔 నాకు గుర్తు చేయండి",
+    "remind_off": "ప్రతి సత్సంగానికి 30 నిమిషాల ముందు ఈ ఫోన్‌లో సందేశం వస్తుంది.",
+    "remind_working": "గుర్తుచేయడం ఆన్ చేస్తున్నాము…",
+    "remind_on": "గుర్తుచేయడం ఆన్‌లో ఉంది. 30 నిమిషాల ముందు ఈ ఫోన్ మీకు చెబుతుంది.",
+    "remind_denied": "ఈ ఫోన్‌లో సందేశాలు ఆపివేయబడ్డాయి. బ్రౌజర్ సెట్టింగ్స్‌లో ఎవరైనా ఆన్ చేయవచ్చు.",
+    "remind_unsupported": "ఈ ఫోన్ గుర్తు చేయలేదు. సమయాల కోసం ఇక్కడ చూడండి.",
+    "remind_unavailable": "గుర్తుచేయడం ఇంకా సిద్ధంగా లేదు. సమయాల కోసం ఇక్కడ చూడండి.",
+    "remind_failed": "అది పని చేయలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
     "upcoming_title": "సత్సంగం",
     "on_now": "ఇప్పుడు జరుగుతోంది",
     "coming_up": "రాబోయేవి",
@@ -446,6 +464,17 @@ JS_STATUS = (
 )
 JS_STOP = "window.satsang && window.satsang.stop()"
 JS_FINISH = "window.satsang && window.satsang.finish()"  # play out the buffer, then stop
+
+
+# --- the reminder button (assets/satsang_remind.js) ----------------------------------------------
+
+JS_REMIND_STATUS = "JSON.stringify(window.satsangRemind ? window.satsangRemind.status() : {})"
+# Asks nothing: it only looks at what this phone already has. Retried because the script may still
+# be loading when the list first opens.
+JS_REMIND_CHECK = (
+    "(function f(n){ if (window.satsangRemind) return window.satsangRemind.check(); "
+    "if (n) setTimeout(function(){ f(n - 1); }, 300); })(20)"
+)
 
 
 def js_load_sessions() -> str:

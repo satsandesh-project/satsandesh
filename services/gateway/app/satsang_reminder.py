@@ -365,14 +365,18 @@ def deliver(
             )
     session.flush()
     # Everything the sends need is read BEFORE the commit: afterwards nothing may be loaded lazily.
-    session_id, title = row.id, row.title
+    session_id, title, starts_at = row.id, row.title, row.scheduled_start_at
     to_serve = [(user.id, stored[_language_of(user)].text) for user in recipients]
     session.commit()
-    return _send_all(session, session_id, title, to_serve)
+    return _send_all(session, session_id, title, starts_at, to_serve)
 
 
 def _send_all(
-    session: Session, session_id: uuid.UUID, title: str, to_serve: list[tuple[uuid.UUID, str]]
+    session: Session,
+    session_id: uuid.UUID,
+    title: str,
+    starts_at: datetime,
+    to_serve: list[tuple[uuid.UUID, str]],
 ) -> list[uuid.UUID]:
     """One recipient at a time: claim, push, record. See `SatsangReminderDelivery` for why the order is
     what it is. send_push never raises for a bad device; if it does raise (a bug, a dead database
@@ -389,7 +393,16 @@ def _send_all(
             pending.append(user_id)
             continue
         try:
-            send_push(session, user_id=user_id, title=title, body=body)
+            # where a tap goes: the listen screen (assets/sw.js opens only our own paths)
+            send_push(
+                session,
+                user_id=user_id,
+                title=title,
+                body=body,
+                data={"url": f"/satsang/{session_id}"},
+                # worth delivering to a sleeping phone until the satsang starts, not after
+                ttl=max(60, int((starts_at - _now()).total_seconds())),
+            )
             _mark_sent(session, session_id, user_id)
         except Exception:
             logger.exception("satsang reminder %s: serving one recipient failed", session_id)
