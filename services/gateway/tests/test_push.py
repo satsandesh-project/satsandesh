@@ -12,9 +12,11 @@ Written before app/push.py exists — collecting this file is expected to
 fail (ModuleNotFoundError) until Step 2's implementation lands.
 """
 
+import json
 from datetime import UTC, datetime, time
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models import PushSubscription
@@ -174,6 +176,56 @@ def test_send_push_calls_webpush_with_right_payload_and_keys(db_session, monkeyp
     assert len(rows) == 1
 
 
+def _capture_payloads(db_session, monkeypatch):
+    """One subscribed user, and a `webpush` that records the JSON it was given."""
+    import app.push as push_module
+
+    user = _make_user(db_session, "Alice")
+    upsert_push_subscription(
+        db_session,
+        user_id=user.id,
+        endpoint="https://fcm.googleapis.com/fcm/send/abc123",
+        p256dh="p256dh-value",
+        auth="auth-value",
+    )
+    sent: list[dict] = []
+    monkeypatch.setattr(
+        push_module,
+        "webpush",
+        lambda subscription_info, data=None, **kw: sent.append(json.loads(data)),
+    )
+    return user, sent
+
+
+def test_a_push_with_no_data_is_exactly_title_and_body_as_before(db_session, monkeypatch):
+    """Other callers (a chat message's push) must not change: no `data` key appears unless asked."""
+    user, sent = _capture_payloads(db_session, monkeypatch)
+    send_push(db_session, user_id=user.id, title="Hello", body="World")
+    assert sent == [{"title": "Hello", "body": "World"}]
+
+
+def test_a_push_can_carry_data_for_the_service_worker_to_read(db_session, monkeypatch):
+    """`data` is how a notification says WHERE a tap should go (a session id and a path); the title
+    and body stay what they were."""
+    user, sent = _capture_payloads(db_session, monkeypatch)
+    data = {"url": "/satsang/abc-123", "session_id": "abc-123"}
+    send_push(db_session, user_id=user.id, title="Hello", body="World", data=data)
+    assert sent == [{"title": "Hello", "body": "World", "data": data}]
+
+
+def test_an_empty_data_is_left_out_not_sent_as_an_empty_object(db_session, monkeypatch):
+    user, sent = _capture_payloads(db_session, monkeypatch)
+    send_push(db_session, user_id=user.id, title="Hello", body="World", data={})
+    assert sent == [{"title": "Hello", "body": "World"}]
+
+
+def test_data_is_keyword_only_so_an_old_positional_call_cannot_pass_it_by_mistake():
+    import inspect
+
+    param = inspect.signature(send_push).parameters["data"]
+    assert param.kind is inspect.Parameter.KEYWORD_ONLY and param.default is None
+
+
 def test_send_push_deletes_subscription_on_404(db_session, monkeypatch):
     from pywebpush import WebPushException
 
@@ -284,3 +336,27 @@ def test_send_push_one_dead_subscription_does_not_block_the_users_other_devices(
         .all()
     )
     assert {s.endpoint for s in remaining} == {alive.endpoint}
+
+
+@pytest.mark.parametrize("given, sent", [({}, 86400), ({"ttl": 1800}, 1800)])
+def test_a_push_waits_for_a_phone_that_is_not_reachable_right_now(
+    db_session, monkeypatch, given, sent
+):
+    """Without a time-to-live the library sends 0: delivered now or thrown away."""
+    seen = []
+    import app.push as push_module
+
+    monkeypatch.setattr(push_module, "webpush", lambda **kwargs: seen.append(kwargs["ttl"]))
+    user = _make_user(db_session, "Lakshmi")
+    upsert_push_subscription(
+        db_session,
+        user_id=user.id,
+        endpoint=f"https://push.example/{user.id}",
+        p256dh="k",
+        auth="a",
+    )
+    db_session.commit()
+
+    push_module.send_push(db_session, user_id=user.id, title="t", body="b", **given)
+
+    assert seen == [sent]
