@@ -266,3 +266,93 @@ def test_the_status_carries_only_three_fields_and_never_the_stream_address():
     out = run(play({"audio": "playing"}, snap()))
     assert set(out["results"][-1]) == {"status", "waiting_s", "error_kind"}
     assert URL not in json.dumps(out["results"])
+
+
+# --- the satsang has ended: the last seconds are still in the buffer (OPEN_QUESTIONS #52) ---------
+
+
+def listening(at=40, buffered=52):
+    """Playing, `buffered - at` seconds behind what has already arrived."""
+    return play({"audio": "playing"}, {"set": {"currentTime": at, "bufferedEnd": buffered}})
+
+
+def tick(at=None):
+    """One of the player's own timers fires; `at` is where the sound has got to by then."""
+    move = [] if at is None else [{"set": {"currentTime": at}}]
+    return [*move, {"advance_s": 1}, {"fire_timers": True}]
+
+
+def finish():
+    return {"call": "finish"}
+
+
+def test_finishing_lets_the_buffered_seconds_play_instead_of_cutting_them_off():
+    out = run([*listening(), finish(), *tick(41), *tick(42), snap()])
+    assert out["results"][-1]["status"] == "finishing"
+    assert "audio.pause" not in out["log"] and "hls.destroy" not in out["log"]
+
+
+def test_it_stops_itself_once_the_sound_stops_moving():
+    out = run([*listening(), finish(), *tick(52), *tick(), *tick(), *tick()])
+    assert out["final"]["status"] == "idle"
+    assert "audio.pause" in out["log"] and out["audio_src"] == ""
+    assert out["timers"] == []  # nothing left ticking
+
+
+def test_a_short_gap_while_finishing_does_not_end_it():
+    out = run([*listening(), finish(), *tick(), *tick(), *tick(43), *tick(), *tick()])
+    assert out["final"]["status"] == "finishing"
+
+
+def test_it_never_runs_on_for_more_than_half_a_minute():
+    """A satsang ended by hand while the speaker is still sending would otherwise play for ever."""
+    steps = [*listening(), finish()]
+    for second in range(1, 33):
+        steps += tick(40 + second)
+    out = run(steps)
+    assert out["final"]["status"] == "idle"
+
+
+def test_with_nothing_left_in_the_buffer_finishing_is_just_stopping():
+    out = run([*listening(at=52, buffered=52), finish(), snap()])
+    assert out["results"][-1]["status"] == "idle" and "audio.pause" in out["log"]
+
+
+@pytest.mark.parametrize("before", [[], [{"audio": "waiting"}]])
+def test_finishing_before_any_sound_stops_at_once(before):
+    out = run(play({"set": {"bufferedEnd": 8}}, *before, finish(), snap()))
+    assert out["results"][-1]["status"] == "idle"
+
+
+def test_the_stream_vanishing_under_a_finishing_player_is_not_a_drop():
+    """The media server removes the playlist when the speaker stops: its errors are expected."""
+    out = run(
+        [
+            *listening(),
+            finish(),
+            {"hls": ["levelLoadError", NETWORK_FATAL]},
+            {"hls": ["bufferAppendError", MEDIA_FATAL]},
+            {"audio": "waiting"},
+            snap(),
+        ]
+    )
+    assert out["results"][-1] == {"status": "finishing", "waiting_s": 0, "error_kind": ""}
+    for call in ("hls.startLoad", "hls.recoverMediaError", "hls.destroy"):
+        assert call not in out["log"]
+
+
+def test_the_browsers_own_hls_is_not_reloaded_while_finishing():
+    out = run(
+        [*listening(), finish(), {"audio": "error"}, *tick(41), snap()],
+        hls="unsupported",
+        native=True,
+    )
+    assert out["results"][-1]["status"] == "finishing"
+    assert "audio.load" not in out["log"]
+
+
+def test_stop_and_a_new_tap_both_end_the_finishing():
+    out = run([*listening(), finish(), {"call": "stop"}, snap(), *tick(), snap()])
+    assert [r["status"] for r in out["results"] if r] == ["idle", "idle"]
+    out = run([*listening(), finish(), {"call": "play"}, *tick(), *tick(), *tick(), snap()])
+    assert out["results"][-1]["status"] == "connecting"  # the old watch does not stop the new one
