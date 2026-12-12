@@ -1,0 +1,63 @@
+# The moderator / admin console (clients/admin-console), opt-in. Layer it on the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.console.yml up -d --build admin-console console-proxy
+#
+# What it adds, and what it does not touch (clients/admin-console/DEPLOY.md has the runbook):
+#   - admin-console: the Reflex console. It talks to the gateway INSIDE the compose network
+#     (http://gateway:8000), so the gateway's /admin* routes stay unrouted by the elder app's Caddy.
+#     It publishes no port.
+#   - console-proxy: its own Caddy, HTTPS only (internal CA), behind a username and password, on
+#     ONE host port (CONSOLE_HOST_PORT, default 8444). infra/caddy/Caddyfile, the elder app's Caddy
+#     and docker-compose.tls.yml are unchanged; the two overlays can be layered together.
+#   - Every secret comes from .env, which is never committed. The stack refuses to start without them.
+services:
+  admin-console:
+    build:
+      # Repo root: the console imports contracts/ (see the Dockerfile's comment).
+      context: .
+      dockerfile: clients/admin-console/Dockerfile
+    restart: unless-stopped
+    environment:
+      # Reflex's own state backend, as the BROWSER reaches it: through console-proxy.
+      REFLEX_API_URL: https://${CONSOLE_HOST:?set CONSOLE_HOST}:${CONSOLE_HOST_PORT:-8444}
+      CONSOLE_SOURCE: gateway
+      CONSOLE_GATEWAY_URL: http://gateway:8000
+      # A SIGNED token (python -m app.tokens <uuid>) of a user whose users.role is admin. It lasts
+      # 30 days and cannot be revoked (services/gateway/OPEN_QUESTIONS.md #33).
+      CONSOLE_GATEWAY_TOKEN: ${CONSOLE_GATEWAY_TOKEN:?set CONSOLE_GATEWAY_TOKEN to an admin's signed token}
+      # The elder app's address, for the Members page's Sign-in QR. Unset, the page makes no code.
+      CONSOLE_ELDER_APP_URL: ${CONSOLE_ELDER_APP_URL:-}
+    depends_on:
+      gateway:
+        condition: service_healthy
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3001/ping', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      # The first start compiles the frontend.
+      start_period: 60s
+
+  console-proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      CONSOLE_HOST: ${CONSOLE_HOST:?set CONSOLE_HOST to the address or name admins will use}
+      CONSOLE_USERNAME: ${CONSOLE_USERNAME:-admin}
+      CONSOLE_PASSWORD_HASH: ${CONSOLE_PASSWORD_HASH:?set CONSOLE_PASSWORD_HASH (caddy hash-password)}
+    ports:
+      # The ONE way in. 443 inside the container, a high port on the host (a shared host's 80 and
+      # 443 may be taken). Admins open https://CONSOLE_HOST:CONSOLE_HOST_PORT.
+      - "${CONSOLE_HOST_PORT:-8444}:443"
+    volumes:
+      - ./infra/caddy/Caddyfile.console:/etc/caddy/Caddyfile:ro
+      # Keep the internal CA across re-creates, or every admin must trust a new root each time.
+      - console_pki:/data
+    depends_on:
+      admin-console:
+        condition: service_healthy
+
+volumes:
+  console_pki:
