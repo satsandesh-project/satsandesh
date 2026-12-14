@@ -2764,7 +2764,12 @@ def app_header() -> rx.Component:
                         }
                     ),
                     on_click=State.tap_circle,
-                    custom_attrs={"role": "button", "tabIndex": "0", "aria-label": State.t["menu_label"]},
+                    custom_attrs={
+                        "role": "button",
+                        "tabIndex": "0",
+                        "aria-label": State.t["menu_label"],
+                        "data-ripple": "1",  # assets/ripple.js draws rings from here on a tap
+                    },
                     style={
                         "cursor": "pointer",
                         "width": "52px",
@@ -4558,7 +4563,7 @@ def index() -> rx.Component:
     )
 
 
-app = rx.App(stylesheets=STYLESHEETS)
+app = rx.App(stylesheets=STYLESHEETS, head_components=[rx.script(src="/ripple.js")])
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
 
