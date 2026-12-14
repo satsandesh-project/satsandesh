@@ -52,6 +52,7 @@ NAV = [
     ("Members", "/members"),
     ("Circles", "/circles"),
     ("Announcements", "/announce"),
+    ("Examples", "/examples"),
 ]
 
 FIELD_STYLE = {
