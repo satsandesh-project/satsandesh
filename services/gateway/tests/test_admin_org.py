@@ -90,6 +90,7 @@ def _every_route(someone):
         ("post", "/admin/users", {"name": "A"}),
         ("patch", f"/admin/users/{someone}/role", {"role": "admin"}),
         ("post", f"/admin/users/{someone}/token", None),
+        ("post", f"/admin/users/{someone}/claim", None),
         ("get", "/admin/circles", None),
         ("post", "/admin/circles", {"name": "A"}),
         ("patch", f"/admin/circles/{someone}", {"name": "B"}),
