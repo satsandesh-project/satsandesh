@@ -779,12 +779,21 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     front of the playlist and must jump to the live edge (not provoked: 0 of 6 runs at the
     default settings). Someone who opens the page before the satsang starts gets a 404 for the playlist, not a
     "not yet": the player has to read the session's status and retry. **Owner:** M2, Week 10.
-47. **The admin page is a first cut.** It takes a pasted signed token (there is no login for an
-    administrator in the app, see #32), the speaker is a user id typed in because there is no user
-    directory to pick from, a speaker has no list of their own satsangs (they paste a session code
-    the administrator gives them), and it is in English only. The elder-app tests are not run by CI
-    (`.github/workflows/ci.yml` has no job for them), so they run on a developer's machine, and the
-    browser-script tests need Node. **Owner:** M2, Week 10 for the page; M1 for #32.
+47. **The admin page was a first cut; two of its limits are fixed, the rest stay.** *Fixed
+    (2026-12-11, not yet merged):* (a) the speaker is picked from a list of names when the token is
+    an administrator's: the page's browser script reads `GET /admin/users` (administrators only),
+    keeps names and ids and nothing else, and fills a `<select>` itself, so no id passes through
+    State and no gateway change was needed (a route for moderators would hand every member's id to
+    a moderator, and in `AUTH_MODE=legacy` an id is a credential, so none was added); (b) the page's
+    words are in English, Telugu and Hindi, chosen on the page and remembered in the browser; (c)
+    CI runs the elder-app tests (job `elder-app-tests`, Node and jsdom installed, a skipped test
+    fails it). *Left:* a **moderator's** token still types the speaker's user id (the list is
+    admin-only, #32 for a real login); a speaker still has no list of their own satsangs and pastes
+    a session code; people added after the page was opened appear in the list on the next visit;
+    two people with one name read "Name" and "Name (2)" and nothing else tells them apart; the
+    **Telugu and Hindi were written by the author of this code and no native reader has read them**;
+    and what was run was a real browser against a stand-in gateway on a laptop, not a phone and not
+    the real gateway. **Owner:** M2 for the page; M1 for #32.
 49. **The reminder holds a database connection and a row lock while it sends every push.**
     `satsang_reminder.deliver` calls `send_push` once per recipient inside the job's transaction,
     with the satsang row locked `FOR UPDATE` and the worker's pooled connection held until the job
