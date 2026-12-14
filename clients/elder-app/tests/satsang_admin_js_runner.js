@@ -2,8 +2,9 @@
 // rx.call_script) against a fake DOM, a fake sessionStorage and a scripted fetch, in one shared
 // context so one step can leave something for the next. Read by tests/test_satsang_admin.py.
 //
-//   stdin  : {"steps": [<js string> | {"fire_timers": true}], "dom": {id: {value, textContent, dataset}},
-//             "storage": {...} (sessionStorage), "local": {...} (localStorage), "fetches": [{"status": 200, "body": {...}} | {"throw": true}],
+//   stdin  : {"steps": [<js string> | {"fire_timers": true}], "dom": {id: {value, textContent, dataset, select?}},
+//             "storage": {...} (sessionStorage), "local": {...} (localStorage),
+//             "fetches": [{"status": 200, "body": {...}} | {"throw": true}],
 //             "clipboard_fails": false, "play_rejects": false}
 //   stdout : {"results": [...], "calls": [...], "dom": {...}, "store": {...}, "clipboard": ..., "timers": [ms],
 //             "played": [ids of elements whose play() was called]}
@@ -27,14 +28,24 @@ for (const [id, spec] of Object.entries(input.dom || {})) {
     if (input.play_rejects) throw new Error("NotAllowedError");
     played.push(id);
   };
+  // A <select> the page fills itself: `select: true` gives it the one method the page uses.
+  if (spec.select) {
+    dom[id].children = [];
+    dom[id].replaceChildren = (...els) => {
+      dom[id].children = els;
+    };
+  }
 }
 const store = Object.assign({}, input.storage || {});
-const localStore = Object.assign({}, input.local || {});
+const local = Object.assign({}, input.local || {});
 const queue = (input.fetches || []).slice();
 
 const ctx = {
   URL: { createObjectURL: () => "blob:" + ++blobUrls, revokeObjectURL: () => {} },
-  document: { getElementById: (id) => dom[id] || null },
+  document: {
+    getElementById: (id) => dom[id] || null,
+    createElement: (tag) => ({ tag, value: "", textContent: "", dataset: {}, style: {} }),
+  },
   sessionStorage: {
     getItem: (k) => (k in store ? store[k] : null),
     setItem: (k, v) => {
@@ -45,12 +56,12 @@ const ctx = {
     },
   },
   localStorage: {
-    getItem: (k) => (k in localStore ? localStore[k] : null),
+    getItem: (k) => (k in local ? local[k] : null),
     setItem: (k, v) => {
-      localStore[k] = String(v);
+      local[k] = String(v);
     },
     removeItem: (k) => {
-      delete localStore[k];
+      delete local[k];
     },
   },
   navigator: {
@@ -107,7 +118,7 @@ vm.createContext(ctx);
       calls,
       dom,
       store,
-      local: localStore,
+      local,
       clipboard: clip.text,
       played,
       timers: timers.map((t) => t.ms),
