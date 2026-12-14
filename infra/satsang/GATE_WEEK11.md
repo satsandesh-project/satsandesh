@@ -123,3 +123,17 @@ job: status done, attempts 2      question: queued      events: classifier ALLOW
 Docker working again on this machine (or another machine), three short recordings, a decision to use the Hugging Face
 token and download the models, and then the gate as asked: `ffmpeg` publishing to the media server, the same three
 browsers, real speech.
+
+## Update 2026-12-14 — still FAIL
+
+Nothing below changes a verdict: the speech, the translations and the classifier are still stand-ins.
+
+- **The end of a satsang, now seen** in headless Chrome (scripted AI, fake microphone, a moderator's end request; #208
+  and #209 merged on a local branch, not `main`). One question was with the speaker, one still being checked. Both
+  askers were told in their own language that the satsang ended before it was read, and the ask button went away. The
+  speaker's page kept only the cleared one. The slow job finished afterwards and added nothing: that row is `unanswered`,
+  `queued_at` empty, no verdict recorded.
+- **Asked at the very moment it ends:** a test on two database connections, both orders and both ways of ending. The
+  second waits, then the question is closed by the end or refused with 409. It fails when the lock is removed.
+- **Hindi listeners** now get the list and listen screens in Hindi (before: English with a Hindi ask button). No native
+  reader has checked it.
