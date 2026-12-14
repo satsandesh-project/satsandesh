@@ -3,8 +3,20 @@
 from elder_app import elder_app as main
 from elder_app.elder_app import TEXTS
 
-KEYS = ["menu_label", "menu_close", "menu_chats", "menu_groups", "menu_bhajan", "menu_settings",
-        "menu_help", "help_1", "help_2", "help_3", "help_4", "help_5"]
+KEYS = [
+    "menu_label",
+    "menu_close",
+    "menu_chats",
+    "menu_groups",
+    "menu_bhajan",
+    "menu_settings",
+    "menu_help",
+    "help_1",
+    "help_2",
+    "help_3",
+    "help_4",
+    "help_5",
+]
 
 
 def test_every_language_has_the_menu_and_help_words():
@@ -55,9 +67,11 @@ def test_orange_circle_first_tap_goes_home_second_tap_within_five_seconds_opens_
 
 def test_sound_settings_are_wired_on_the_phone():
     src = open(main.__file__, encoding="utf-8").read()
-    assert "readAloudNewMessage(data);" in src          # read aloud, in the phone's own voice
+    assert "readAloudNewMessage(data);" in src  # read aloud, in the phone's own voice
     assert "SpeechSynthesisUtterance" in src
-    assert "window.__satPrefs.autoplay &&\n        !inQuietHours()" in src  # quiet hours hold autoplay
+    assert (
+        "window.__satPrefs.autoplay &&\n        !inQuietHours()" in src
+    )  # quiet hours hold autoplay
     assert '"qs": self.quiet_hours_start_input' in src  # quiet hours reach the chat script
 
 
@@ -87,7 +101,8 @@ function at(h, m, qs, qe) {
 }
 console.log(JSON.stringify([
   at(23, 0, "22:00", "07:00"), at(3, 0, "22:00", "07:00"), at(12, 0, "22:00", "07:00"),
-  at(13, 0, "13:00", "14:00"), at(14, 0, "13:00", "14:00"), at(12, 0, "", ""), at(12, 0, "10:00", "10:00"),
+  at(13, 0, "13:00", "14:00"), at(14, 0, "13:00", "14:00"), at(12, 0, "", ""),
+  at(12, 0, "10:00", "10:00"),
 ]));
 """
     )
@@ -104,4 +119,3 @@ def test_another_button_in_between_restarts_the_circle_count():
     assert state.menu_open is False
     state.tap_circle(False)  # tapped twice in a row: the menu still opens
     assert state.menu_open is True
-

@@ -85,13 +85,13 @@ shared-circle-only version:
 """
 
 import json
-import time
 import os
+import time
 
 import reflex as rx
 from rxconfig import config
 
-from elder_app.pages import satsang_admin
+from elder_app.pages import claim, satsang_admin
 from elder_app.ui_texts_hi import TEXTS_HI
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
@@ -196,10 +196,17 @@ TEXTS = {
         "menu_bhajan": "Bhajan sessions",
         "menu_settings": "Settings",
         "menu_help": "Help",
-        "help_1": "Tap the orange circle at the top to go to the home page. Tap it again within 5 seconds to open the menu.",
+        "help_1": (
+            "Tap the orange circle at the top to go to the home page. "
+            "Tap it again within 5 seconds to open the menu."
+        ),
         "help_2": "Chats: talk to one person. Tap + Add someone and type their ID.",
-        "help_3": "Group chats: create a circle, or join one with its ID, then chat with everyone in it.",
-        "help_4": "Bhajan sessions: sing along at the set time. You can also open them from the menu.",
+        "help_3": (
+            "Group chats: create a circle, or join one with its ID, then chat with everyone in it."
+        ),
+        "help_4": (
+            "Bhajan sessions: sing along at the set time. You can also open them from the menu."
+        ),
         "help_5": "Your ID is on the home page. Share it with family so they can add you.",
         "tab_satsang": "Satsang",
         "create_circle": "+ Create a circle",
@@ -4136,21 +4143,33 @@ def side_menu() -> rx.Component:
             rx.hstack(
                 rx.text(
                     State.t["app_name"],
-                    style={"font_family": FONT_SERIF, "font_weight": "600", "font_size": "1.5rem",
-                           "color": COLOR["ink"]},
+                    style={
+                        "font_family": FONT_SERIF,
+                        "font_weight": "600",
+                        "font_size": "1.5rem",
+                        "color": COLOR["ink"],
+                    },
                 ),
                 rx.button(
                     "✕",
                     on_click=State.close_menu,
                     custom_attrs={"aria-label": State.t["menu_close"]},
-                    style={"min_width": "48px", "min_height": "48px", "font_size": "1.3rem",
-                           "background": "transparent", "border": "none", "cursor": "pointer",
-                           "color": COLOR["ink"]},
+                    style={
+                        "min_width": "48px",
+                        "min_height": "48px",
+                        "font_size": "1.3rem",
+                        "background": "transparent",
+                        "border": "none",
+                        "cursor": "pointer",
+                        "color": COLOR["ink"],
+                    },
                 ),
                 justify="between",
                 align="center",
-                style={"padding": "14px 14px 14px 22px",
-                       "border_bottom": f"1px solid {COLOR['warm_border']}"},
+                style={
+                    "padding": "14px 14px 14px 22px",
+                    "border_bottom": f"1px solid {COLOR['warm_border']}",
+                },
             ),
             menu_item(State.t["menu_chats"], lambda: State.go_page("chats")),
             menu_item(State.t["menu_groups"], lambda: State.go_page("groups")),
@@ -4576,6 +4595,7 @@ def index() -> rx.Component:
 app = rx.App(stylesheets=STYLESHEETS, head_components=[rx.script(src="/ripple.js")])
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
+app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
 
 # Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
 from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402

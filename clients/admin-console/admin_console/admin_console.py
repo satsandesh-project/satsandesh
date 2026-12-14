@@ -35,6 +35,7 @@ import uuid
 import reflex as rx
 
 from admin_console.org import register_org_pages
+from admin_console.org import ui as org_ui
 from admin_console.source import (
     QueueSource,
     ReviewConflict,
@@ -43,12 +44,15 @@ from admin_console.source import (
 )
 from contracts.chat.moderation import ModerationReviewIn
 
+# The organisation pages' palette for everything neutral, so the queue looks like the rest of
+# the console; the four meaning colours below stay the queue's own.
 COLOR = {
-    "ink": "#1f2933",
-    "muted": "#6b7280",
-    "line": "#e5e7eb",
-    "card": "#ffffff",
-    "page": "#f7f7f5",
+    "ink": org_ui.COLOR["ink"],
+    "muted": org_ui.COLOR["muted"],
+    "line": org_ui.COLOR["line"],
+    "card": org_ui.COLOR["card"],
+    "page": org_ui.COLOR["page"],
+    "selected": org_ui.COLOR["green_tint"],
     "hold": "#b45309",
     "block": "#b91c1c",
     "release": "#15803d",
@@ -248,6 +252,9 @@ class State(rx.State):
 PHONE = "@media (max-width: 767px)"
 WIDE = "@media (min-width: 768px)"
 OPEN = rx.cond(State.selected_id != "", "true", "false")
+# A decision is one tap on a phone: Radix's default button is 32px tall, under the 44px a
+# finger needs; Release and Block sit next to each other, where a miss is the worst mistake.
+TOUCH = {"min_height": "48px", "padding": "0 22px", "font_weight": "700"}
 
 
 def _pill(text: rx.Var | str, color: str) -> rx.Component:
@@ -291,7 +298,9 @@ def queue_row(row: Row) -> rx.Component:
             "padding": "12px 14px",
             "border_bottom": f"1px solid {COLOR['line']}",
             "cursor": "pointer",
-            "background": rx.cond(State.selected_id == row.message_id, "#eef2ff", "transparent"),
+            "background": rx.cond(
+                State.selected_id == row.message_id, COLOR["selected"], "transparent"
+            ),
         },
     )
 
@@ -343,7 +352,13 @@ def side_by_side(row: Row) -> rx.Component:
 def detail(row: Row) -> rx.Component:
     return rx.vstack(
         rx.box(
-            rx.button("← Back to the queue", on_click=State.back_to_queue, variant="soft"),
+            rx.button(
+                "← Back to the queue",
+                on_click=State.back_to_queue,
+                variant="soft",
+                size="3",
+                style=TOUCH,
+            ),
             style={WIDE: {"display": "none"}},
         ),
         rx.heading(row.author, size="5"),
@@ -387,9 +402,11 @@ def detail(row: Row) -> rx.Component:
             style={"width": "100%", "min_height": "70px"},
         ),
         rx.hstack(
-            rx.button("Release", on_click=State.release, color_scheme="green"),
-            rx.button("Block", on_click=State.block, color_scheme="red"),
-            spacing="3",
+            rx.button(
+                "Release", on_click=State.release, color_scheme="green", size="3", style=TOUCH
+            ),
+            rx.button("Block", on_click=State.block, color_scheme="red", size="3", style=TOUCH),
+            spacing="4",
         ),
         rx.divider(),
         rx.text("Audit trail", style={"font_weight": "700", "color": COLOR["ink"]}),
@@ -414,54 +431,56 @@ def detail(row: Row) -> rx.Component:
         ),
         align_items="flex-start",
         spacing="3",
-        style={"padding": "18px 20px", "width": "100%"},
+        # On a wide screen the text ran 1,500px across; this keeps the review readable.
+        style={"padding": "18px 20px", "width": "100%", "max_width": "880px"},
+    )
+
+
+def _empty_queue() -> rx.Component:
+    return rx.box(
+        rx.text("Nothing is waiting for review.", style={"font_weight": "700"}),
+        rx.text(
+            "Messages the classifier holds appear here. Open this page again to check for "
+            "new ones.",
+            style={"color": COLOR["muted"], "margin_top": "4px"},
+        ),
+        style={"padding": "20px"},
     )
 
 
 def index() -> rx.Component:
-    return rx.vstack(
-        rx.hstack(
-            rx.heading("Moderator console", size="6"),
-            rx.link("Members, circles, announcements", href="/members"),
-            rx.spacer(),
-            rx.text(
-                State.source_label,
-                style={
-                    "font_size": "0.8rem",
-                    "color": COLOR["muted"],
-                    "overflow_wrap": "anywhere",
-                },
-            ),
-            wrap="wrap",
-            width="100%",
-            style={"padding": "14px 20px", "border_bottom": f"1px solid {COLOR['line']}"},
-        ),
-        rx.cond(
-            State.banner != "",
-            rx.callout(
-                State.banner,
-                color_scheme=rx.cond(State.banner_is_error, "red", "green"),
-                style={"margin": "10px 20px", "width": "calc(100% - 40px)"},
-            ),
-            rx.fragment(),
+    return org_ui.full_frame(
+        "/",
+        # The same banner as the other pages: a live region a screen reader announces.
+        rx.box(
+            org_ui.banner(State.banner, State.banner_is_error),
+            style={"padding": "0 16px", "& > [role=status] > div": {"margin": "12px 0"}},
         ),
         rx.flex(
             rx.box(
                 rx.cond(
                     State.rows.length() > 0,
                     rx.foreach(State.rows, queue_row),
-                    rx.text(
-                        "Nothing waiting for review.",
-                        style={"padding": "20px", "color": COLOR["muted"]},
-                    ),
+                    _empty_queue(),
+                ),
+                # Which data the queue is showing, as on the other pages.
+                rx.text(
+                    State.source_label,
+                    style={
+                        "font_size": "14px",
+                        "color": COLOR["muted"],
+                        "padding": "12px 14px",
+                        "overflow_wrap": "anywhere",
+                    },
                 ),
                 custom_attrs={"data-open": OPEN},
                 style={
                     "width": "100%",
                     "height": "100%",
                     "overflow_y": "auto",
+                    "background": COLOR["card"],
                     PHONE: {"&[data-open='true']": {"display": "none"}},
-                    WIDE: {"width": "360px", "border_right": f"1px solid {COLOR['line']}"},
+                    WIDE: {"width": "380px", "border_right": f"1px solid {COLOR['line']}"},
                 },
             ),
             rx.box(
@@ -473,9 +492,13 @@ def index() -> rx.Component:
                             r.message_id == State.selected_id, detail(r), rx.fragment()
                         ),
                     ),
-                    rx.text(
-                        "Select a message to review.",
-                        style={"padding": "20px", "color": COLOR["muted"]},
+                    rx.cond(
+                        State.rows.length() > 0,
+                        rx.text(
+                            "Select a message to review.",
+                            style={"padding": "20px", "color": COLOR["muted"]},
+                        ),
+                        rx.fragment(),
                     ),
                 ),
                 custom_attrs={"data-open": OPEN},
@@ -484,6 +507,7 @@ def index() -> rx.Component:
                     "flex": "1",
                     "height": "100%",
                     "overflow_y": "auto",
+                    "background": COLOR["card"],
                     PHONE: {"&[data-open='false']": {"display": "none"}},
                 },
             ),
@@ -491,12 +515,10 @@ def index() -> rx.Component:
             width="100%",
             style={"flex": "1", "min_height": "0"},
         ),
-        spacing="0",
-        style={"height": "100vh", "background": COLOR["card"], "color": COLOR["ink"]},
         on_mount=State.load_queue,
     )
 
 
 app = rx.App(theme=rx.theme(appearance="light"))
-app.add_page(index, title="SatSandesh — Moderator console")
+app.add_page(index, title="SatSandesh — Review queue")
 register_org_pages(app)
