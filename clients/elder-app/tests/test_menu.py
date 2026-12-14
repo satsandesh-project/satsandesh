@@ -93,3 +93,15 @@ console.log(JSON.stringify([
     )
     out = subprocess.run([node, str(script)], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [True, True, False, True, False, False, False]
+
+
+def test_another_button_in_between_restarts_the_circle_count():
+    state = main.State(_reflex_internal_init=True)
+    state.tap_circle()
+    state.go_page("chats")  # tapped the wrong tile
+    state.tap_circle(True)  # one tap: straight back Home, no menu
+    assert state.page == "home"
+    assert state.menu_open is False
+    state.tap_circle(False)  # tapped twice in a row: the menu still opens
+    assert state.menu_open is True
+
