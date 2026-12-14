@@ -12,7 +12,7 @@ has no id-like parameter for a client to make one up with.
 Size limit and format check (CLAUDE.md's security checklist: "file/media
 uploads have an explicit size limit and type check") are both enforced
 here, at the boundary, before a single byte reaches storage or the
-database -- see _read_body_capped and the `format: AudioFormat` parameter
+database -- see read_body_capped and the `format: AudioFormat` parameter
 type below.
 
 No-orphan guarantee: bytes are written to storage BEFORE the database row
@@ -68,7 +68,7 @@ _CONTENT_TYPE_BY_FORMAT: dict[AudioFormat, str] = {
 }
 
 
-async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
+async def read_body_capped(request: Request, max_bytes: int) -> bytes:
     """Reads the request body in chunks, aborting the instant max_bytes is
     exceeded -- never buffers an oversized body fully into memory (a
     denial-of-service surface a naive `await request.body()` wouldn't
@@ -105,7 +105,7 @@ async def upload_media(
     db: Session = Depends(get_db),
 ) -> MediaUploadOut:
     settings = get_settings()
-    data = await _read_body_capped(request, settings.MEDIA_MAX_UPLOAD_BYTES)
+    data = await read_body_capped(request, settings.MEDIA_MAX_UPLOAD_BYTES)
     if not data:
         raise HTTPException(status_code=422, detail="empty upload")
 
