@@ -22,7 +22,7 @@ the original connect/reconnect-with-backoff reference this was built on.
 The player is plain JS (`assets/satsang_player.js`, with hls.js vendored in `assets/vendor/`).
 Tests: `pytest tests/test_satsang_elder.py tests/test_satsang_player.py` (the player and the request
 run under Node; without Node they are skipped, and pytest says so). Not covered by any test: a real
-phone, an iPhone, and the Telugu wording. Read the module docstring of `satsang_common.py` first.
+phone, an iPhone, and the Telugu and Hindi wording. Read the module docstring of `satsang_common.py` first.
 
 ## Questions to the speaker (Week 11)
 
