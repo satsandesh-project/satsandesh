@@ -85,8 +85,8 @@ shared-circle-only version:
 """
 
 import json
-import time
 import os
+import time
 
 import reflex as rx
 from rxconfig import config
@@ -196,10 +196,17 @@ TEXTS = {
         "menu_bhajan": "Bhajan sessions",
         "menu_settings": "Settings",
         "menu_help": "Help",
-        "help_1": "Tap the orange circle at the top to go to the home page. Tap it again within 5 seconds to open the menu.",
+        "help_1": (
+            "Tap the orange circle at the top to go to the home page. Tap it again within 5 "
+            "seconds to open the menu."
+        ),
         "help_2": "Chats: talk to one person. Tap + Add someone and type their ID.",
-        "help_3": "Group chats: create a circle, or join one with its ID, then chat with everyone in it.",
-        "help_4": "Bhajan sessions: sing along at the set time. You can also open them from the menu.",
+        "help_3": (
+            "Group chats: create a circle, or join one with its ID, then chat with everyone in it."
+        ),
+        "help_4": (
+            "Bhajan sessions: sing along at the set time. You can also open them from the menu."
+        ),
         "help_5": "Your ID is on the home page. Share it with family so they can add you.",
         "tab_satsang": "Satsang",
         "create_circle": "+ Create a circle",
@@ -317,7 +324,7 @@ TEXTS = {
         "menu_bhajan": "భజన సెషన్లు",
         "menu_settings": "సెట్టింగ్‌లు",
         "menu_help": "సహాయం",
-        "help_1": "హోమ్ పేజీకి వెళ్ళడానికి పైన ఉన్న నారింజ వృత్తాన్ని నొక్కండి. మెనూ తెరవడానికి 5 సెకన్లలో మళ్ళీ నొక్కండి.",
+        "help_1": ("హోమ్ పేజీకి వెళ్ళడానికి పైన ఉన్న నారింజ వృత్తాన్ని నొక్కండి. మెనూ తెరవడానికి 5 సెకన్లలో మళ్ళీ నొక్కండి."),
         "help_2": "చాట్‌లు: ఒకరితో మాట్లాడండి. '+ ఎవరినైనా చేర్చు' నొక్కి వారి ఐడీ టైప్ చేయండి.",
         "help_3": "గ్రూప్ చాట్‌లు: సర్కిల్ సృష్టించండి లేదా ఐడీతో చేరండి, అందరితో మాట్లాడండి.",
         "help_4": "భజన సెషన్లు: నిర్ణీత సమయంలో కలిసి పాడండి. వీటిని మెనూ నుండి కూడా తెరవచ్చు.",
@@ -2764,7 +2771,11 @@ def app_header() -> rx.Component:
                         }
                     ),
                     on_click=State.tap_circle,
-                    custom_attrs={"role": "button", "tabIndex": "0", "aria-label": State.t["menu_label"]},
+                    custom_attrs={
+                        "role": "button",
+                        "tabIndex": "0",
+                        "aria-label": State.t["menu_label"],
+                    },
                     style={
                         "cursor": "pointer",
                         "width": "52px",
@@ -4121,21 +4132,33 @@ def side_menu() -> rx.Component:
             rx.hstack(
                 rx.text(
                     State.t["app_name"],
-                    style={"font_family": FONT_SERIF, "font_weight": "600", "font_size": "1.5rem",
-                           "color": COLOR["ink"]},
+                    style={
+                        "font_family": FONT_SERIF,
+                        "font_weight": "600",
+                        "font_size": "1.5rem",
+                        "color": COLOR["ink"],
+                    },
                 ),
                 rx.button(
                     "✕",
                     on_click=State.close_menu,
                     custom_attrs={"aria-label": State.t["menu_close"]},
-                    style={"min_width": "48px", "min_height": "48px", "font_size": "1.3rem",
-                           "background": "transparent", "border": "none", "cursor": "pointer",
-                           "color": COLOR["ink"]},
+                    style={
+                        "min_width": "48px",
+                        "min_height": "48px",
+                        "font_size": "1.3rem",
+                        "background": "transparent",
+                        "border": "none",
+                        "cursor": "pointer",
+                        "color": COLOR["ink"],
+                    },
                 ),
                 justify="between",
                 align="center",
-                style={"padding": "14px 14px 14px 22px",
-                       "border_bottom": f"1px solid {COLOR['warm_border']}"},
+                style={
+                    "padding": "14px 14px 14px 22px",
+                    "border_bottom": f"1px solid {COLOR['warm_border']}",
+                },
             ),
             menu_item(State.t["menu_chats"], lambda: State.go_page("chats")),
             menu_item(State.t["menu_groups"], lambda: State.go_page("groups")),
