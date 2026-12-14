@@ -17,7 +17,8 @@ Three things worth knowing:
 
 - Creating a user creates the `users` row now (the invite flow creates it only on
   activation), so the admin can set a role and circles at once. The response
-  carries a signed session token for the new user.
+  carries a signed session token for the new user. The safer hand-over is a single-use
+  claim (`POST /admin/users/{id}/claim`, app/db/claims.py): a code worth nothing once used.
 - An announcement is an ordinary message authored by the admin in an
   `announcement` circle, created and delivered the way `POST /messages` does it
   (pipeline when enabled, then fan-out and push) but with no undo window -- an
@@ -47,6 +48,7 @@ from contracts.chat.admin_org import (
     AdminCircleMembers,
     AdminCircleOut,
     AdminCircleUpdate,
+    AdminClaimOut,
     AdminMemberAdd,
     AdminMemberOut,
     AdminMemberRoleUpdate,
@@ -70,6 +72,7 @@ from app.config import get_settings
 from app.cursors import decode_cursor, encode_cursor
 from app.db.admin_actions import list_admin_actions, record_admin_action
 from app.db.base import SessionLocal, get_db
+from app.db.claims import issue_claim
 from app.db.models import Circle, Membership
 from app.db.models import User as DbUser
 from app.db.repository import add_member, create_circle, create_message_with_created_flag
@@ -289,6 +292,28 @@ def reissue_token(
     )
     db.commit()
     return AdminTokenOut(user_id=str(user.id), access_token=issue_token(user.id))
+
+
+@router.post("/users/{user_id}/claim", response_model=AdminClaimOut, status_code=201)
+def issue_sign_in_claim(
+    user_id: str,
+    admin: DbUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminClaimOut:
+    """A single-use code for that person's device to sign in with (`POST /onboarding/claim`),
+    replacing any earlier one; see app/db/claims.py. Logged without the code or its hash."""
+    user = _get_user_or_404(db, user_id)
+    code, expires_at = issue_claim(db, user.id)
+    record_admin_action(
+        db,
+        admin_id=admin.id,
+        action=AdminActionKind.USER_ISSUE_CLAIM.value,
+        target_type="user",
+        target_id=user.id,
+        expires_at=expires_at.isoformat(),
+    )
+    db.commit()
+    return AdminClaimOut(user_id=str(user.id), claim_code=code, expires_at=expires_at)
 
 
 # --- circles ----------------------------------------------------------------------

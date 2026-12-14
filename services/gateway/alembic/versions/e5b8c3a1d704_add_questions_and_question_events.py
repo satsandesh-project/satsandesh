@@ -1,7 +1,7 @@
 """add questions and question_events: a listener's question to the speaker
 
 Revision ID: e5b8c3a1d704
-Revises: 4f7a2c9d1e36
+Revises: 1c97d27487b6
 Create Date: 2026-12-11 00:00:00.000000
 
 Decisions: OPEN_QUESTIONS.md, "a listener's question to the speaker", D1, D4, D5, D6. The
@@ -17,9 +17,9 @@ reasons: erasing a person's data, and the test fixtures' cleanup.
 Table names follow the Week 11 phase 7 brief (`questions`, `question_events`); the design
 note D4 called them `satsang_questions` and `satsang_question_events`.
 
-Follows 4f7a2c9d1e36 (M1's karaoke tables, #187), `main`'s head when it was re-pointed; it was written
-after 8e3234dc9fc8. #171 (d3a9f1c27b58), #190 (M1) and #196 (M4) add migrations too: whichever
-merges later re-points its `down_revision` and prints `alembic heads`.
+Follows 1c97d27487b6 (M4's sign-in claims, #196), `main`'s head when it was last re-pointed; it was
+written after 8e3234dc9fc8. #171 (d3a9f1c27b58) and #190 (M1) add migrations too: whichever merges
+later re-points its `down_revision` and prints `alembic heads`.
 """
 
 from collections.abc import Sequence
@@ -30,7 +30,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "e5b8c3a1d704"
-down_revision: str | Sequence[str] | None = "4f7a2c9d1e36"
+down_revision: str | Sequence[str] | None = "1c97d27487b6"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
