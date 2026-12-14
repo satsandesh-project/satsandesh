@@ -785,6 +785,18 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     the administrator gives them), and it is in English only. The elder-app tests are not run by CI
     (`.github/workflows/ci.yml` has no job for them), so they run on a developer's machine, and the
     browser-script tests need Node. **Owner:** M2, Week 10 for the page; M1 for #32.
+49. **The reminder holds a database connection and a row lock while it sends every push.**
+    `satsang_reminder.deliver` calls `send_push` once per recipient inside the job's transaction,
+    with the satsang row locked `FOR UPDATE` and the worker's pooled connection held until the job
+    completes. `send_push` never raises, so one slow or dead endpoint does not fail the job, but it
+    does keep the lock, and anything else that wants to update that satsang (end it, move it) would
+    wait for it. With the pilot's few subscribers that is harmless; with many subscribers or a slow
+    push service the time grows with their number. **Not measured:** neither the time per push nor the
+    pool headroom was timed for this. A fix is to decide and render under the lock, send outside any
+    lock, and record `reminder_sent_at` in a second transaction; that trades "at most once" for "at
+    least once" if the process dies between the two, which is the user's decision. (The Phase 2
+    version renders before it takes the lock the second time, so only the sends remain inside it.)
+    **Owner:** M2, Week 10. Raised in review on #170.
 50. **A satsang's stream key crosses the campus network in clear, and the ingest hook's secret sits
     in a URL.** The hook (`POST /sessions/ingest/publish`, called by the RTMP server) is
     protected by a shared secret, the stream key and what the key is worth (`app/satsang.py`
@@ -831,3 +843,15 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+
+54. **A karaoke recording is loaded whole into the gateway's memory for every download.**
+    `GET /karaoke/songs/{id}/audio` reads the recording (up to 15 MB, `MAX_SONG_AUDIO_BYTES`) from
+    Postgres into memory and sends it in one piece, in a sync handler. When a session starts, every
+    elder who joined fetches it at once: 30 elders and a 15 MB song is up to ~450 MB, plus the same
+    over the database connection (arithmetic, **not measured**; raised by M2 on #187). It matters
+    most on a 512 MB host such as the Render trial. Already in place: the browser keeps the
+    recording for a day (`Cache-Control: private, max-age=86400`), and the URL carries a version
+    (`?v=<size>`), so a re-upload is not served stale. **Options if it bites:** stream the bytes
+    from the database in chunks (`substring(audio from ... for ...)`) instead of loading them
+    whole; or store recordings as files or in object storage and let Caddy serve them; or cap songs
+    lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.

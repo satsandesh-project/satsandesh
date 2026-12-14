@@ -1,7 +1,7 @@
 """add member_claims: single-use sign-in codes
 
 Revision ID: 1c97d27487b6
-Revises: 8e3234dc9fc8
+Revises: 4f7a2c9d1e36
 Create Date: 2026-12-10 00:00:00.000000
 
 The table behind `POST /admin/users/{id}/claim` and `POST /onboarding/claim`
@@ -20,7 +20,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "1c97d27487b6"
-down_revision: str | Sequence[str] | None = "8e3234dc9fc8"
+down_revision: str | Sequence[str] | None = "4f7a2c9d1e36"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

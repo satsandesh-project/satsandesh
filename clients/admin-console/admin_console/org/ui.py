@@ -75,12 +75,21 @@ SELECT_TRIGGER_STYLE = {
 }
 
 
+PHONE = "@media (max-width: 767px)"
+# Wide enough for a form and its list side by side, each still a comfortable reading width.
+TWO_UP = "@media (min-width: 1200px)"
+# A comfortable line of reading text. On a 1920px screen a hint ran 900px wide.
+READING_WIDTH = "70ch"
+
+
 def nav_bar(current: str) -> rx.Component:
     """The way between the console's pages. `current` is the route of the page being shown,
     which is drawn as the selected one and announced as the current page.
 
-    On a phone the name sits on its own row and the links share the next rows evenly (two
-    by two), instead of wrapping unevenly and taking a quarter of the screen."""
+    On a phone the name sits on its own row and the four links share the next two rows evenly,
+    two by two. One row does not fit: the four names need about 480px at this size and a 320px
+    phone has 288. (They used to wrap three-and-one.) From 768px up they sit on one row at the
+    right, each as wide as its name, instead of stretching across the whole screen."""
     return rx.flex(
         rx.heading("SatSandesh", size="6", style={"color": COLOR["green"]}),
         rx.el.nav(
@@ -92,10 +101,9 @@ def nav_bar(current: str) -> rx.Component:
                     style={
                         "font_size": "17px",
                         "font_weight": "700" if route == current else "500",
-                        "padding": "10px 14px",
+                        "padding": "10px 16px",
                         "border_radius": "12px",
                         "min_height": "48px",
-                        "flex": "1 1 auto",
                         "display": "flex",
                         "align_items": "center",
                         "justify_content": "center",
@@ -103,6 +111,8 @@ def nav_bar(current: str) -> rx.Component:
                         "background": COLOR["green_tint"] if route == current else "transparent",
                         "color": COLOR["green"],
                         "text_decoration": "none",
+                        # Half a 320px phone each: less side padding, or "Review queue" wraps.
+                        PHONE: {"padding": "10px 6px"},
                     },
                 )
                 for label, route in NAV
@@ -110,10 +120,14 @@ def nav_bar(current: str) -> rx.Component:
             aria_label="Pages",
             style={
                 "display": "flex",
-                "flex_wrap": "wrap",
                 "gap": "4px",
-                "flex": "1 1 auto",
                 "justify_content": "flex-end",
+                "margin_left": "auto",
+                PHONE: {
+                    "display": "grid",
+                    "grid_template_columns": "minmax(0, 1fr) minmax(0, 1fr)",
+                    "margin_left": "0",
+                },
             },
         ),
         direction={"initial": "column", "sm": "row"},
@@ -128,9 +142,27 @@ def nav_bar(current: str) -> rx.Component:
     )
 
 
-def page(current: str, *children: rx.Component, on_mount=None) -> rx.Component:
+FRAME_STYLE = {
+    "background": COLOR["page"],
+    "color": COLOR["ink"],
+    "font_size": "18px",
+    # A keyboard user must see where they are. Radix's own ring is pale blue (about
+    # 2.4 : 1 on these pages, below the 3 : 1 needed) and the tick-boxes showed none.
+    "& :focus-visible": {
+        "outline": f"3px solid {COLOR['green']}",
+        "outline_offset": "2px",
+    },
+    # Paragraphs stop at a readable length however wide the screen is.
+    "& p.rt-Text": {"max_width": READING_WIDTH},
+}
+
+
+def page(
+    current: str, *children: rx.Component, on_mount=None, two_up: bool = False
+) -> rx.Component:
     """The frame every organisation page shares. `on_mount` is the page's own
-    loader.
+    loader. `two_up` widens the page on a large screen for a page that lays out its form
+    and its list side by side (`columns`).
 
     These pages use a fixed LIGHT palette, so the app must be in Radix's light appearance
     (`rx.App(theme=rx.theme(appearance="light"))` in admin_console.py). Without it Radix
@@ -140,25 +172,41 @@ def page(current: str, *children: rx.Component, on_mount=None) -> rx.Component:
     done from here: Reflex drops `appearance` on a nested `rx.theme`, a drop-down's popup is
     drawn outside this frame anyway, and the colour mode is an app-wide switch."""
     extra = {"on_mount": on_mount} if on_mount is not None else {}
+    content = {"max_width": "960px", "margin": "0 auto", "padding": "24px 16px 64px"}
+    if two_up:
+        content[TWO_UP] = {"max_width": "1280px"}
     return rx.box(
         nav_bar(current),
-        rx.box(
-            *children,
-            style={"max_width": "960px", "margin": "0 auto", "padding": "24px 16px 64px"},
-        ),
-        style={
-            "min_height": "100vh",
-            "background": COLOR["page"],
-            "color": COLOR["ink"],
-            "font_size": "18px",
-            # A keyboard user must see where they are. Radix's own ring is pale blue (about
-            # 2.4 : 1 on these pages, below the 3 : 1 needed) and the tick-boxes showed none.
-            "& :focus-visible": {
-                "outline": f"3px solid {COLOR['green']}",
-                "outline_offset": "2px",
-            },
-        },
+        rx.box(*children, style=content),
+        style={"min_height": "100vh", **FRAME_STYLE},
         **extra,
+    )
+
+
+def full_frame(current: str, *children: rx.Component, on_mount=None) -> rx.Component:
+    """The same header, palette and type as `page`, for a page that fills the screen below the
+    header with its own panes (the review queue) instead of a centred column."""
+    extra = {"on_mount": on_mount} if on_mount is not None else {}
+    return rx.box(
+        nav_bar(current),
+        *children,
+        style={"height": "100vh", "display": "flex", "flex_direction": "column", **FRAME_STYLE},
+        **extra,
+    )
+
+
+def columns(*children: rx.Component) -> rx.Component:
+    """Side by side from 1200px (with `page(..., two_up=True)`), one above the other below it,
+    in the order given. Each column holds whole cards."""
+    return rx.box(
+        *[rx.box(child, style={"min_width": "0"}) for child in children],
+        style={
+            "display": "grid",
+            "grid_template_columns": "minmax(0, 1fr)",
+            "column_gap": "20px",
+            "align_items": "start",
+            TWO_UP: {"grid_template_columns": f"repeat({len(children)}, minmax(0, 1fr))"},
+        },
     )
 
 
@@ -308,7 +356,6 @@ def language_picker(value: rx.Var, on_pick) -> rx.Component:
     )
 
 
-# Unused until the single-use claim: the Members page will show `<app>/#claim=<code>` with it.
 def qr_data_uri(text: str) -> str:
     """An SVG data URI of `text` as a QR code, or "" if the optional `segno`
     package is not installed (the page then shows the code as text only)."""
