@@ -1,7 +1,9 @@
 // How the app answers a finger:
 //  * everything tappable pushes in a little, like a real button;
 //  * things that open another page (marked data-go) wait a moment, so the push is seen first;
+//  * a choice in the side menu turns green before its page opens;
 //  * the orange circle also sends out water-like rings. The rings ignore taps.
+// It also notes a tap on anything else, so the circle's "tap twice" starts over.
 (function () {
   if (window.__satRipple) return;
   window.__satRipple = true;
@@ -15,6 +17,7 @@
     // "scale", not "transform": it leaves any movement the element already has alone
     ".sat-press{transition:scale .16s ease-out,filter .16s ease-out!important}" +
     ".sat-press.sat-down{scale:.93;filter:brightness(.93);transition-duration:.07s!important}" +
+    ".sat-chosen,.sat-chosen *{background-color:#2f5d50!important;color:#fff!important}" +
     "@media (prefers-reduced-motion:reduce){.sat-ring{animation:none}" +
     ".sat-press.sat-down{scale:1}}";
   document.head.appendChild(style);
@@ -34,6 +37,7 @@
 
   var PRESS_MIN_MS = 140; // a quick tap still shows the push for this long
   var GO_DELAY_MS = 170;  // a page opens this long after the tap
+  var MENU_DELAY_MS = 350; // a menu choice stays green this long first
 
   // The whole thing that reacts to a tap: a button or link, else the outermost box that shows the
   // pointing hand (the app's clickable tiles and rows).
@@ -96,6 +100,7 @@
       [0, 160, 320].forEach(function (delay) { ring(box, delay); });
       return;
     }
+    if (tappable(event.target)) window.__satOtherTap = true;
 
     var go = event.target.closest("[data-go]");
     if (!go) return;
@@ -106,11 +111,15 @@
     event.stopImmediatePropagation();
     if (waiting.has(go)) return;
     waiting.add(go);
+    var inMenu = go.getAttribute("data-go") === "menu";
+    if (inMenu) go.classList.add("sat-chosen");
     setTimeout(function () {
       waiting.delete(go);
       replay.add(go);
       go.click();
       replay.delete(go);
-    }, GO_DELAY_MS);
+      // stays green while the menu slides away, then is ready for next time
+      if (inMenu) setTimeout(function () { go.classList.remove("sat-chosen"); }, 400);
+    }, inMenu ? MENU_DELAY_MS : GO_DELAY_MS);
   }, true);
 })();

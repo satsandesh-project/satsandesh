@@ -2256,9 +2256,12 @@ class State(rx.State):
     def toggle_menu(self):
         self.menu_open = not self.menu_open
 
-    def tap_circle(self):
+    def tap_circle(self, other_tapped: bool = False):
         """The orange circle: one tap goes to the home page; a second tap within CIRCLE_TAP_WINDOW_S
-        seconds opens the menu. After that gap the next tap counts as a first tap again."""
+        seconds opens the menu. After that gap, or after any other button was tapped in between
+        (`other_tapped`, from assets/ripple.js), the next tap counts as a first tap again."""
+        if other_tapped:
+            self.last_circle_tap = 0.0
         now = time.monotonic()
         if self.last_circle_tap and now - self.last_circle_tap <= CIRCLE_TAP_WINDOW_S:
             self.last_circle_tap = 0.0
@@ -2757,6 +2760,12 @@ def pill_button_style(active: bool) -> dict:
 # ---------------------------------------------------------------------------
 
 
+# Was anything else tapped since the circle last looked? (assets/ripple.js sets the flag.)
+TAKE_OTHER_TAP_JS = (
+    "(function(){var v=window.__satOtherTap===true; window.__satOtherTap=false; return v;})()"
+)
+
+
 def app_header() -> rx.Component:
     return rx.box(
         rx.hstack(
@@ -2770,7 +2779,7 @@ def app_header() -> rx.Component:
                             "background": COLOR["halo_ring"],
                         }
                     ),
-                    on_click=State.tap_circle,
+                    on_click=rx.call_script(TAKE_OTHER_TAP_JS, callback=State.tap_circle),
                     custom_attrs={
                         "role": "button",
                         "tabIndex": "0",
@@ -4094,7 +4103,7 @@ def menu_item(label: rx.Var, on_click) -> rx.Component:
     return rx.button(
         label,
         on_click=on_click,
-        custom_attrs={"data-go": "1"},  # assets/ripple.js: push in, then open
+        custom_attrs={"data-go": "menu"},  # assets/ripple.js: push in, turn green, then open
         style={
             "width": "100%",
             "min_height": "64px",
