@@ -851,3 +851,9 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
+    `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
+    listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
+    on the list" for an id it never saw. Up to 12 seconds can pass between the end and the words.
+    A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
+    contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
