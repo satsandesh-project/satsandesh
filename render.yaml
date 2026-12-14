@@ -1,4 +1,4 @@
-# Render blueprint: a trial deployment of SatSandesh (gateway + elder app) for the bhajan
+# Render blueprint: a trial deployment of SatSandesh (gateway, elder app, admin console) for the bhajan
 # karaoke sessions. The campus staging server is unchanged; this is a second, public copy.
 #
 # Database: Neon free Postgres (not Render's, which expires after 30 days on the free plan).
@@ -58,3 +58,31 @@ services:
         value: https://satsandesh-gateway.onrender.com
       - key: REFLEX_API_URL
         value: https://satsandesh-app.onrender.com
+
+  - type: web
+    name: satsandesh-console       # M4's admin console (clients/admin-console)
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: deploy/render
+    dockerContext: .             # the console imports contracts/
+    dockerfilePath: clients/admin-console/Dockerfile.render
+    # No healthCheckPath on purpose: every path, /ping included, answers 401 without the
+    # password, and Render would read that as unhealthy. It checks the open port instead.
+    envVars:
+      - key: PORT
+        value: "3001"
+      - key: REFLEX_API_URL
+        value: https://satsandesh-console.onrender.com
+      - key: CONSOLE_SOURCE
+        value: gateway
+      - key: CONSOLE_GATEWAY_URL
+        value: https://satsandesh-gateway.onrender.com
+      - key: CONSOLE_ELDER_APP_URL    # for the Sign-in QR on the Members page
+        value: https://satsandesh-app.onrender.com
+      - key: CONSOLE_GATEWAY_TOKEN
+        sync: false            # an admin's signed token; lasts 30 days
+      - key: CONSOLE_USERNAME
+        sync: false
+      - key: CONSOLE_PASSWORD
+        sync: false            # at least 12 characters; the console will not start without it

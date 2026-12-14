@@ -29,7 +29,10 @@
 
 # Not part of any service image
 docs/
-clients/
+# The admin console is the exception: clients/admin-console/Dockerfile.render builds from the root.
+clients/*
+!clients/admin-console/
+**/.web/
 infra/
 db/
 *.zip

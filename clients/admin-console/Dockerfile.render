@@ -1,0 +1,33 @@
+# The admin console for Render's free plan (512 MB), behind a username and password.
+#
+# Built from the REPO ROOT like ./Dockerfile (the console imports contracts/). The campus
+# image stays as it is: there console-proxy (Caddy) asks for the password, here render_app.py
+# does, inside the console's process. The frontend is built here, not at start, because that
+# build runs out of memory on 512 MB.
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl unzip ca-certificates gnupg \
+    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY clients/admin-console/requirements.txt clients/admin-console/requirements.txt
+RUN pip install --no-cache-dir -r clients/admin-console/requirements.txt
+
+COPY contracts contracts
+COPY clients/admin-console clients/admin-console
+ENV PYTHONPATH=/app
+WORKDIR /app/clients/admin-console
+
+# Baked into the built pages, so needed at BUILD time (Render passes environment variables as
+# build args of the same name). Never declare an ARG for a secret: it would stay in the image.
+ARG REFLEX_API_URL
+ENV REFLEX_API_URL=${REFLEX_API_URL}
+
+RUN rm -rf .web reflex.lock && reflex init && python render_app.py build
+
+EXPOSE 3001
+# The only way this image starts. It exits without CONSOLE_USERNAME and CONSOLE_PASSWORD.
+CMD ["python", "render_app.py", "serve"]
