@@ -340,6 +340,21 @@ def list_sessions_for_console(
     return SatsangSessionAdminList(items=[_admin_view(r, names) for r in rows])
 
 
+@router.get("/{session_id}", response_model=SatsangSessionPublic)
+def get_session(
+    session_id: str, _user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> SatsangSessionPublic:
+    """One satsang as an elder sees it, in ANY status: the listing leaves out `ended`, so this is how
+    a listener's screen learns that the satsang it is playing has ended or been called off (#48).
+    The same shape, and the same view function, as the listing: no key (none is stored), no
+    speaker id, audio only while live. Declared after `/manage`, which keeps its own route. An
+    unknown or malformed id is 404."""
+    row = _row_or_none(db, session_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return _public_view(row, _names(db, {row.speaker_user_id}))
+
+
 # --- status moves a person makes ------------------------------------------------------------------
 
 
