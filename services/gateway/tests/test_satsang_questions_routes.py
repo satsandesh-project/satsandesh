@@ -20,6 +20,7 @@ of the real AI services, a phone, or a person.
 
 import hashlib
 import secrets
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -29,20 +30,24 @@ from contracts.chat.satsang import (
     AskerQuestionStatus,
     QuestionAskerList,
     QuestionAskerOut,
+    QuestionCreate,
     QuestionList,
     QuestionOut,
     SatsangStatus,
     SpeakerQuestionStatus,
 )
+from fastapi import HTTPException
 from sqlalchemy import select, text
+from sqlalchemy.orm import Session
 
-from app import pipeline, satsang_questions
+from app import pipeline, satsang, satsang_questions
 from app.config import get_settings
 from app.db.models import Job, MediaObject
 from app.db.models import User as DbUser
 from app.db.satsang import SatsangSession
 from app.db.satsang_questions import Question, get_question
 from app.media_storage import get_media_storage
+from app.models import User
 from app.tokens import issue_token
 from tests._fake_ai import FakeAi
 
@@ -727,3 +732,78 @@ def test_a_question_nobody_picked_up_for_ten_minutes_is_failed_but_a_fresh_one_i
     db_session.expire_all()
     assert get_question(db_session, uuid.UUID(old.id)).status == "failed"
     assert get_question(db_session, uuid.UUID(fresh.id)).status == "received"
+
+
+# --- asked at the very moment it ends ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("ended_by", ["moderator", "stream"])
+@pytest.mark.parametrize("first", ["ask", "end"])
+def test_a_question_and_the_end_arriving_together_never_leave_one_waiting(
+    db_session, engine, swami, mod, anand, monkeypatch, first, ended_by
+):
+    """Two real connections. Whichever comes first holds its transaction open while the other tries:
+    the other must WAIT, then see what the first did. So the question is either closed by the end or
+    refused by it, never left `received` on a satsang that is over."""
+    row = _satsang(db_session, swami, mod, key="the-stream-key")
+    sid, moderator_id = row.id, mod.id
+    asker = User(id=str(anand.id), name=anand.name, preferred_language="te", role="elder")
+    holding, release = threading.Event(), threading.Event()
+    outcome: dict[str, object] = {}
+
+    def hold(module, name):
+        real = getattr(module, name)
+
+        def held(*args, **kwargs):
+            result = real(*args, **kwargs)
+            holding.set()
+            release.wait(timeout=20)
+            return result
+
+        monkeypatch.setattr(module, name, held)
+
+    def ask(db):
+        body = QuestionCreate(text="What is dharma?")
+        satsang_questions.ask_question(str(sid), body, asker, db)
+
+    def end(db):
+        if ended_by == "moderator":
+            satsang.end_session(str(sid), db.get(DbUser, moderator_id), db)
+        else:
+            satsang._on_done(db, str(sid), "the-stream-key")
+
+    def run(name, step):
+        own = Session(engine)
+        try:
+            step(own)
+            outcome[name] = "done"
+        except HTTPException as exc:
+            outcome[name] = exc.status_code
+        finally:
+            own.close()
+
+    steps = {"ask": ask, "end": end}
+    second = "end" if first == "ask" else "ask"
+    if first == "ask":
+        hold(satsang_questions, "start_question_job")  # the question is written, not committed
+    else:
+        hold(satsang, "end_satsang_questions")  # the sweep has run, the end is not committed
+    leader = threading.Thread(target=run, args=(first, steps[first]), daemon=True)
+    follower = threading.Thread(target=run, args=(second, steps[second]), daemon=True)
+    try:
+        leader.start()
+        assert holding.wait(timeout=10), outcome
+        follower.start()
+        follower.join(timeout=1.0)
+        assert follower.is_alive(), f"{second} did not wait for {first}: {outcome}"
+    finally:
+        release.set()
+    leader.join(timeout=20)
+    follower.join(timeout=20)
+
+    db_session.expire_all()
+    statuses = [q.status for q in db_session.scalars(select(Question))]
+    if first == "ask":
+        assert (outcome, statuses) == ({"ask": "done", "end": "done"}, ["unanswered"])
+    else:
+        assert (outcome, statuses) == ({"end": "done", "ask": 409}, [])
