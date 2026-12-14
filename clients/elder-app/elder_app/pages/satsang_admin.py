@@ -4,7 +4,14 @@ speaker's stream key, and end a satsang that is on the air.
 It lives in its own file with its own route (`/satsang-admin`) and its own State, and imports
 nothing from elder_app.py: elder_app.py gains only the import and the add_page line, so this
 feature cannot collide with changes made there. It is an administrator's page, not an elder's:
-there is deliberately no link to it from the elder screens, and it is in English.
+there is deliberately no link to it from the elder screens. Its words are in English, Telugu and
+Hindi (satsang_admin_texts.py; the person chooses, and the browser remembers the choice). The
+Telugu and the Hindi have not been read by a native reader.
+
+The speaker is picked from a list of names when the token is an administrator's: the browser script
+reads `GET /admin/users` (administrators only), keeps the names and ids and nothing else, and
+fills a <select> in the page itself, so no id passes through State. A moderator's token gets a 403
+there, and the page falls back to the typed user id it always had.
 
 How it talks to the gateway: like the rest of the app, from the browser (`fetch` through
 rx.call_script), against GATEWAY_PUBLIC_URL, which in the compose stack is Caddy. The gateway
@@ -34,6 +41,8 @@ from datetime import datetime
 from typing import Any
 
 import reflex as rx
+
+from elder_app.pages.satsang_admin_texts import LANGUAGES, LOCALES, NATIVE_NAMES, TEXTS, text
 
 ROUTE = "/satsang-admin"
 TITLE = "Satsang admin"
@@ -89,6 +98,7 @@ BASE_FONT = "20px"
 
 _JS_COMMON = """
 const GATEWAY = __GATEWAY__;
+const LABELS = __LABELS__;
 const TOKEN_KEY = "satsang_admin_token";
 const MASK = "\\u2022\\u2022\\u2022\\u2022\\u2022\\u2022\\u2022\\u2022\\u2022\\u2022\\u2022\\u2022";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -102,11 +112,18 @@ const fieldValue = (id) => {
     return el ? String(el.value || "").trim() : "";
 };
 const clearField = (id) => { const el = field(id); if (el) el.value = ""; };
+// "inline", not "": the page starts the Hide label hidden through a CSS class, which an empty
+// inline value would not override (seen in a real browser: the label stayed invisible after Show).
+const setToggle = (shown) => {
+    const show = field("satsang-secret-show");
+    const hide = field("satsang-secret-hide");
+    if (show) show.style.display = shown ? "none" : "inline";
+    if (hide) hide.style.display = shown ? "inline" : "none";
+};
 const wipeSecret = (message) => {
     const el = field("satsang-secret-url");
     if (el) { delete el.dataset.value; el.dataset.shown = "0"; el.textContent = message || ""; }
-    const label = field("satsang-secret-toggle");
-    if (label) label.textContent = "Show";
+    setToggle(false);
 };
 const showSecret = (url) => {
     const el = field("satsang-secret-url");
@@ -114,9 +131,8 @@ const showSecret = (url) => {
     el.dataset.value = url;
     el.dataset.shown = "0";
     el.textContent = MASK;
-    const label = field("satsang-secret-toggle");
-    if (label) label.textContent = "Show";
-    setTimeout(() => wipeSecret("Hidden for safety. Get a new key if you still need one."), 120000);
+    setToggle(false);
+    setTimeout(() => wipeSecret(LABELS.hidden), 120000);
     return true;
 };
 const request = async (method, path, body) => {
@@ -142,7 +158,29 @@ const request = async (method, path, body) => {
 
 _JS_BOOT = """
 wipeSecret("");
-return reply(true, 200, "", { signed_in: !!sessionStorage.getItem(TOKEN_KEY) });
+const LANGS = __LANGS__;
+let lang = "en";
+try {
+    const saved = localStorage.getItem("satsang_admin_lang");
+    if (LANGS.includes(saved)) {
+        lang = saved;
+    } else {
+        const prefs = JSON.parse(localStorage.getItem("sat_prefs") || "{}");
+        if (prefs && (prefs.lang === "te" || prefs.lang === "hi")) lang = prefs.lang;
+    }
+} catch (e) { lang = "en"; }
+return reply(true, 200, "", { signed_in: !!sessionStorage.getItem(TOKEN_KEY), lang: lang });
+"""
+
+# The language the person chose, remembered on this device. It is the only thing kept beside the
+# page's own tab: the token is in sessionStorage and a stream key is never stored.
+_JS_SET_LANG = """
+(async () => {
+    try { localStorage.setItem("satsang_admin_lang", __LANG__); } catch (e) {}
+    const sel = document.getElementById("satsang-speaker-pick");
+    if (sel && sel.options && sel.options.length) sel.options[0].textContent = __PICK_NONE__;
+    return JSON.stringify({ ok: true, status: 200, detail: "", data: null });
+})()
 """
 
 _JS_SIGN_IN = """
@@ -163,7 +201,7 @@ _JS_LOAD = """
 const r = await request("GET", "/sessions/manage");
 if (!r.ok) return reply(false, r.status, r.detail);
 const items = r.payload && Array.isArray(r.payload.items) ? r.payload.items : [];
-const fmt = new Intl.DateTimeFormat(undefined, {
+const fmt = new Intl.DateTimeFormat(LABELS.locale, {
     weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
 });
 const rows = items.map((i) => {
@@ -178,10 +216,14 @@ return reply(true, 200, "", rows);
 
 _JS_SCHEDULE = """
 const title = fieldValue("satsang-title");
-const speaker = fieldValue("satsang-speaker");
+const pick = field("satsang-speaker-pick");
+const picking = !!(pick && pick.dataset && pick.dataset.ready === "1");
+const speaker = picking ? String(pick.value || "").trim() : fieldValue("satsang-speaker");
 const whenRaw = fieldValue("satsang-when");
 if (!title || title.length > 120) return reply(false, 0, "invalid:title");
-if (!UUID.test(speaker)) return reply(false, 0, "invalid:speaker");
+if (!UUID.test(speaker)) {
+    return reply(false, 0, picking ? "invalid:speaker_pick" : "invalid:speaker");
+}
 if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}/.test(whenRaw)) return reply(false, 0, "invalid:when");
 const when = new Date(whenRaw);
 if (isNaN(when.getTime())) return reply(false, 0, "invalid:when");
@@ -195,6 +237,7 @@ if (!p || !p.session || typeof p.ingest_url !== "string") {
 }
 const shown = showSecret(p.ingest_url);
 ["satsang-title", "satsang-speaker", "satsang-when"].forEach(clearField);
+if (pick) pick.value = "";
 return reply(true, 201, shown ? "" : "secret_missing", {
     id: p.session.id, title: p.session.title,
 });
@@ -225,14 +268,13 @@ return r.ok ? reply(true, r.status, "", { id: sid }) : reply(false, r.status, r.
 
 _JS_TOGGLE_SECRET = """
 const el = field("satsang-secret-url");
-const label = field("satsang-secret-toggle");
 if (!el || !el.dataset.value) return reply(false, 0, "nothing");
 if (el.dataset.shown === "1") {
-    el.dataset.shown = "0"; el.textContent = MASK; if (label) label.textContent = "Show";
+    el.dataset.shown = "0"; el.textContent = MASK; setToggle(false);
 } else {
     el.dataset.shown = "1";
     el.textContent = el.dataset.value;
-    if (label) label.textContent = "Hide";
+    setToggle(true);
 }
 return reply(true, 200);
 """
@@ -253,16 +295,72 @@ try {
 }
 """
 
+# The names to pick a speaker from, for an administrator. Only the name and the id are kept, the
+# ids only as the value of an <option>: what goes back to Python is a count. At most 10 pages of
+# 200 people.
+_JS_SPEAKERS = """
+const sel = field("satsang-speaker-pick");
+if (!sel) return reply(false, 0, "no_select");
+const people = [];
+let cursor = null;
+for (let n = 0; n < 10; n++) {
+    const path = "/admin/users?limit=200" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+    const r = await request("GET", path);
+    if (!r.ok) { sel.dataset.ready = "0"; return reply(false, r.status, r.detail); }
+    const p = r.payload;
+    const items = p && Array.isArray(p.items) ? p.items : [];
+    for (const u of items) {
+        if (u && UUID.test(String(u.id || "")) && typeof u.name === "string" && u.name.trim()) {
+            people.push({ id: u.id, name: u.name.trim() });
+        }
+    }
+    cursor = p && typeof p.next_cursor === "string" && p.next_cursor ? p.next_cursor : null;
+    if (!cursor) break;
+}
+people.sort((a, b) => a.name.localeCompare(b.name, LABELS.locale));
+const seen = {};
+const first = document.createElement("option");
+first.value = "";
+first.textContent = LABELS.pick_none;
+const options = people.map((person) => {
+    seen[person.name] = (seen[person.name] || 0) + 1;
+    const option = document.createElement("option");
+    option.value = person.id;
+    const n = seen[person.name];
+    option.textContent = n > 1 ? person.name + " (" + n + ")" : person.name;
+    return option;
+});
+sel.replaceChildren(first, ...options);
+sel.value = "";
+sel.dataset.ready = people.length ? "1" : "0";
+return reply(true, 200, "", { count: people.length });
+"""
 
-def _script(body: str, **literals: str) -> str:
+
+def _script(body: str, lang: str = "en", **literals: str) -> str:
+    labels = {
+        "hidden": text(lang, "hidden_msg"),
+        "pick_none": text(lang, "pick_none"),
+        "locale": LOCALES.get(lang, LOCALES["en"]),
+    }
     source = (_JS_COMMON + body).replace("__GATEWAY__", json.dumps(GATEWAY_PUBLIC_URL))
+    source = source.replace("__LABELS__", json.dumps(labels, ensure_ascii=False))
     for name, value in literals.items():
         source = source.replace(f"__{name.upper()}__", value)
     return "(async () => {\n" + source + "\n})()"
 
 
-def js_boot() -> str:
-    return _script(_JS_BOOT)
+def js_boot(lang: str = "en") -> str:
+    return _script(_JS_BOOT, lang, langs=json.dumps(list(LANGUAGES)))
+
+
+def js_set_lang(lang: str) -> str:
+    """Remember the person's choice of language (and relabel the speaker list's first line)."""
+    if lang not in LANGUAGES:
+        raise ValueError(f"unknown language {lang!r}")
+    return _JS_SET_LANG.replace("__LANG__", json.dumps(lang)).replace(
+        "__PICK_NONE__", json.dumps(text(lang, "pick_none"), ensure_ascii=False)
+    )
 
 
 def js_sign_in() -> str:
@@ -273,18 +371,22 @@ def js_sign_out() -> str:
     return _script(_JS_SIGN_OUT)
 
 
-def js_load() -> str:
-    return _script(_JS_LOAD)
+def js_load(lang: str = "en") -> str:
+    return _script(_JS_LOAD, lang)
 
 
-def js_schedule() -> str:
-    return _script(_JS_SCHEDULE)
+def js_load_speakers(lang: str = "en") -> str:
+    return _script(_JS_SPEAKERS, lang)
 
 
-def js_get_key(session_id: str | None) -> str:
+def js_schedule(lang: str = "en") -> str:
+    return _script(_JS_SCHEDULE, lang)
+
+
+def js_get_key(session_id: str | None, lang: str = "en") -> str:
     """A new key for this satsang, or for the one named in the page's own field when `session_id` is
     None. The id is checked to be a UUID in the browser before it goes into a URL."""
-    return _script(_JS_GET_KEY, sid=json.dumps(session_id) if session_id else "null")
+    return _script(_JS_GET_KEY, lang, sid=json.dumps(session_id) if session_id else "null")
 
 
 def js_act(session_id: str, action: str) -> str:
@@ -309,12 +411,7 @@ def js_copy_secret() -> str:
 # What Python does with the answers
 # ---------------------------------------------------------------------------------------------
 
-_STATUS_LABEL = {
-    "live": "LIVE NOW",
-    "scheduled": "Scheduled",
-    "ended": "Ended",
-    "cancelled": "Cancelled",
-}
+_STATUSES = ("live", "scheduled", "ended", "cancelled")
 _BADGE_BG = {
     "live": COLOR["danger"],
     "scheduled": COLOR["green"],
@@ -359,14 +456,13 @@ def shape_sessions(raw: str | list) -> tuple[list[dict], list[dict]]:
         return [], []
     rows: list[dict] = []
     for item in items:
-        if not isinstance(item, dict) or item.get("status") not in _STATUS_LABEL:
+        if not isinstance(item, dict) or item.get("status") not in _STATUSES:
             continue
         if not isinstance(item.get("id"), str) or not isinstance(item.get("title"), str):
             continue
         status = item["status"]
         shown = {k: str(item.get(k) or "") for k in _SHOWN_KEYS}
         shown["when"] = shown["when"] or shown["scheduled_start_at"]
-        shown["status_label"] = _STATUS_LABEL[status]
         shown["badge_bg"] = _BADGE_BG[status]
         shown["can_end"] = status == "live"
         shown["can_cancel"] = status == "scheduled"
@@ -382,53 +478,59 @@ def shape_sessions(raw: str | list) -> tuple[list[dict], list[dict]]:
     return upcoming, past
 
 
-def describe_failure(op: str, result: dict[str, Any]) -> str:
-    """One plain sentence for a failed call. Never repeats what the server said beyond a fixed
-    reading of it, so a token or anything odd in a response cannot reach the screen."""
+def describe_failure(op: str, result: dict[str, Any], lang: str = "en") -> str:
+    """One plain sentence for a failed call, in `lang`. Never repeats what the server said beyond a
+    fixed reading of it, so a token or anything odd in a response cannot reach the screen."""
     status, detail = result.get("status", 0), result.get("detail", "")
+
+    def say(key: str, **values: object) -> str:
+        return text(lang, key, **values)
+
     if detail == "no_token":
-        return "Please sign in first: paste your administrator token."
+        return say("f_no_token")
     if detail == "empty":
-        return "Paste your administrator token first."
+        return say("f_empty")
     if detail == "network":
-        return "Could not reach the server. Check the connection and try again."
+        return say("f_network")
     if detail == "invalid:title":
-        return "Give the satsang a title of 1 to 120 characters."
+        return say("f_title")
     if detail == "invalid:speaker":
-        return "The speaker must be given as a user id: a long code of letters, digits and dashes."
+        return say("f_speaker_id")
+    if detail == "invalid:speaker_pick":
+        return say("f_speaker_pick")
     if detail == "invalid:when":
-        return "Choose a date and time for the satsang."
+        return say("f_when")
     if detail == "invalid:session":
-        return "That is not a session id. Paste the whole code."
+        return say("f_session")
     if detail == "copy_failed":
-        return "Could not copy. Press Show and copy the address by hand."
+        return say("f_copy")
     if status == 401:
-        return "Your token was not accepted. Sign in again with a fresh token."
+        return say("f_401")
     if status == 403:
-        return "This token is not for an administrator or moderator."
+        return say("f_403")
     if op == "schedule" and status == 404:
-        return "No such speaker. Check the user id."
+        return say("f_sched_404")
     if op == "schedule" and status == 422:
-        if "past" in detail:
-            return "That start time is in the past. Choose a later time."
-        return "Please check the title, speaker and time."
+        return say("f_sched_past") if "past" in detail else say("f_sched_422")
     if op == "key" and status == 404:
-        return "No such satsang, or it is not yours."
+        return say("f_key_404")
     if op == "key" and status == 409:
-        return "This satsang is already live, finished or cancelled, so it cannot have a new key."
+        return say("f_key_409")
     if op in ("end", "cancel") and status == 404:
-        return "No such satsang."
+        return say("f_act_404")
     if op == "end" and status == 409:
-        return "This satsang cannot be ended: it is not live."
+        return say("f_end_409")
     if op == "cancel" and status == 409:
-        return "This satsang cannot be cancelled: it is no longer waiting to start."
-    return f"Something went wrong on the server (code {status}). Try again in a moment."
+        return say("f_cancel_409")
+    return say("f_server", status=status)
 
 
 class SatsangAdminState(rx.State):
     """What the screen shows. Holds no token and no key: see the module docstring."""
 
     signed_in: bool = False
+    # The language of the page's own words: "en", "te" or "hi". The browser remembers the choice.
+    lang: str = "en"
     notice: str = ""
     notice_is_error: bool = False
     upcoming: list[dict[str, Any]] = []
@@ -440,21 +542,36 @@ class SatsangAdminState(rx.State):
     confirm_kind: str = ""
     confirm_id: str = ""
     confirm_title: str = ""
+    confirm_text: str = ""
     acting: str = ""
+    # "pick": the speaker is chosen from a list (an administrator's token); "type": the user id is
+    # typed (a moderator's token cannot read the list). The names and ids are only in the browser.
+    speaker_mode: str = "pick"
+    speaker_note: str = ""
+    _speaker_note_reason: str = ""
 
-    def _say(self, text: str, *, error: bool = False) -> None:
-        self.notice, self.notice_is_error = text, error
+    def _say(self, sentence: str, *, error: bool = False) -> None:
+        self.notice, self.notice_is_error = sentence, error
+
+    def say(self, key: str, *, error: bool = False, **values: object) -> None:
+        """A notice in the language in use."""
+        self._say(text(self.lang, key, **values), error=error)
+
+    def _forget_confirm(self) -> None:
+        self.confirm_kind = self.confirm_id = self.confirm_title = self.confirm_text = ""
 
     # -- opening the page, signing in and out -----------------------------------------------
 
     def boot(self):
-        return rx.call_script(js_boot(), callback=SatsangAdminState.after_boot)
+        return rx.call_script(js_boot(self.lang), callback=SatsangAdminState.after_boot)
 
     def after_boot(self, result: str):
         self.secret_open = False
         self.secret_for = ""
-        self.confirm_kind = self.confirm_id = self.confirm_title = ""
+        self._forget_confirm()
         data = _decode(result)["data"]
+        if isinstance(data, dict) and data.get("lang") in LANGUAGES:
+            self.lang = data["lang"]
         self.signed_in = bool(isinstance(data, dict) and data.get("signed_in"))
         return self.load() if self.signed_in else None
 
@@ -464,7 +581,7 @@ class SatsangAdminState(rx.State):
     def after_sign_in(self, result: str):
         r = _decode(result)
         if not r["ok"]:
-            self._say(describe_failure("signin", r), error=True)
+            self._say(describe_failure("signin", r, self.lang), error=True)
             return None
         self.signed_in = True
         self._say("")
@@ -474,15 +591,34 @@ class SatsangAdminState(rx.State):
         self.signed_in = False
         self.secret_open = False
         self.secret_for = ""
-        self.confirm_kind = self.confirm_id = self.confirm_title = ""
+        self._forget_confirm()
         self.upcoming, self.past = [], []
+        self.speaker_mode, self.speaker_note, self._speaker_note_reason = "pick", "", ""
         self._say("")
         return rx.call_script(js_sign_out())
+
+    # -- the language -----------------------------------------------------------------------
+
+    def set_lang(self, code: str):
+        """Switch the page's words. An old notice or an open question would stay in the old
+        language, so they are cleared; the list is read again, because its dates are written in the
+        language."""
+        if code not in LANGUAGES:
+            return None
+        self.lang = code
+        self._say("")
+        self._forget_confirm()
+        if self._speaker_note_reason:
+            self.speaker_note = text(code, self._speaker_note_reason)
+        return rx.call_script(js_set_lang(code), callback=SatsangAdminState.after_lang)
+
+    def after_lang(self, result: str):
+        return self.load() if self.signed_in else None
 
     # -- the list ---------------------------------------------------------------------------
 
     def load(self):
-        return rx.call_script(js_load(), callback=SatsangAdminState.after_load)
+        return rx.call_script(js_load(self.lang), callback=SatsangAdminState.after_load)
 
     def after_load(self, result: str):
         r = _decode(result)
@@ -493,7 +629,7 @@ class SatsangAdminState(rx.State):
             if self.notice_is_error:
                 self._say("")
             return None
-        self._say(describe_failure("load", r), error=True)
+        self._say(describe_failure("load", r, self.lang), error=True)
         if r["status"] == 401:
             # the token is wrong: forget it, so a reload does not look signed in
             self.signed_in = False
@@ -501,46 +637,67 @@ class SatsangAdminState(rx.State):
             return rx.call_script(js_sign_out())
         return None
 
+    # -- who can speak: the names to pick from ----------------------------------------------
+
+    def load_speakers(self):
+        """Runs when the speaker's <select> appears (after signing in), so the script that fills it
+        never runs before it exists."""
+        return rx.call_script(
+            js_load_speakers(self.lang), callback=SatsangAdminState.after_speakers
+        )
+
+    def after_speakers(self, result: str):
+        r = _decode(result)
+        data = r["data"] if isinstance(r["data"], dict) else {}
+        if r["ok"] and data.get("count", 0) > 0:
+            self.speaker_mode, self.speaker_note, self._speaker_note_reason = "pick", "", ""
+            return
+        self.speaker_mode = "type"
+        if r["ok"]:
+            key = ""  # nobody has an account yet: there is nothing to say, only the typed field
+        else:
+            key = "speaker_note_forbidden" if r["status"] == 403 else "speaker_note_failed"
+        self._speaker_note_reason = key
+        self.speaker_note = text(self.lang, key) if key else ""
+
     # -- scheduling and keys ----------------------------------------------------------------
 
     def schedule(self):
-        return rx.call_script(js_schedule(), callback=SatsangAdminState.after_schedule)
+        return rx.call_script(js_schedule(self.lang), callback=SatsangAdminState.after_schedule)
 
     def after_schedule(self, result: str):
         r = _decode(result)
         if not r["ok"]:
-            self._say(describe_failure("schedule", r), error=True)
+            self._say(describe_failure("schedule", r, self.lang), error=True)
             return None
         data = r["data"] if isinstance(r["data"], dict) else {}
         title = str(data.get("title") or "")
         if r["detail"] == "secret_missing":
-            self._say(
-                f"Scheduled “{title}”, but its stream key could not be shown. "
-                "Use “Get a new key” for it.",
-                error=True,
-            )
+            self.say("n_scheduled_nokey", error=True, title=title)
         else:
             self.secret_open, self.secret_for = True, title
-            self._say(f"Scheduled “{title}”. Copy its stream address below now: it is shown once.")
+            self.say("n_scheduled", title=title)
         return self.load()
 
     def get_key_for(self, session_id: str):
-        return rx.call_script(js_get_key(session_id), callback=SatsangAdminState.after_key)
+        return rx.call_script(
+            js_get_key(session_id, self.lang), callback=SatsangAdminState.after_key
+        )
 
     def get_my_key(self):
-        return rx.call_script(js_get_key(None), callback=SatsangAdminState.after_key)
+        return rx.call_script(js_get_key(None, self.lang), callback=SatsangAdminState.after_key)
 
     def after_key(self, result: str):
         r = _decode(result)
         if not r["ok"]:
-            self._say(describe_failure("key", r), error=True)
+            self._say(describe_failure("key", r, self.lang), error=True)
             return None
         data = r["data"] if isinstance(r["data"], dict) else {}
         if r["detail"] == "secret_missing":
-            self._say("A new key was made but could not be shown. Ask for another.", error=True)
+            self.say("n_newkey_nokey", error=True)
             return None
         self.secret_open, self.secret_for = True, str(data.get("title") or "")
-        self._say("A new key is ready below. The old one no longer works.")
+        self.say("n_newkey")
         return None
 
     def hide_secret(self):
@@ -554,24 +711,26 @@ class SatsangAdminState(rx.State):
     def after_copy(self, result: str):
         r = _decode(result)
         if r["ok"]:
-            self._say("Address copied. Paste it into the broadcasting app.")
+            self.say("n_copied")
         else:
-            self._say(describe_failure("copy", r), error=True)
+            self._say(describe_failure("copy", r, self.lang), error=True)
 
     # -- ending and cancelling, each after a "yes" -------------------------------------------
 
     def ask_end(self, session_id: str, title: str):
         self.confirm_kind, self.confirm_id, self.confirm_title = "end", session_id, title
+        self.confirm_text = text(self.lang, "confirm_end", title=title)
 
     def ask_cancel(self, session_id: str, title: str):
         self.confirm_kind, self.confirm_id, self.confirm_title = "cancel", session_id, title
+        self.confirm_text = text(self.lang, "confirm_cancel", title=title)
 
     def dismiss_confirm(self):
-        self.confirm_kind = self.confirm_id = self.confirm_title = ""
+        self._forget_confirm()
 
     def confirm(self):
         kind, session_id = self.confirm_kind, self.confirm_id
-        self.confirm_kind = self.confirm_id = self.confirm_title = ""
+        self._forget_confirm()
         if kind not in ("end", "cancel") or not session_id:
             return None
         self.acting = kind
@@ -580,13 +739,9 @@ class SatsangAdminState(rx.State):
     def after_action(self, result: str):
         r = _decode(result)
         if not r["ok"]:
-            self._say(describe_failure(self.acting, r), error=True)
+            self._say(describe_failure(self.acting, r, self.lang), error=True)
             return None
-        self._say(
-            "The satsang has been ended."
-            if self.acting == "end"
-            else "The satsang has been cancelled."
-        )
+        self.say("n_ended" if self.acting == "end" else "n_cancelled")
         return self.load()
 
 
@@ -595,6 +750,19 @@ class SatsangAdminState(rx.State):
 # ---------------------------------------------------------------------------------------------
 
 S = SatsangAdminState
+
+
+def tr(key: str):
+    """A sentence of the page in the language in use: one `match` on `S.lang` in the browser, with
+    each language's text written into the page, so changing language is instant and needs no trip
+    to the server for the words."""
+    return rx.match(
+        S.lang,
+        ("te", TEXTS["te"][key]),
+        ("hi", TEXTS["hi"][key]),
+        TEXTS["en"][key],
+    )
+
 
 _BUTTON_KINDS = {
     "primary": {
@@ -647,19 +815,23 @@ _INPUT_STYLE = {
 }
 
 
-def labelled_input(ident: str, label: str, help_text: str = "", **props) -> rx.Component:
+def field_label(label, ident: str) -> rx.Component:
+    return rx.el.label(
+        label,
+        html_for=ident,
+        style={"font_size": BASE_FONT, "font_weight": "700", "color": COLOR["ink"]},
+    )
+
+
+def help_line(help_text) -> rx.Component:
+    return rx.text(help_text, style={"font_size": "18px", "color": COLOR["muted"]})
+
+
+def labelled_input(ident: str, label, help_text=None, **props) -> rx.Component:
     """An uncontrolled field, read by id in the browser: nothing typed here reaches State."""
     return rx.vstack(
-        rx.el.label(
-            label,
-            html_for=ident,
-            style={"font_size": BASE_FONT, "font_weight": "700", "color": COLOR["ink"]},
-        ),
-        rx.cond(
-            help_text != "",
-            rx.text(help_text, style={"font_size": "18px", "color": COLOR["muted"]}),
-            rx.fragment(),
-        ),
+        field_label(label, ident),
+        help_line(help_text) if help_text is not None else rx.fragment(),
         rx.el.input(id=ident, name=ident, style=_INPUT_STYLE, **props),
         spacing="2",
         width="100%",
@@ -729,19 +901,16 @@ def banner() -> rx.Component:
 
 def sign_in_card() -> rx.Component:
     return card(
-        heading("Sign in"),
-        body(
-            "Paste your administrator token. It stays in this browser tab only and is forgotten "
-            "when you close the tab."
-        ),
+        heading(tr("sign_in_title")),
+        body(tr("sign_in_body")),
         labelled_input(
             "satsang-token",
-            "Administrator token",
+            tr("token_label"),
             type="password",
             auto_complete="off",
             spell_check=False,
         ),
-        big_button("Use this token", S.sign_in),
+        big_button(tr("use_token"), S.sign_in),
     )
 
 
@@ -751,21 +920,15 @@ def secret_panel() -> rx.Component:
     return rx.box(
         rx.vstack(
             rx.text(
-                "This is a secret",
+                tr("secret_title"),
                 style={"font_size": "28px", "font_weight": "800", "color": COLOR["danger"]},
             ),
+            body(tr("secret_warn"), font_weight="700"),
             body(
-                "Anyone who has it can broadcast as the speaker. Show it only to the speaker, "
-                "do not send it in a chat or take a picture of it, and hide it as soon as it "
-                "is copied.",
-                font_weight="700",
+                rx.text.span(tr("secret_for")),
+                rx.text.span(S.secret_for, style={"font_weight": "800"}),
             ),
-            body(rx.text.span("For: "), rx.text.span(S.secret_for, style={"font_weight": "800"})),
-            body(
-                "The address below contains the key. It is shown once and cannot be looked up "
-                "again: if it is lost, get a new key (the old one then stops working).",
-                color=COLOR["muted"],
-            ),
+            body(tr("secret_note"), color=COLOR["muted"]),
             rx.el.div(
                 id="satsang-secret-url",
                 aria_live="polite",
@@ -786,7 +949,11 @@ def secret_panel() -> rx.Component:
             ),
             rx.hstack(
                 rx.button(
-                    rx.el.span("Show", id="satsang-secret-toggle"),
+                    # Two labels, one visible: the script only swaps which, so the words stay the
+                    # page's own and follow the language.
+                    rx.el.span(tr("show"), id="satsang-secret-show"),
+                    rx.el.span(tr("hide"), id="satsang-secret-hide", style={"display": "none"}),
+                    id="satsang-secret-toggle",
                     on_click=rx.call_script(js_toggle_secret()),
                     type="button",
                     style={
@@ -799,8 +966,8 @@ def secret_panel() -> rx.Component:
                         **_BUTTON_KINDS["quiet"],
                     },
                 ),
-                big_button("Copy address", S.copy_secret),
-                big_button("I have saved it: hide", S.hide_secret, kind="danger"),
+                big_button(tr("copy"), S.copy_secret),
+                big_button(tr("saved_hide"), S.hide_secret, kind="danger"),
                 spacing="3",
                 wrap="wrap",
             ),
@@ -820,65 +987,81 @@ def secret_panel() -> rx.Component:
     )
 
 
+def speaker_field() -> rx.Component:
+    """The speaker, picked from names (an administrator's token) or typed as a user id (any other).
+
+    The <select> is always in the page, shown or hidden by `display`: its mounting is what starts
+    the list, and the script that fills it needs it to exist."""
+    pick = rx.vstack(
+        field_label(tr("speaker_pick_label"), "satsang-speaker-pick"),
+        help_line(tr("speaker_pick_help")),
+        rx.el.select(
+            id="satsang-speaker-pick",
+            name="satsang-speaker-pick",
+            on_mount=S.load_speakers,
+            style=_INPUT_STYLE,
+        ),
+        spacing="2",
+        width="100%",
+        align="start",
+        style={"display": rx.cond(S.speaker_mode == "pick", "flex", "none")},
+    )
+    typed = rx.cond(
+        S.speaker_mode == "type",
+        rx.vstack(
+            labelled_input(
+                "satsang-speaker",
+                tr("speaker_type_label"),
+                tr("speaker_type_help"),
+                spell_check=False,
+                auto_complete="off",
+            ),
+            rx.cond(S.speaker_note != "", help_line(S.speaker_note), rx.fragment()),
+            spacing="2",
+            width="100%",
+            align="start",
+        ),
+        rx.fragment(),
+    )
+    return rx.vstack(pick, typed, spacing="2", width="100%", align="start")
+
+
 def schedule_card() -> rx.Component:
     return card(
-        heading("Schedule a satsang"),
-        labelled_input("satsang-title", "Title", max_length=120),
-        labelled_input(
-            "satsang-speaker",
-            "Speaker's user id",
-            "The long code that identifies the speaker. There is no list of people to pick yet.",
-            spell_check=False,
-            auto_complete="off",
-        ),
+        heading(tr("schedule_title")),
+        labelled_input("satsang-title", tr("title_label"), max_length=120),
+        speaker_field(),
         labelled_input(
             "satsang-when",
-            "Date and time",
-            "In this device's own time zone.",
+            tr("when_label"),
+            tr("when_help"),
             type="datetime-local",
         ),
-        big_button("Schedule satsang", S.schedule),
+        big_button(tr("schedule_btn"), S.schedule),
     )
 
 
 def my_key_card() -> rx.Component:
     return card(
-        heading("I am the speaker"),
-        body(
-            "Paste the code of your satsang to get a new stream key. The old key stops working at "
-            "once. Only the satsang's own speaker, or an administrator, can do this."
-        ),
+        heading(tr("mykey_title")),
+        body(tr("mykey_body")),
         labelled_input(
-            "satsang-key-session", "Satsang code", spell_check=False, auto_complete="off"
+            "satsang-key-session", tr("code_label"), spell_check=False, auto_complete="off"
         ),
-        big_button("Get a new stream key", S.get_my_key),
+        big_button(tr("mykey_btn"), S.get_my_key),
     )
 
 
 def confirm_box(item: rx.Var[dict]) -> rx.Component:
     return rx.vstack(
-        rx.cond(
-            S.confirm_kind == "end",
-            body(
-                rx.text.span("End “"),
-                rx.text.span(S.confirm_title),
-                rx.text.span("” for everyone who is listening?"),
-                font_weight="800",
-            ),
-            body(
-                rx.text.span("Cancel “"),
-                rx.text.span(S.confirm_title),
-                rx.text.span("”? It will not take place."),
-                font_weight="800",
-            ),
-        ),
+        body(S.confirm_text, font_weight="800"),
         rx.hstack(
             big_button(
-                rx.cond(S.confirm_kind == "end", "Yes, end it", "Yes, cancel it"),
+                rx.cond(S.confirm_kind == "end", tr("yes_end"), tr("yes_cancel")),
                 S.confirm,
                 kind="danger",
             ),
-            big_button("No, keep it", S.dismiss_confirm, kind="quiet"),
+            big_button(tr("no_keep"), S.dismiss_confirm, kind="quiet"),
             spacing="3",
             wrap="wrap",
         ),
@@ -892,17 +1075,17 @@ def row_buttons(item: rx.Var[dict]) -> rx.Component:
     return rx.hstack(
         rx.cond(
             item["can_end"],
-            big_button("End this satsang", S.ask_end(item["id"], item["title"]), kind="danger"),
+            big_button(tr("end_btn"), S.ask_end(item["id"], item["title"]), kind="danger"),
             rx.fragment(),
         ),
         rx.cond(
             item["can_key"],
-            big_button("Get a new key", S.get_key_for(item["id"]), kind="primary"),
+            big_button(tr("newkey_btn"), S.get_key_for(item["id"]), kind="primary"),
             rx.fragment(),
         ),
         rx.cond(
             item["can_cancel"],
-            big_button("Cancel", S.ask_cancel(item["id"], item["title"]), kind="quiet"),
+            big_button(tr("cancel_btn"), S.ask_cancel(item["id"], item["title"]), kind="quiet"),
             rx.fragment(),
         ),
         spacing="3",
@@ -914,7 +1097,13 @@ def session_row(item: rx.Var[dict]) -> rx.Component:
     return rx.vstack(
         rx.hstack(
             rx.text(
-                item["status_label"],
+                rx.match(
+                    item["status"],
+                    ("live", tr("status_live")),
+                    ("scheduled", tr("status_scheduled")),
+                    ("ended", tr("status_ended")),
+                    tr("status_cancelled"),
+                ),
                 style={
                     "font_size": BASE_FONT,
                     "font_weight": "800",
@@ -936,11 +1125,11 @@ def session_row(item: rx.Var[dict]) -> rx.Component:
             item["title"], style={"font_size": "24px", "font_weight": "800", "color": COLOR["ink"]}
         ),
         body(
-            rx.text.span("Speaker: "),
+            rx.text.span(tr("speaker_colon")),
             rx.text.span(item["speaker_name"], style={"font_weight": "700"}),
         ),
         rx.text(
-            rx.text.span("Code: "),
+            rx.text.span(tr("code_colon")),
             rx.text.span(item["id"]),
             style={
                 "font_size": "18px",
@@ -963,7 +1152,7 @@ def session_row(item: rx.Var[dict]) -> rx.Component:
     )
 
 
-def session_list(title: str, rows, empty_text: str) -> rx.Component:
+def session_list(title, rows, empty_text) -> rx.Component:
     return card(
         heading(title),
         rx.cond(
@@ -978,11 +1167,46 @@ def signed_in_view() -> rx.Component:
     return rx.vstack(
         secret_panel(),
         schedule_card(),
-        session_list("Upcoming and live", S.upcoming, "Nothing is scheduled."),
-        session_list("Past", S.past, "Nothing yet."),
+        session_list(tr("upcoming_title"), S.upcoming, tr("none_upcoming")),
+        session_list(tr("past_title"), S.past, tr("none_past")),
         my_key_card(),
         spacing="5",
         width="100%",
+    )
+
+
+def language_switch() -> rx.Component:
+    """One button per language, each in its own script; the one in use is filled in."""
+
+    def choice(code: str) -> rx.Component:
+        chosen = S.lang == code
+        return rx.button(
+            NATIVE_NAMES[code],
+            on_click=S.set_lang(code),
+            type="button",
+            aria_pressed=rx.cond(chosen, "true", "false"),
+            custom_attrs={"lang": code},
+            style={
+                "min_height": BUTTON_MIN_HEIGHT,
+                "font_size": BASE_FONT,
+                "font_weight": "700",
+                "padding": "0 24px",
+                "border_radius": "14px",
+                "cursor": "pointer",
+                "background": rx.cond(chosen, COLOR["primary"], "transparent"),
+                "color": rx.cond(chosen, COLOR["white"], COLOR["ink"]),
+                "border": rx.cond(chosen, "2px solid transparent", f"2px solid {COLOR['ink']}"),
+            },
+        )
+
+    return rx.hstack(
+        rx.text(tr("lang_label"), style={"font_size": BASE_FONT, "font_weight": "700"}),
+        *[choice(code) for code in LANGUAGES],
+        spacing="3",
+        align="center",
+        wrap="wrap",
+        role="group",
+        aria_label="Language / భాష / भाषा",
     )
 
 
@@ -991,18 +1215,21 @@ def page() -> rx.Component:
         rx.vstack(
             rx.hstack(
                 rx.heading(
-                    TITLE,
+                    tr("title"),
                     as_="h1",
                     style={"font_size": "36px", "color": COLOR["ink"], "margin": "0"},
                 ),
                 rx.spacer(),
                 rx.cond(
-                    S.signed_in, big_button("Sign out", S.sign_out, kind="quiet"), rx.fragment()
+                    S.signed_in,
+                    big_button(tr("sign_out"), S.sign_out, kind="quiet"),
+                    rx.fragment(),
                 ),
                 align="center",
                 width="100%",
                 wrap="wrap",
             ),
+            language_switch(),
             banner(),
             rx.cond(S.signed_in, signed_in_view(), sign_in_card()),
             spacing="5",
@@ -1010,6 +1237,7 @@ def page() -> rx.Component:
             style={"max_width": "880px", "margin": "0 auto", "padding": "24px 16px 64px"},
         ),
         on_mount=S.boot,
+        custom_attrs={"lang": S.lang},
         style={
             "min_height": "100vh",
             "background": COLOR["canvas"],
