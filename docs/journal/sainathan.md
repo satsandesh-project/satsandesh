@@ -809,3 +809,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Updated 2026-12-11:** after #202, #197 and #201 merged, the status says the console can be deployed but is not running anywhere, that only the console's half of single-use sign-in is in, and (Veerendra's correction) that a reminder is on `main`, English-only and reaching no phone yet.
 
 **Where it ran:** local.
+
+**2026-12-14, first admin without SQL:** Claude Code added `python -m app.admin_org --create` with tests and updated DEPLOY.md.

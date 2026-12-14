@@ -35,7 +35,7 @@ from sqlalchemy.orm import sessionmaker
 import app.admin_org as admin_module
 import app.ws as ws_module
 from app import pipeline
-from app.admin_org import promote_to_admin
+from app.admin_org import create_first_admin, promote_to_admin
 from app.config import get_settings
 from app.db.admin_actions import ADMIN_ACTIONS, AdminAction
 from app.db.models import Circle, Job, Membership, Message
@@ -770,6 +770,23 @@ def test_a_freshly_promoted_admin_can_use_the_api(client, db_session):
     promote_to_admin(db_session, person.id)
     db_session.commit()
     assert client.get("/admin/users", headers=_as(person)).status_code == 200
+
+
+def test_the_first_admin_can_be_made_without_touching_the_database(client, db_session):
+    person = create_first_admin(db_session, "  First  ", preferred_language="en")
+    db_session.commit()
+
+    assert (person.name, person.role, person.preferred_language) == ("First", "admin", "en")
+    (row,) = _actions(db_session)
+    assert row.action == "admin.promote" and row.admin_id == person.id == row.target_id
+    assert client.get("/admin/users", headers=_as(person)).status_code == 200
+
+
+@pytest.mark.parametrize(("name", "language"), [("  ", "en"), ("x" * 500, "en"), ("A", "xx")])
+def test_a_bad_first_admin_is_refused_and_nothing_is_written(db_session, name, language):
+    with pytest.raises(ValueError):
+        create_first_admin(db_session, name, preferred_language=language)
+    assert _actions(db_session) == []
 
 
 # --- the three lists that must agree ----------------------------------------------------------
