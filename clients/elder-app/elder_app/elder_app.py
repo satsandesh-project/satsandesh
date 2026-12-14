@@ -90,7 +90,7 @@ import os
 import reflex as rx
 from rxconfig import config
 
-from elder_app.pages import satsang_admin
+from elder_app.pages import claim, satsang_admin
 from elder_app.ui_texts_hi import TEXTS_HI
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
@@ -4184,3 +4184,4 @@ def index() -> rx.Component:
 app = rx.App(stylesheets=STYLESHEETS)
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
+app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
