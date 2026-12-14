@@ -4087,6 +4087,7 @@ def menu_item(label: rx.Var, on_click) -> rx.Component:
     return rx.button(
         label,
         on_click=on_click,
+        custom_attrs={"data-go": "1"},  # assets/ripple.js: push in, then open
         style={
             "width": "100%",
             "min_height": "64px",
@@ -4240,7 +4241,7 @@ def chat_tile(src: str, label: rx.Var, page: str) -> rx.Component:
             },
         ),
         on_click=lambda: State.go_page(page),
-        custom_attrs={"role": "button", "tabIndex": "0", "aria-label": label},
+        custom_attrs={"role": "button", "tabIndex": "0", "aria-label": label, "data-go": "1"},
         style={"min_width": "0", "cursor": "pointer"},
     )
 

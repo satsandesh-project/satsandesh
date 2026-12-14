@@ -214,6 +214,7 @@ def home_card() -> rx.Component:
         href=ROUTE,
         title=label,
         aria_label=label,
+        custom_attrs={"data-go": "1"},  # assets/ripple.js: push in, then open
         style={
             "min_width": "0",
             "display": "block",
