@@ -836,3 +836,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Where it ran:** local.
 
 **2026-12-14, exemplar contract:** Claude Code wrote `contracts/chat/exemplars.py` and its mock; version 0.16.0 (0.13-0.15 are in open PRs).
+
+**2026-12-14, exemplar gateway:** Claude Code added the exemplars table, routes and one call in pipeline.py; matching is strict text lookup, not paraphrase; not run against the real model.
