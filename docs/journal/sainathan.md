@@ -834,3 +834,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Updated 2026-12-11:** after #202, #197 and #201 merged, the status says the console can be deployed but is not running anywhere, that only the console's half of single-use sign-in is in, and (Veerendra's correction) that a reminder is on `main`, English-only and reaching no phone yet.
 
 **Where it ran:** local.
+
+**2026-12-14, elder /claim page:** Claude Code wrote `pages/claim.py` and its tests; it stores the member id (not the token), so legacy auth only; needs #196; Telugu/Hindi unread by a native reader; not tried in a real browser.
