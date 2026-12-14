@@ -13,12 +13,14 @@ independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
 
-0.11.0 -> 0.15.0 (Week 11): new payloads for a listener's question to the speaker during a live
+0.12.0 -> 0.15.0 (Week 11): new payloads for a listener's question to the speaker during a live
 satsang (contracts/chat/satsang.py, `/sessions/{id}/questions*`): `QuestionCreate`, `QuestionOut`,
 `QuestionList`, `QuestionAskerOut`, `QuestionAskerList` and their status types. No existing payload
-changed. The number skips 0.12.0 to 0.14.0 on purpose: M1's karaoke PRs (#186, #190, #205) hold
-them, unmerged, and two PRs must not claim one number for different shapes. Whichever stack lands
-second re-takes the next free number.
+changed. The number skips 0.13.0 and 0.14.0 on purpose: M1's karaoke PRs (#190, #205) hold
+them, and two PRs must not claim one number for different shapes.
+
+0.11.0 -> 0.12.0 (Week 11): new payloads for bhajan karaoke sessions
+(contracts/chat/karaoke.py, `/karaoke/*`). No existing payload changed.
 
 0.10.0 -> 0.11.0 (Week 9): four new `AdminActionKind` values for the satsang
 broadcast -- `session.create`, `session.cancel`, `session.rotate_key`,
