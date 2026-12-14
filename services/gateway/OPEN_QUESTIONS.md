@@ -843,3 +843,15 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
     Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
     the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+
+54. **A karaoke recording is loaded whole into the gateway's memory for every download.**
+    `GET /karaoke/songs/{id}/audio` reads the recording (up to 15 MB, `MAX_SONG_AUDIO_BYTES`) from
+    Postgres into memory and sends it in one piece, in a sync handler. When a session starts, every
+    elder who joined fetches it at once: 30 elders and a 15 MB song is up to ~450 MB, plus the same
+    over the database connection (arithmetic, **not measured**; raised by M2 on #187). It matters
+    most on a 512 MB host such as the Render trial. Already in place: the browser keeps the
+    recording for a day (`Cache-Control: private, max-age=86400`), and the URL carries a version
+    (`?v=<size>`), so a re-upload is not served stale. **Options if it bites:** stream the bytes
+    from the database in chunks (`substring(audio from ... for ...)`) instead of loading them
+    whole; or store recordings as files or in object storage and let Caddy serve them; or cap songs
+    lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.
