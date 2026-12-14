@@ -162,6 +162,21 @@ def test_opening_a_circle_lists_its_people_and_offers_only_those_not_in_it(sourc
     assert names_in | names_out == {u.name for u in source.list_users()}
 
 
+def test_copying_a_circle_id_says_what_to_do_with_it(source) -> None:
+    """The ID is what people paste into Join a circle in the app; the copy happens in the browser,
+    so the state's job is the message that says it worked and what comes next."""
+    state = _state(circles.CirclesState, source)
+    satsang = next(c for c in state.circles if c.name == "Evening Satsang")
+    state.open_circle(satsang.id)
+    assert state.selected_id == satsang.id, "the share box shows this circle's own ID"
+
+    state.note_copied()
+
+    assert state.banner_is_error is False
+    assert "Evening Satsang" in state.banner and "copied" in state.banner
+    assert "Join a circle" in state.banner
+
+
 def test_adding_someone_moves_them_from_the_offer_to_the_circle(source) -> None:
     state = _state(circles.CirclesState, source)
     satsang = next(c for c in state.circles if c.name == "Evening Satsang")

@@ -2811,7 +2811,7 @@ def your_id_card() -> rx.Component:
                 style={
                     "font_family": FONT_LATIN,
                     "font_weight": "600",
-                    "font_size": "0.9rem",
+                    "font_size": "0.72rem",
                     "color": COLOR["green_ink"],
                 },
             ),
@@ -2819,7 +2819,7 @@ def your_id_card() -> rx.Component:
                 State.my_user_id,
                 style={
                     "font_family": FONT_MONO,
-                    "font_size": "0.85rem",
+                    "font_size": "0.7rem",
                     "color": COLOR["muted_ink"],
                     "word_break": "break-all",
                     "user_select": "all",
@@ -2839,8 +2839,9 @@ def your_id_card() -> rx.Component:
             on_click=State.copy_my_id,
             style={
                 "flex_shrink": "0",
-                "min_height": "56px",
-                "padding": "0 18px",
+                "min_height": "40px",
+                "padding": "0 12px",
+                "font_size": "0.85rem",
                 "border_radius": "14px",
                 "font_weight": "700",
                 "cursor": "pointer",
@@ -2848,13 +2849,31 @@ def your_id_card() -> rx.Component:
             },
         ),
         style={
-            "margin": "16px 20px 0",
-            "padding": "16px 18px",
+            "flex": "1 1 0",
+            "min_width": "0",
+            "padding": "10px 12px",
             "background": COLOR["green_tint"],
             "border_radius": "18px",
         },
         align="center",
-        spacing="3",
+        spacing="2",
+    )
+
+
+def id_and_bhajan_row() -> rx.Component:
+    """The bhajan icon and the "Your ID" card, side by side. A row that never wraps, so the icon
+    stays beside the card on a phone, a tablet and a computer alike; the card is the part that
+    narrows."""
+    return rx.box(
+        karaoke_home_card(),
+        your_id_card(),
+        style={
+            "display": "flex",
+            "flex_wrap": "nowrap",
+            "align_items": "stretch",
+            "gap": "10px",
+            "margin": "16px 20px 0",
+        },
     )
 
 
@@ -3938,8 +3957,7 @@ def home_screen() -> rx.Component:
         rx.box(
             app_header(),
             thought_card(),
-            karaoke_home_card(),
-            your_id_card(),
+            id_and_bhajan_row(),
             settings_card(),
             section_heading(),
             rx.cond(State.active_tab == "people", contact_list(), circle_list()),

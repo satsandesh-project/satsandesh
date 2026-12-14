@@ -659,3 +659,48 @@ alone; not this change.
 375px (2x, touch) and 1440px: no sideways scroll, list/review/back behave as described at each width.
 
 **Where it ran:** local.
+
+## 2026-12-02 — The date baked into test_job_due_time.py (CI fix, M2's test)
+
+**Asked for:** a fix PR for the test that has failed `gateway-tests` on every branch since
+2026-10-20 12:00 UTC (reported on #169 on 2026-10-20; no reply in six weeks).
+
+**Produced:** one line in `services/gateway/tests/test_job_due_time.py`: the frozen clock's start `T0`
+is now a day ahead of the real clock instead of the fixed 2026-10-20 12:00 UTC, with a comment saying
+why it must lie after the database's real `now()`. No production code changed.
+
+**Corrected:** nothing in the change. Locally, other job-queue tests failed at random on this Windows
+laptop, with and without the change: Python's clock here can read a few milliseconds behind Postgres'
+`now()`, so a job stamped with the database's "now" is briefly not yet due. CI runs on Linux, where they
+passed on 2026-10-17; not this PR's business.
+
+**Decided differently:** fixed T0 rather than giving the "ready" job `next_attempt_at=T0`, which would
+stop that test exercising the default (server-default) path it is about.
+
+**Verified by:** the fixed test against a real, migrated Postgres 16: 10/10 passes with the change,
+10/10 failures without it; ruff clean. CI's gateway-tests is the full-suite check.
+
+**Where it ran:** local.
+
+## 2026-12-09 — A circle's ID, to share, on the console's Circles page (follow-up to #132)
+
+**Asked for:** a way for an admin to give out a circle's ID, so elders can join it themselves with
+the app's "Join a circle" (`POST /circles/{id}/join`, PR #32). An admin-made circle has no members, so
+nobody could see its ID anywhere.
+
+**Produced:** a "Share this circle" section in the opened circle: the ID in a read-only field, a Copy ID
+button (`rx.set_clipboard`) that also says what was copied and what the person does in the app, and a
+line that anyone with the ID can join and it cannot be changed. Two tests.
+
+**Corrected:** Chrome at 375px showed the ID cut off on screen (the copy was always whole); the field's
+text now scales with the width, so all 36 characters show from 320px up.
+
+**Decided differently:** no QR here, and no expiry: the ID is a permanent, unrevocable join secret that
+works for announcement circles too, and self-joins are not audited. Expiring invite codes belong with
+the single-use sign-in claim.
+
+**Verified by:** 126 console tests (both new ones fail without the change); ruff clean; Chrome at 320,
+375, 768 and 1440px: the field shows the circle's ID, Copy ID puts exactly that ID on the clipboard, the
+message appears, no sideways scroll.
+
+**Where it ran:** local.
