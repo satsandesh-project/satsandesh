@@ -4,18 +4,23 @@
 member from here, never from the database. It creates the person and puts them
 in the circles ticked.
 
-It does NOT show a sign-in code, yet. The only one the gateway can issue today is
-the 30-day, unrevocable session token (`access_token` on `POST /admin/users`,
-`POST /admin/users/{id}/token`): a QR of it is a paper password, and the elder
-app cannot accept it anyway. So the console drops the token it is handed and
-offers no way to issue another. The single-use claim (`POST
-/admin/users/{id}/claim`, contracts/chat/claims.py) is what this page will show,
-as a QR of `<app>/#claim=<code>`, once the gateway has it.
+Signing someone in on their phone is the "Sign-in QR" button beside their name:
+a single-use claim (`POST /admin/users/{id}/claim`, contracts/chat/claims.py),
+drawn as a QR of `<elder app>/#claim=<code>`. The code works once, for 7 days,
+and a new one cancels the old; the console keeps it only while the QR is on
+screen (hidden, or the page opened again, and it is gone) and never puts it in a
+message. The app's address comes from `CONSOLE_ELDER_APP_URL`; without it no code
+is made, because a QR that opens nothing would still be a live code.
+
+The 30-day session token the gateway hands back when it creates a person
+(`access_token` on `POST /admin/users`) is still dropped unseen: a QR of that
+would be a password on paper.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import os
 
 import reflex as rx
 
@@ -26,10 +31,20 @@ from admin_console.source import SourceError
 from contracts.chat.admin_org import AdminUserCreate, SiteRole
 
 MEMBERS_ROUTE = "/members"
-SIGN_IN_LATER = (
-    "Signing in on their phone is not ready in this console yet: it comes with "
-    "one-time sign-in codes."
-)
+APP_URL_ENV = "CONSOLE_ELDER_APP_URL"
+SIGN_IN_NEXT = "To sign them in on their phone, press Sign-in QR next to their name under Everyone."
+# The QR box sits at the top of the page and its button far down the list; without a scroll the
+# press would appear to do nothing (measured: the QR landed 1,000-1,300 px above the screen).
+CLAIM_BOX_ID = "sign-in-qr"
+
+
+def elder_app_url() -> str:
+    """The elder app's address for the QR's link (no trailing slash), or "" if it is not set or
+    is not an http(s) address -- a QR must open the app, nothing else."""
+    url = os.environ.get(APP_URL_ENV, "").strip().rstrip("/")
+    return url if url.startswith(("https://", "http://")) else ""
+
+
 ROLES = [role.value for role in SiteRole]
 
 
@@ -61,9 +76,21 @@ class MembersState(rx.State):
     form_language: str = "te"
     form_role: str = "elder"
 
+    # The sign-in QR on screen, if any. The code lives only inside claim_link, and only until
+    # hidden or the page is opened again.
+    claim_user_id: str = ""
+    claim_name: str = ""
+    claim_link: str = ""
+    claim_qr: str = ""
+    claim_until: str = ""
+
     def _say(self, message: str, *, error: bool = False) -> None:
         self.banner = message
         self.banner_is_error = error
+
+    def open_page(self) -> None:
+        self.hide_claim()
+        self.load()
 
     def load(self) -> None:
         source = get_source()
@@ -130,7 +157,7 @@ class MembersState(rx.State):
         # `created.access_token` is deliberately not kept: see this module's docstring.
         self.form_name = ""
         self.circles = [dataclasses.replace(c, ticked=False) for c in self.circles]
-        self._say(f"{created.user.name} has been added. {SIGN_IN_LATER}")
+        self._say(f"{created.user.name} has been added. {SIGN_IN_NEXT}")
         self.load()
 
     # -- people already here ----------------------------------------------------
@@ -144,6 +171,39 @@ class MembersState(rx.State):
             return
         self._say(f"{updated.name} is now {updated.role.value}.")
         self.load()
+
+    # -- signing someone in on their phone --------------------------------------------------------
+
+    def show_claim(self, user_id: str):
+        name = next((u.name for u in self.users if u.id == user_id), "")
+        app = elder_app_url()
+        if not app:
+            self._say(
+                "The sign-in QR needs the app's web address, and none is set. Ask whoever runs "
+                f"this console to set {APP_URL_ENV} (for example https://app.example.org).",
+                error=True,
+            )
+            return
+        try:
+            claim = get_source().issue_claim(user_id)
+        except SourceError as exc:
+            self._say(f"No sign-in QR was made — {exc}", error=True)
+            return
+        link = f"{app}/#claim={claim.claim_code}"
+        self.claim_user_id = user_id
+        self.claim_name = name
+        self.claim_link = link
+        self.claim_qr = ui.qr_data_uri(link)
+        self.claim_until = claim.expires_at.strftime("%d %B %Y").lstrip("0")
+        self.banner = ""
+        return rx.scroll_to(CLAIM_BOX_ID)
+
+    def hide_claim(self) -> None:
+        self.claim_user_id = ""
+        self.claim_name = ""
+        self.claim_link = ""
+        self.claim_qr = ""
+        self.claim_until = ""
 
 
 # --- the page --------------------------------------------------------------------------------
@@ -200,7 +260,95 @@ def _add_form() -> rx.Component:
             style={"color": COLOR["muted"], "margin_top": "6px"},
         ),
         rx.box(ui.big_button("Add this person", MembersState.create_member), margin_top="20px"),
-        rx.text(SIGN_IN_LATER, style={"color": COLOR["muted"], "margin_top": "12px"}),
+        rx.text(SIGN_IN_NEXT, style={"color": COLOR["muted"], "margin_top": "12px"}),
+    )
+
+
+def _claim_box() -> rx.Component:
+    """The QR for one person, at the top of the page while it is wanted."""
+    return rx.cond(
+        MembersState.claim_link != "",
+        rx.box(
+            ui.card(
+                rx.flex(
+                    rx.heading(
+                        "Sign-in QR for " + MembersState.claim_name,
+                        size="6",
+                        style={"color": COLOR["green"]},
+                    ),
+                    rx.spacer(),
+                    ui.big_button("Done", MembersState.hide_claim, primary=False),
+                    align="center",
+                    gap="12px",
+                    wrap="wrap",
+                ),
+                rx.text(
+                    "On "
+                    + MembersState.claim_name
+                    + "'s phone, open the camera and point it at this "
+                    "code, then tap the link it shows. They are signed in to SatSandesh.",
+                    style={"font_size": "18px", "margin_top": "8px"},
+                ),
+                rx.cond(
+                    MembersState.claim_qr != "",
+                    rx.image(
+                        src=MembersState.claim_qr,
+                        alt="Sign-in QR code for " + MembersState.claim_name,
+                        style={
+                            "width": "min(280px, 100%)",
+                            "height": "auto",
+                            "margin": "16px auto",
+                            "display": "block",
+                            "background": "white",
+                        },
+                    ),
+                    rx.text(
+                        "The QR picture could not be drawn here; use the link below instead.",
+                        style={"color": COLOR["muted"], "margin": "12px 0"},
+                    ),
+                ),
+                rx.text(
+                    "It works once, until "
+                    + MembersState.claim_until
+                    + ". Making a new one cancels "
+                    "this one. Press Done when they are signed in.",
+                    style={"font_weight": "700"},
+                ),
+                ui.label("Or send them the link"),
+                rx.flex(
+                    rx.input(
+                        value=MembersState.claim_link,
+                        read_only=True,
+                        aria_label="Sign-in link for " + MembersState.claim_name,
+                        style={
+                            **ui.FIELD_STYLE,
+                            "flex": "1",
+                            "min_width": "220px",
+                            "font_size": "15px",
+                        },
+                    ),
+                    ui.big_button(
+                        "Copy link",
+                        rx.set_clipboard(MembersState.claim_link),
+                        primary=False,
+                        aria_label="Copy the sign-in link for " + MembersState.claim_name,
+                    ),
+                    gap="12px",
+                    wrap="wrap",
+                    align="center",
+                ),
+                rx.text(
+                    "Anyone who opens this link first is signed in as "
+                    + MembersState.claim_name
+                    + ". Send it only to them, and only in a private message.",
+                    style={"color": COLOR["muted"], "font_size": "15px", "margin_top": "8px"},
+                ),
+                style={"border": f"2px solid {COLOR['green']}"},
+            ),
+            id=CLAIM_BOX_ID,
+            style={"scroll_margin_top": "12px"},
+        ),
+        rx.fragment(),
     )
 
 
@@ -222,6 +370,12 @@ def _person_row(row: UserRow) -> rx.Component:
             lambda role: MembersState.change_role(row.id, role),
             "Role of " + row.name,
         ),
+        ui.big_button(
+            "Sign-in QR",
+            MembersState.show_claim(row.id),
+            primary=False,
+            aria_label="Sign-in QR for " + row.name,
+        ),
         gap="12px",
         align="center",
         wrap="wrap",
@@ -234,15 +388,19 @@ def members_page() -> rx.Component:
         MEMBERS_ROUTE,
         ui.heading("Members", "Everyone in the community. Add a new person here."),
         ui.banner(MembersState.banner, MembersState.banner_is_error),
-        _add_form(),
-        ui.card(
-            rx.heading("Everyone", size="5"),
-            rx.cond(
-                MembersState.users.length() > 0,
-                rx.foreach(MembersState.users, _person_row),
-                rx.text("No one yet.", style={"color": COLOR["muted"]}),
+        _claim_box(),
+        ui.columns(
+            _add_form(),
+            ui.card(
+                rx.heading("Everyone", size="5"),
+                rx.cond(
+                    MembersState.users.length() > 0,
+                    rx.foreach(MembersState.users, _person_row),
+                    rx.text("No one yet.", style={"color": COLOR["muted"]}),
+                ),
             ),
         ),
         rx.text(MembersState.source_label, style={"color": COLOR["muted"], "font_size": "14px"}),
-        on_mount=MembersState.load,
+        on_mount=MembersState.open_page,
+        two_up=True,
     )
