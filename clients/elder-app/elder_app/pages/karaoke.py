@@ -99,7 +99,8 @@ TEXTS = {
         "tap_err_too_many": "Too many lines for one song (at most 200).",
         "tap_err_not_done": "Tap every line first ({i} of {n} done).",
         "tap_err_live": (
-            "This song is playing in a live session now. Please try again after it ends."
+            "This song is in a session that is playing now, or has just ended. "
+            "Please try again later."
         ),
         "tap_err_save": "Could not save. {why}",
         "tap_err_audio_save": "The lyrics were saved, but the recording was not. {why}",
@@ -181,7 +182,9 @@ TEXTS = {
         "tap_err_audio": "यह रिकॉर्डिंग नहीं चल पाई। कृपया दूसरी फ़ाइल चुनें।",
         "tap_err_too_many": "एक भजन के लिए बहुत सारी पंक्तियाँ हैं (ज़्यादा से ज़्यादा 200)।",
         "tap_err_not_done": "पहले हर पंक्ति पर टैप करें ({n} में से {i} हुईं)।",
-        "tap_err_live": "यह भजन अभी एक सत्र में चल रहा है। सत्र खत्म होने के बाद फिर कोशिश करें।",
+        "tap_err_live": (
+            "यह भजन ऐसे सत्र में है जो अभी चल रहा है या अभी-अभी खत्म हुआ है। थोड़ी देर बाद कोशिश करें।"
+        ),
         "tap_err_save": "सहेजा नहीं जा सका। {why}",
         "tap_err_audio_save": "बोल सहेज लिए गए, पर रिकॉर्डिंग नहीं। {why}",
     },
@@ -261,7 +264,7 @@ TEXTS = {
         "tap_err_audio": "ఈ రికార్డింగ్ వాడలేకపోయాం. దయచేసి వేరే ఫైల్ ఎంచుకోండి.",
         "tap_err_too_many": "ఒక భజనకు చాలా ఎక్కువ పంక్తులు (గరిష్ఠం 200).",
         "tap_err_not_done": "ముందు ప్రతి పంక్తిని తట్టండి ({n} లో {i} అయ్యాయి).",
-        "tap_err_live": ("ఈ భజన ఇప్పుడు ఒక సత్రంలో ప్లే అవుతోంది. సత్రం ముగిసిన తర్వాత మళ్ళీ ప్రయత్నించండి."),
+        "tap_err_live": ("ఈ భజన ఇప్పుడు జరుగుతున్న లేదా ఇప్పుడే ముగిసిన సత్రంలో ఉంది. కొంతసేపటి తర్వాత ప్రయత్నించండి."),
         "tap_err_save": "సేవ్ కాలేదు. {why}",
         "tap_err_audio_save": "సాహిత్యం సేవ్ అయింది, కానీ రికార్డింగ్ కాలేదు. {why}",
     },

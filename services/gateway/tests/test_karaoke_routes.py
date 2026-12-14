@@ -212,6 +212,20 @@ def test_a_song_cannot_change_while_live_unknown_or_with_bad_lyrics(client, admi
     assert client.put(path, json=_update_body(), headers=_as(admin)).status_code == 409
 
 
+def test_a_longer_song_cannot_bring_an_ended_session_back(client, admin) -> None:
+    song_id = _song(client, admin, duration=60)
+    path = f"/karaoke/songs/{song_id}"
+    ended = _schedule(client, admin, [song_id], start_in=timedelta(minutes=-5)).json()
+    session = f"/karaoke/sessions/{ended['id']}"
+    refused = client.put(path, json=_update_body(duration=600), headers=_as(admin))
+    assert refused.status_code == 409, refused.text
+    assert client.get(session, headers=_as(admin)).json()["status"] == "ended"
+    assert client.get(path, headers=_as(admin)).json()["duration_s"] == 60
+    # Longer, but still over before now: allowed.
+    assert client.put(path, json=_update_body(duration=200), headers=_as(admin)).status_code == 200
+    assert client.get(session, headers=_as(admin)).json()["status"] == "ended"
+
+
 # --- sessions ----------------------------------------------------------------------------------
 
 

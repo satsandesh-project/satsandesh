@@ -141,7 +141,8 @@ class SongUpdate(_SongBody):
 
     Every session that has the song plays the new lyrics from then on, and a changed length moves
     the songs after it in those sessions. So it is refused with 409 while a session with the song
-    is live (its timeline is fixed then); 404 for an unknown song."""
+    is live (its timeline is fixed then), and when the new length would make a session that has
+    ended live again; 404 for an unknown song."""
 
 
 class SongSummary(VersionedModel):

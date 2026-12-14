@@ -140,6 +140,14 @@ def test_a_song_cannot_change_while_it_is_live_or_if_unknown(client) -> None:
     assert client.put("/karaoke/songs/nope", json=_update_body(), headers=ADMIN).status_code == 404
 
 
+def test_a_longer_song_cannot_bring_an_ended_session_back(client) -> None:
+    song_id = _song(client)
+    _session(client, [song_id], start_in=timedelta(minutes=-5))
+    path = f"/karaoke/songs/{song_id}"
+    assert client.put(path, json=_update_body(600), headers=ADMIN).status_code == 409
+    assert client.put(path, json=_update_body(200), headers=ADMIN).status_code == 200
+
+
 # --- sessions ----------------------------------------------------------------------------------
 
 

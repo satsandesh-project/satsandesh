@@ -231,8 +231,9 @@ def update_song(
 ) -> SongOut:
     """Replace a song's title, lyrics and length. Sessions read the song on every request, so
     the ones that have it pick the change up; a changed length moves the songs after it, which is
-    why a song in a live session cannot be changed. The song row is locked so a concurrent edit
-    waits for this one."""
+    why a song in a live session cannot be changed, and why a longer length that would bring an
+    ended session back to live is refused too. The song row is locked so a concurrent edit waits
+    for this one."""
     row = db.execute(
         select(KaraokeSong).where(KaraokeSong.id == _uuid_or_404(song_id, "Song")).with_for_update()
     ).scalar_one_or_none()
@@ -250,8 +251,17 @@ def update_song(
         .distinct()
     ).scalars()
     for session in sessions:
-        if _session_out(db, session, now).status is SessionStatus.LIVE:
+        songs = _session_songs(db, session.id)
+        _, total = session_timeline([s.duration_s for s in songs])
+        if _status(session, total, now) is SessionStatus.LIVE:
             raise HTTPException(status_code=409, detail="The song is playing in a live session now")
+        _, new_total = session_timeline(
+            [body.duration_s if s.id == row.id else s.duration_s for s in songs]
+        )
+        if _status(session, new_total, now) is SessionStatus.LIVE:
+            raise HTTPException(
+                status_code=409, detail="The new length would restart a session that has ended"
+            )
     row.title = body.title
     row.duration_s = body.duration_s
     row.lines = [line.model_dump(mode="json", exclude={"contract_version"}) for line in body.lines]
