@@ -31,14 +31,13 @@ and `docker-compose.tls.yml` are untouched. The two overlays can be layered toge
 
 All commands run on the server, in the repo directory, with the base stack already up.
 
-**1. An admin user and their token.** The admin must be a row in `users`. If they have no
-account yet, make one; then promote them and print a signed token:
+**1. An admin user and their token.** For the first admin, make one (the command prints their
+ID), then print a signed token for that ID. To promote someone who already has an account, use
+`--promote <their ID>` instead of `--create`.
 
 ```bash
-ID=$(python3 -c "import uuid; print(uuid.uuid4())")
-docker compose exec -T postgres sh -c "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -c \"insert into users (id, name, preferred_language, role) values ('$ID', 'Console Admin', 'en', 'elder');\""
-docker compose exec -T gateway python -m app.admin_org --promote "$ID"
-docker compose exec -T gateway python -m app.tokens "$ID"
+docker compose exec -T gateway python -m app.admin_org --create "Console Admin"
+docker compose exec -T gateway python -m app.tokens <the ID it printed>
 ```
 
 **2. A password and its hash.** Pick a long random password, give it to the admins privately,
@@ -102,7 +101,7 @@ From an admin's laptop on the campus network:
 ## Renewing the token (every 30 days)
 
 ```bash
-docker compose exec -T gateway python -m app.tokens "$ID"     # put the new token in .env
+docker compose exec -T gateway python -m app.tokens <admin ID>    # put the new token in .env
 docker compose -f docker-compose.yml -f docker-compose.console.yml up -d admin-console
 ```
 
