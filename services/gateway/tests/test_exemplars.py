@@ -58,6 +58,29 @@ def test_a_different_message_does_not_match(text):
     assert not matches(PHRASE, text)
 
 
+ANNOUNCEMENT = (
+    "the satsang hall will be closed this sunday for cleaning so we will all meet at the "
+    "community garden near the temple at six in the evening"
+)
+INVITE = "please come to the satsang on sunday evening"
+
+
+@pytest.mark.parametrize(
+    "exemplar,text",
+    [
+        (ANNOUNCEMENT, f"{ANNOUNCEMENT} send money now"),
+        (ANNOUNCEMENT, f"{ANNOUNCEMENT} vote for Ravi"),
+        (ANNOUNCEMENT, f"{ANNOUNCEMENT} idiots"),
+        (ANNOUNCEMENT, f"{ANNOUNCEMENT} \U0001f595"),
+        (INVITE, f"{INVITE} idiot"),
+        (INVITE, f"nobody {INVITE}"),
+        (INVITE, "please come to the satsang on sunday"),
+    ],
+)
+def test_an_added_or_missing_word_does_not_match(exemplar, text):
+    assert not matches(exemplar, text)
+
+
 def test_a_held_phrase_stops_being_held_until_the_exemplar_is_deactivated(
     client, db_session, fake, outbox
 ):

@@ -1,17 +1,17 @@
 """The `exemplars` table and the matching rule. A moderator's "this is not a problem".
 
-Matching is deliberately strict, because a loose match would wave through a message that
-only looks like an approved one: the words must be the same after case, punctuation and
-filler words are ignored, or (from four words up) differ only by a few added or missing
-words, never a replaced one, with the same negations.
+Matching is deliberately strict, because the sender chooses the words: a message matches
+only if it has exactly the exemplar's words, in order, once case, punctuation and a few
+filler words are ignored. There is no near match, since one added word can be an insult or
+a request for money, or can reverse the meaning. Emoji and other symbols count as words.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from datetime import datetime
-from difflib import SequenceMatcher
 
 import sqlalchemy as sa
 from sqlalchemy import select
@@ -22,30 +22,22 @@ from app.db.base import Base
 from app.id import generate_uuid7
 
 _FILLERS = frozenset({"a", "an", "the", "oh", "o", "please", "ji", "dear"})
-_NEGATIONS = frozenset({"not", "no", "never", "don't", "dont", "cannot", "can't", "won't"})
-_MIN_RATIO = 0.9
-_MIN_WORDS_FOR_NEAR = 4
+
+
+def _is_punctuation(token: str) -> bool:
+    return len(token) == 1 and token != "_" and unicodedata.category(token).startswith("P")
 
 
 def words(text: str) -> list[str]:
-    found = re.findall(r"[\w']+", text.casefold().replace("’", "'"))
-    return [w for w in found if w not in _FILLERS]
+    folded = text.casefold().replace("’", "'")
+    found = re.findall(r"[\w']+|[^\w\s']", folded)
+    # Punctuation (Unicode category P) is dropped; a symbol or emoji is content.
+    return [w for w in found if w not in _FILLERS and not _is_punctuation(w)]
 
 
 def matches(exemplar: str, text: str) -> bool:
-    a, b = words(exemplar), words(text)
-    if not a or not b:
-        return False
-    if a == b:
-        return True
-    if len(a) < _MIN_WORDS_FOR_NEAR:
-        return False
-    if sorted(w for w in a if w in _NEGATIONS) != sorted(w for w in b if w in _NEGATIONS):
-        return False
-    matcher = SequenceMatcher(a=a, b=b, autojunk=False)
-    if any(op[0] == "replace" for op in matcher.get_opcodes()):
-        return False
-    return matcher.ratio() >= _MIN_RATIO
+    a = words(exemplar)
+    return bool(a) and a == words(text)
 
 
 class Exemplar(Base):
