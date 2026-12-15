@@ -77,8 +77,8 @@ def test_a_sign_in_qr_is_a_one_time_link_into_the_app(source, monkeypatch) -> No
     scroll = state.show_claim(kamala.id)
 
     assert scroll is not None, "the page scrolls up to the QR, or the press looks like nothing"
-    code = state.claim_link.removeprefix(APP + "/#claim=")
-    assert state.claim_link == f"{APP}/#claim={code}" and len(code) >= 16
+    code = state.claim_link.removeprefix(APP + "/claim#claim=")
+    assert state.claim_link == f"{APP}/claim#claim={code}" and len(code) >= 16
     assert state.claim_user_id == kamala.id and state.claim_name == "Kamala Devi"
     assert state.claim_qr.startswith("data:image/svg+xml"), "drawn as a QR (segno is installed)"
     assert state.claim_until, "says until when it works"
