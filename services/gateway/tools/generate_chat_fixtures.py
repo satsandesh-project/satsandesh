@@ -178,9 +178,12 @@ def main() -> None:
             quiet_hours_start="22:00:00",
             quiet_hours_end="07:00:00",
             timezone="Asia/Kolkata",
+            high_contrast=True,
+            font_scale=150,
+            notify_circle=False,
         ),
     )
-    # The body the elder app sends: all four fields, times as "HH:MM:SS".
+    # Every field a PATCH can carry, times as "HH:MM:SS" (the elder app's card sends the first four).
     _write(
         "user_settings_update.json",
         UserSettingsUpdate(
@@ -188,6 +191,12 @@ def main() -> None:
             tts_on=False,
             quiet_hours_start="22:00:00",
             quiet_hours_end="07:00:00",
+            high_contrast=True,
+            font_scale=150,
+            notify_direct=True,
+            notify_circle=False,
+            notify_announcements=True,
+            notify_satsang=True,
         ),
     )
 

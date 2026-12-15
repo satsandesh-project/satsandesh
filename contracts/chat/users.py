@@ -14,6 +14,10 @@ client relies on that to clear a quiet-hours time the person emptied
 cleared -- `preferred_language` and `tts_on` are NOT NULL in the database -- so
 an explicit null for either is a client bug and is refused here.
 
+Display and notification settings (contracts 0.17.0, proposal §7.5) have a
+default for every user, so a response always carries them and, like the two
+above, they can be changed but not cleared.
+
 What is deliberately NOT validated here: whether `preferred_language` is one the
 pipeline can render, and whether `timezone` is a real IANA name. Both need
 knowledge this package does not have (DECISIONS.md #5: it does not import
@@ -25,10 +29,22 @@ from __future__ import annotations
 
 from datetime import time
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, StrictInt, model_validator
 
 from contracts.chat.common import VersionedModel
 from contracts.chat.renderings import LANGUAGE_PATTERN
+
+
+_NOT_CLEARABLE = (
+    "preferred_language",
+    "tts_on",
+    "high_contrast",
+    "font_scale",
+    "notify_direct",
+    "notify_circle",
+    "notify_announcements",
+    "notify_satsang",
+)
 
 
 class UserSettingsOut(VersionedModel):
@@ -47,6 +63,12 @@ class UserSettingsOut(VersionedModel):
     quiet_hours_start: time | None = None
     quiet_hours_end: time | None = None
     timezone: str | None = None
+    high_contrast: bool = False
+    font_scale: int = Field(default=100, ge=100, le=200)  # percent of the normal text size
+    notify_direct: bool = True
+    notify_circle: bool = True
+    notify_announcements: bool = True
+    notify_satsang: bool = True
 
 
 class UserSettingsUpdate(VersionedModel):
@@ -61,9 +83,16 @@ class UserSettingsUpdate(VersionedModel):
     quiet_hours_end: time | None = None
     timezone: str | None = Field(default=None, min_length=1)
 
+    high_contrast: StrictBool | None = None
+    font_scale: StrictInt | None = Field(default=None, ge=100, le=200)
+    notify_direct: StrictBool | None = None
+    notify_circle: StrictBool | None = None
+    notify_announcements: StrictBool | None = None
+    notify_satsang: StrictBool | None = None
+
     @model_validator(mode="after")
-    def _the_two_required_fields_cannot_be_cleared(self) -> UserSettingsUpdate:
-        for field in ("preferred_language", "tts_on"):
+    def _required_fields_cannot_be_cleared(self) -> UserSettingsUpdate:
+        for field in _NOT_CLEARABLE:
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be cleared (omit it to leave it unchanged)")
         return self
