@@ -34,7 +34,6 @@ from pydantic import Field, StrictBool, StrictInt, model_validator
 from contracts.chat.common import VersionedModel
 from contracts.chat.renderings import LANGUAGE_PATTERN
 
-
 _NOT_CLEARABLE = (
     "preferred_language",
     "tts_on",
