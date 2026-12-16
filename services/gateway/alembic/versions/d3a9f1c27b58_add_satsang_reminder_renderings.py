@@ -1,12 +1,13 @@
 """add satsang_reminder_renderings: a satsang reminder, per language
 
 Revision ID: d3a9f1c27b58
-Revises: 8e3234dc9fc8
+Revises: e5b8c3a1d704
 Create Date: 2026-10-14 00:00:00.000000
 
 One row per (satsang, language): the reminder's text in that language and, when speech was made, its
-audio (a media object). Follows bc32cd718b80 (the sessions table), which it references; there is
-still one head.
+audio (a media object). References bc32cd718b80 (the sessions table). Written after 8e3234dc9fc8; it now
+follows e5b8c3a1d704 (the questions tables), `main`'s head when it was last re-pointed: whichever of the
+open migrations merges later is re-pointed again, and `alembic heads` must print one.
 """
 
 from collections.abc import Sequence
@@ -17,7 +18,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "d3a9f1c27b58"
-down_revision: str | Sequence[str] | None = "8e3234dc9fc8"
+down_revision: str | Sequence[str] | None = "e5b8c3a1d704"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
