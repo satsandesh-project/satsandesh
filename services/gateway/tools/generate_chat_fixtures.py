@@ -46,6 +46,15 @@ def _write(filename: str, instance: BaseModel) -> None:
 def main() -> None:
     FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
 
+    _write(
+        "metrics_out.json",
+        MetricsOut(
+            generated_at="2026-12-16T09:00:00Z",
+            healthy=False,
+            metrics=[Metric(key="queue_depth", status="amber", value=9)],
+        ),
+    )
+
     _write("exemplar_create.json", ExemplarCreate(message_id=_CLIENT_MSG_ID))
     _write(
         "exemplar_out.json",
