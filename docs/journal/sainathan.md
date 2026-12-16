@@ -848,3 +848,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-15, exemplar matching:** after review, Claude Code removed the near match (added words were released); only the same words match now.
 
+
+**2026-12-15, elder settings contract:** Claude Code added display and notification fields to /me/settings and the mock; version 0.17.0 (0.13-0.16 are in open PRs).
