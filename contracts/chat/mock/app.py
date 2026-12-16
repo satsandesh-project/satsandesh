@@ -42,6 +42,7 @@ from contracts.chat.mock.admin_org import router as admin_org_router
 from contracts.chat.mock.claims import router as claims_router
 from contracts.chat.mock.exemplars import build_router as build_exemplars_router
 from contracts.chat.mock.karaoke import router as karaoke_router
+from contracts.chat.mock.push import router as push_router
 from contracts.chat.mock.rooms import router as rooms_router
 from contracts.chat.mock.satsang import router as satsang_router
 from contracts.chat.moderation import (
@@ -63,6 +64,7 @@ app = FastAPI(title="SatSandesh Chat — Mock Gateway", version="0.1.0")
 # Organisation admin routes (`/admin/*`): their own module, one line here.
 app.include_router(admin_org_router)
 app.include_router(claims_router)
+app.include_router(push_router)
 app.include_router(rooms_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
