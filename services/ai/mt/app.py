@@ -13,7 +13,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from contracts.ai.common import DegradedMode
+from contracts.ai.common import DegradedMode, DegradedReason
 from contracts.ai.errors import ErrorCode, PipelineError
 from contracts.ai.language import LanguageCode
 from contracts.ai.pivot import PivotRequest, PivotResponse
@@ -30,6 +30,10 @@ engine = MtEngine(
     device=settings.device,
     num_beams=settings.num_beams,
     max_length=settings.max_length,
+    max_new_tokens_ratio=settings.max_new_tokens_ratio,
+    max_new_tokens_margin=settings.max_new_tokens_margin,
+    no_repeat_ngram_size=settings.no_repeat_ngram_size,
+    repeat_min_repeats=settings.repeat_min_repeats,
 )
 
 # Contract doesn't say what pivot_text should be when source_language is
@@ -145,10 +149,20 @@ async def pivot(request: PivotRequest) -> PivotResponse | JSONResponse:
         result.postprocess_duration_ms,
     )
 
+    # A repeated phrase is reported through the existing `degraded` field, not a new one
+    # (contract unchanged). DegradedReason has no repetition member, so reason stays NONE
+    # and `detail` carries the signal; the gateway does not read pivot's `degraded`.
+    degraded = DegradedMode.ok()
+    if result.repeated_phrase is not None:
+        logger.warning("pivot output looks like a decoder loop (repeated phrase detected)")
+        degraded = DegradedMode(
+            active=True, reason=DegradedReason.NONE, detail="repetition_detected"
+        )
+
     return PivotResponse(
         pivot_text=result.text,
         source_language=request.source_language,
         model_version=engine.model_version,
         duration_ms=result.total_duration_ms,
-        degraded=DegradedMode.ok(),
+        degraded=degraded,
     )

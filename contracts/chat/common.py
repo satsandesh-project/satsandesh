@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.15.0"
+CONTRACTS_VERSION = "0.18.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -13,11 +13,11 @@ independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
 
-0.12.0 -> 0.15.0 (Week 11): new payloads for a listener's question to the speaker during a live
+0.17.0 -> 0.18.0 (Week 11): new payloads for a listener's question to the speaker during a live
 satsang (contracts/chat/satsang.py, `/sessions/{id}/questions*`): `QuestionCreate`, `QuestionOut`,
 `QuestionList`, `QuestionAskerOut`, `QuestionAskerList` and their status types. No existing payload
-changed. The number skips 0.13.0 and 0.14.0 on purpose: M1's karaoke PRs (#190, #205) hold
-them, and two PRs must not claim one number for different shapes.
+changed. 0.13.0 to 0.15.0 were passed over: #216 and #221 merged first with 0.16.0 and 0.17.0, and a
+version never goes back.
 
 0.11.0 -> 0.12.0 (Week 11): new payloads for bhajan karaoke sessions
 (contracts/chat/karaoke.py, `/karaoke/*`). No existing payload changed.
@@ -65,6 +65,9 @@ and DECISIONS.md #16.
 
 0.4.0 -> 0.5.0 (Week 7): new payloads for `GET/PATCH /me/settings`
 (contracts/chat/users.py). No existing payload changed.
+0.12.0 -> 0.16.0: exemplars (contracts/chat/exemplars.py). 0.13-0.15 are taken by open PRs.
+
+0.16.0 -> 0.17.0: display and notification fields on /me/settings.
 """
 
 

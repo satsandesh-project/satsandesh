@@ -21,6 +21,7 @@ from contracts.chat.circles import (
 from contracts.chat.common import AudioFormat, MediaRef, MessageKind, MessageStatus, TargetType
 from contracts.chat.envelope import SyncBatch, SyncRequest
 from contracts.chat.errors import ErrorCode, ErrorPayload
+from contracts.chat.exemplars import ExemplarCreate, ExemplarOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.renderings import Rendering, RenderingDegradedReason
@@ -44,6 +45,19 @@ def _write(filename: str, instance: BaseModel) -> None:
 
 def main() -> None:
     FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
+
+    _write("exemplar_create.json", ExemplarCreate(message_id=_CLIENT_MSG_ID))
+    _write(
+        "exemplar_out.json",
+        ExemplarOut(
+            id=_CLIENT_MSG_ID,
+            text="Kill the ego and surrender completely",
+            label="A_DEVOTIONAL",
+            added_by=_CLIENT_MSG_ID,
+            active=True,
+            created_at="2026-12-14T09:00:00Z",
+        ),
+    )
 
     _write(
         "message_in.json",
@@ -178,9 +192,12 @@ def main() -> None:
             quiet_hours_start="22:00:00",
             quiet_hours_end="07:00:00",
             timezone="Asia/Kolkata",
+            high_contrast=True,
+            font_scale=150,
+            notify_circle=False,
         ),
     )
-    # The body the elder app sends: all four fields, times as "HH:MM:SS".
+    # Every field a PATCH can carry, times as "HH:MM:SS" (the elder app's card sends the first four).
     _write(
         "user_settings_update.json",
         UserSettingsUpdate(
@@ -188,6 +205,12 @@ def main() -> None:
             tts_on=False,
             quiet_hours_start="22:00:00",
             quiet_hours_end="07:00:00",
+            high_contrast=True,
+            font_scale=150,
+            notify_direct=True,
+            notify_circle=False,
+            notify_announcements=True,
+            notify_satsang=True,
         ),
     )
 
