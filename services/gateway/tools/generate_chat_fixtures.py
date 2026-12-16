@@ -24,6 +24,7 @@ from contracts.chat.errors import ErrorCode, ErrorPayload
 from contracts.chat.exemplars import ExemplarCreate, ExemplarOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
+from contracts.chat.metrics import Metric, MetricsOut
 from contracts.chat.renderings import Rendering, RenderingDegradedReason
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
 from pydantic import BaseModel
