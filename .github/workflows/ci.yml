@@ -178,7 +178,49 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m pytest tests/ -q
 
+  elder-app-tests:
+    # The elder client (clients/elder-app/, Reflex). Same gap as the jobs above: root testpaths never
+    # reached it, so its tests ran only on a developer's laptop. No database and no gateway: the tests
+    # build the pages and drive the state classes in-process. Some of them run the pages' browser
+    # scripts for real in Node (the satsang admin page's, the chat script's under jsdom), and a test
+    # that cannot find Node or jsdom SKIPS rather than fails -- on a laptop that is kind, in CI it
+    # would be a green run that tested nothing. So Node and jsdom are installed here and the run
+    # fails if anything was skipped.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node
+        # jsdom 31 needs Node ^22.22.2 or ^24.15.0.
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install elder-app dependencies
+        working-directory: clients/elder-app
+        run: pip install -r requirements.txt pytest
+
+      - name: Install jsdom (outside the repo; the tests find it through JSDOM_DIR)
+        run: npm install --prefix "$RUNNER_TEMP/jsdom" jsdom@31.0.1
+
+      - name: Run elder-app tests
+        working-directory: clients/elder-app
+        env:
+          JSDOM_DIR: ${{ runner.temp }}/jsdom/node_modules
+        run: |
+          set -o pipefail
+          python -m pytest tests/ -q -rs 2>&1 | tee "$RUNNER_TEMP/elder-app-tests.log"
+          if grep -q "^SKIPPED" "$RUNNER_TEMP/elder-app-tests.log"; then
+            echo "::error::an elder-app test was skipped, so it did not run (Node or jsdom missing?)"
+            exit 1
+          fi
+
   # Branch protection currently requires `lint-and-test` only. gateway-tests,
-  # ai-tests and console-tests need adding to the required status checks by the repo admin
+  # ai-tests, console-tests and elder-app-tests need adding to the required status checks by the repo admin
   # (satsandesh-project) -- otherwise a red run here does not block a merge.
   # Tracked in docs/journal/sainathan.md, 2026-09-22.
