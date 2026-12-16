@@ -15,6 +15,7 @@ import math
 import os
 import re
 import struct
+import sys
 import uuid
 import wave
 from datetime import datetime, timezone
@@ -39,6 +40,7 @@ from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.mock.admin_org import router as admin_org_router
 from contracts.chat.mock.claims import router as claims_router
+from contracts.chat.mock.exemplars import build_router as build_exemplars_router
 from contracts.chat.mock.karaoke import router as karaoke_router
 from contracts.chat.mock.rooms import router as rooms_router
 from contracts.chat.mock.satsang import router as satsang_router
@@ -673,3 +675,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         # Normal control flow, not an error — same reasoning as
         # services/gateway/app/ws.py.
         pass
+
+
+# Last: it uses the moderator check and the queue defined above.
+app.include_router(build_exemplars_router(sys.modules[__name__]))
