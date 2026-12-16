@@ -59,6 +59,9 @@ and DECISIONS.md #16.
 
 0.4.0 -> 0.5.0 (Week 7): new payloads for `GET/PATCH /me/settings`
 (contracts/chat/users.py). No existing payload changed.
+0.12.0 -> 0.16.0: exemplars (contracts/chat/exemplars.py). 0.13-0.15 are taken by open PRs.
+
+0.16.0 -> 0.17.0: display and notification fields on /me/settings.
 """
 
 

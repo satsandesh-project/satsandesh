@@ -237,3 +237,21 @@ the default needs a labelled en/hi/te set run through both modes.
 - The page language is client-only and independent of the speaker language. All page text is in `static/i18n/{en,te,hi}.json`; te/hi are unreviewed and listed in `NEEDS_NATIVE_REVIEW.md`.
 
 **Not decided:** the product English voice (licence and voice choice); whether the launcher should default to starting five processes on a machine with less than ~8 GB free (the demo measured about 5.5 GB working set).
+
+
+## 16. MT pivot: bounded output length, n-gram repeat block, and a repetition flag
+
+**Context:** on a garbled Telugu ASR transcript of 192 characters, `/v1/pivot` returned 651 characters in which one phrase repeated until the generation cap (a decoder loop). That call took 13.8 s to 22.5 s on two runs, against 6.2 s to 6.5 s for a 138-character input, which inflates the Telugu p90. The old call used `max_length=256` for generation, `num_beams=5` and no repetition control.
+
+**Decisions** (all in `services/ai/mt/`, contract unchanged):
+- Output cap: `max_new_tokens = min(MT_MAX_LENGTH, ceil(input_tokens x MT_MAX_NEW_TOKENS_RATIO) + MT_MAX_NEW_TOKENS_MARGIN)`, defaults 2.0 and 16, replacing the fixed `max_length` in `generate()`.
+- `no_repeat_ngram_size`, env `MT_NO_REPEAT_NGRAM_SIZE`, default 8 (0 = off). 4 was tried first and changed 4 of the 20 FLORES sample outputs (legitimate repeats such as "men's Standing Super-G" were blocked), so it was softened; 8 changed none of the 20 and ended the loop on the garbled input.
+- Post-check `find_repeated_phrase` (`guards.py`): a phrase of 1 to 8 words repeated back to back `MT_REPEAT_MIN_REPEATS` (default 3; a single word needs one more) times. A hit is reported through the existing `degraded` field: `active=true`, `reason=none`, `detail="repetition_detected"`. `DegradedReason` has no repetition member and adding one is a contract change, so `reason` stays `none`. The text is not altered. The gateway does not read pivot's `degraded` today.
+
+**Not verified:**
+- Translation correctness. The English before and after was compared by eye on the author's machine only, not by a bilingual reader, so "better" is not established; only "no longer loops" and "the 20 FLORES outputs did not change" are.
+- Real clip text is not in the repo; the tests use a synthetic repeated phrase and a mocked model.
+- The ratio of 2.0 is a guess for Telugu and Hindi into English, checked on three inputs and 20 sentences, not tuned on a corpus. A long, valid translation that needs more than 2x the input tokens would be cut short.
+- Speed: the one garbled input went from 22.5 s to 4.5 s (older run 13.8 s), but this is single runs on one machine, not a latency measurement.
+
+**Not decided:** whether the gateway should act on `repetition_detected` (retry, drop the pivot, or hold the message); a dedicated `DegradedReason` for it (contract change).
