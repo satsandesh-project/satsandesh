@@ -18,6 +18,7 @@ from app.karaoke import router as karaoke_router
 from app.livekit_webhook import router as livekit_webhook_router
 from app.media import router as media_router
 from app.messages import router as messages_router
+from app.metrics import router as metrics_router
 from app.models import User
 from app.moderation import router as moderation_router
 from app.onboarding import router as onboarding_router
@@ -120,6 +121,7 @@ app.include_router(rooms_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
 app.include_router(exemplars_router)
+app.include_router(metrics_router)
 app.include_router(livekit_webhook_router)
 
 
