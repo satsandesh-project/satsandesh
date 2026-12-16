@@ -26,8 +26,8 @@ Three things worth knowing:
   member of the circle; `can_post_to_circle` is deliberately not used, the
   site-admin check above is the authorisation.
 - The site must keep at least one admin: demoting the last one is a 409. The
-  first admin cannot come from the API, so `python -m app.admin_org --promote
-  <user_id>` makes them (and logs it).
+  first admin cannot come from the API, so `python -m app.admin_org --create
+  "<name>"` makes one, or `--promote <user_id>` promotes an existing user (both logged).
 """
 
 from __future__ import annotations
@@ -58,6 +58,7 @@ from contracts.chat.admin_org import (
     AdminUserList,
     AdminUserOut,
     AdminUserRoleUpdate,
+    SiteRole,
 )
 from contracts.chat.circles import CircleKind
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -624,21 +625,43 @@ def promote_to_admin(session: Session, user_id: uuid.UUID) -> DbUser:
     return user
 
 
+def create_first_admin(session: Session, name: str, *, preferred_language: str = "en") -> DbUser:
+    """Make a new user who is the site's admin, so a new installation needs no SQL.
+    Raises ValueError for a name or language `POST /admin/users` would refuse.
+    The caller commits."""
+    body = AdminUserCreate(
+        name=name.strip(), preferred_language=preferred_language, role=SiteRole.ELDER
+    )
+    if body.preferred_language not in _supported_languages():
+        raise ValueError(f"unsupported language {preferred_language!r}")
+    user = DbUser(name=body.name, preferred_language=body.preferred_language, role=body.role.value)
+    session.add(user)
+    session.flush()
+    return promote_to_admin(session, user.id)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Make an existing user the site's admin.")
-    parser.add_argument("--promote", type=uuid.UUID, required=True, metavar="USER_ID")
+    who = parser.add_mutually_exclusive_group(required=True)
+    who.add_argument("--promote", type=uuid.UUID, metavar="USER_ID")
+    who.add_argument("--create", metavar="NAME", help="make a new admin with this name")
+    parser.add_argument("--language", default="en", help="language of a new admin (with --create)")
     args = parser.parse_args(argv)
     session = SessionLocal()
     try:
-        user = promote_to_admin(session, args.promote)
+        if args.create is not None:
+            user = create_first_admin(session, args.create, preferred_language=args.language)
+        else:
+            user = promote_to_admin(session, args.promote)
         session.commit()
-    except LookupError as exc:
+    except (LookupError, ValueError) as exc:
         session.rollback()
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
         session.close()
     print(f"{user.name} ({user.id}) is now an admin.")
+    print(f"Signed token: python -m app.tokens {user.id}")
     return 0
 
 
