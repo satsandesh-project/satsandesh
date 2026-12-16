@@ -17,7 +17,8 @@ Three things worth knowing:
 
 - Creating a user creates the `users` row now (the invite flow creates it only on
   activation), so the admin can set a role and circles at once. The response
-  carries a signed session token for the new user.
+  carries a signed session token for the new user. The safer hand-over is a single-use
+  claim (`POST /admin/users/{id}/claim`, app/db/claims.py): a code worth nothing once used.
 - An announcement is an ordinary message authored by the admin in an
   `announcement` circle, created and delivered the way `POST /messages` does it
   (pipeline when enabled, then fan-out and push) but with no undo window -- an
@@ -25,8 +26,8 @@ Three things worth knowing:
   member of the circle; `can_post_to_circle` is deliberately not used, the
   site-admin check above is the authorisation.
 - The site must keep at least one admin: demoting the last one is a 409. The
-  first admin cannot come from the API, so `python -m app.admin_org --promote
-  <user_id>` makes them (and logs it).
+  first admin cannot come from the API, so `python -m app.admin_org --create
+  "<name>"` makes one, or `--promote <user_id>` promotes an existing user (both logged).
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ from contracts.chat.admin_org import (
     AdminCircleMembers,
     AdminCircleOut,
     AdminCircleUpdate,
+    AdminClaimOut,
     AdminMemberAdd,
     AdminMemberOut,
     AdminMemberRoleUpdate,
@@ -56,6 +58,7 @@ from contracts.chat.admin_org import (
     AdminUserList,
     AdminUserOut,
     AdminUserRoleUpdate,
+    SiteRole,
 )
 from contracts.chat.circles import CircleKind
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -70,6 +73,7 @@ from app.config import get_settings
 from app.cursors import decode_cursor, encode_cursor
 from app.db.admin_actions import list_admin_actions, record_admin_action
 from app.db.base import SessionLocal, get_db
+from app.db.claims import issue_claim
 from app.db.models import Circle, Membership
 from app.db.models import User as DbUser
 from app.db.repository import add_member, create_circle, create_message_with_created_flag
@@ -289,6 +293,28 @@ def reissue_token(
     )
     db.commit()
     return AdminTokenOut(user_id=str(user.id), access_token=issue_token(user.id))
+
+
+@router.post("/users/{user_id}/claim", response_model=AdminClaimOut, status_code=201)
+def issue_sign_in_claim(
+    user_id: str,
+    admin: DbUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AdminClaimOut:
+    """A single-use code for that person's device to sign in with (`POST /onboarding/claim`),
+    replacing any earlier one; see app/db/claims.py. Logged without the code or its hash."""
+    user = _get_user_or_404(db, user_id)
+    code, expires_at = issue_claim(db, user.id)
+    record_admin_action(
+        db,
+        admin_id=admin.id,
+        action=AdminActionKind.USER_ISSUE_CLAIM.value,
+        target_type="user",
+        target_id=user.id,
+        expires_at=expires_at.isoformat(),
+    )
+    db.commit()
+    return AdminClaimOut(user_id=str(user.id), claim_code=code, expires_at=expires_at)
 
 
 # --- circles ----------------------------------------------------------------------
@@ -599,21 +625,43 @@ def promote_to_admin(session: Session, user_id: uuid.UUID) -> DbUser:
     return user
 
 
+def create_first_admin(session: Session, name: str, *, preferred_language: str = "en") -> DbUser:
+    """Make a new user who is the site's admin, so a new installation needs no SQL.
+    Raises ValueError for a name or language `POST /admin/users` would refuse.
+    The caller commits."""
+    body = AdminUserCreate(
+        name=name.strip(), preferred_language=preferred_language, role=SiteRole.ELDER
+    )
+    if body.preferred_language not in _supported_languages():
+        raise ValueError(f"unsupported language {preferred_language!r}")
+    user = DbUser(name=body.name, preferred_language=body.preferred_language, role=body.role.value)
+    session.add(user)
+    session.flush()
+    return promote_to_admin(session, user.id)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Make an existing user the site's admin.")
-    parser.add_argument("--promote", type=uuid.UUID, required=True, metavar="USER_ID")
+    who = parser.add_mutually_exclusive_group(required=True)
+    who.add_argument("--promote", type=uuid.UUID, metavar="USER_ID")
+    who.add_argument("--create", metavar="NAME", help="make a new admin with this name")
+    parser.add_argument("--language", default="en", help="language of a new admin (with --create)")
     args = parser.parse_args(argv)
     session = SessionLocal()
     try:
-        user = promote_to_admin(session, args.promote)
+        if args.create is not None:
+            user = create_first_admin(session, args.create, preferred_language=args.language)
+        else:
+            user = promote_to_admin(session, args.promote)
         session.commit()
-    except LookupError as exc:
+    except (LookupError, ValueError) as exc:
         session.rollback()
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
         session.close()
     print(f"{user.name} ({user.id}) is now an admin.")
+    print(f"Signed token: python -m app.tokens {user.id}")
     return 0
 
 

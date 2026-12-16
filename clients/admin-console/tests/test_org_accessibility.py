@@ -83,6 +83,7 @@ def test_the_buttons_repeated_down_a_list_say_whose_they_are() -> None:
     _, members_page = _render(members.members_page)
     _, circles_page = _render(circles.circles_page)
     assert '"Role of "' in members_page
+    assert '"Sign-in QR for "' in members_page
     assert '"Open "' in circles_page
     assert '"Remove "' in circles_page
     assert '"Yes, take "' in circles_page and '"No, keep "' in circles_page
