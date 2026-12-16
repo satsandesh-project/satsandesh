@@ -123,6 +123,7 @@ from app.config import get_settings
 from app.db.base import get_db
 from app.db.models import User as DbUser
 from app.db.satsang import SatsangSession
+from app.db.satsang_questions import end_satsang_questions
 from app.models import User
 from app.satsang_reminder import enqueue_reminder
 from app.tokens import looks_like_jwt
@@ -391,6 +392,7 @@ def end_session(
         raise HTTPException(status_code=409, detail=f"a {row.status} satsang cannot be ended")
     row.status = "ended"
     row.ended_at = _now()
+    end_satsang_questions(db, row.id)  # same transaction: open questions become unanswered
     db.commit()
     logger.info("satsang %s ended by a moderator", row.id)
     return _admin_view(row, _names(db, {row.speaker_user_id}))
@@ -529,6 +531,7 @@ def _on_done(db: Session, name: str | None, key: str | None) -> JSONResponse:
         raise HTTPException(status_code=409, detail=f"this satsang is {row.status}")
     row.status = "ended"
     row.ended_at = _now()
+    end_satsang_questions(db, row.id)  # same transaction: open questions become unanswered
     db.commit()
     logger.info("satsang %s ended (publisher stopped)", row.id)
     return JSONResponse({"status": "ended"})

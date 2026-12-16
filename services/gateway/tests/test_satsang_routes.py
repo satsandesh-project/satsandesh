@@ -313,6 +313,9 @@ def test_no_get_route_under_sessions_returns_a_key(client, db_session, admin, sw
     )
     assert gets, "no GET found under /sessions: this test would be checking nothing"
     assert "/sessions/{session_id}" in gets, "the single-satsang read is not being checked"
+    # A question's own routes need a real question to answer 200; they are walked, with one, in
+    # tests/test_satsang_questions_routes.py::test_no_get_route_under_a_satsangs_questions_...
+    gets = [p for p in gets if "{question_id}" not in p]
     for path in gets:
         resp = client.get(path.replace("{session_id}", made.session.id), headers=_as(admin))
         assert resp.status_code == 200, (path, resp.text)
