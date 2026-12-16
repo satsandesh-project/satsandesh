@@ -6,7 +6,7 @@ in the circles ticked.
 
 Signing someone in on their phone is the "Sign-in QR" button beside their name:
 a single-use claim (`POST /admin/users/{id}/claim`, contracts/chat/claims.py),
-drawn as a QR of `<elder app>/#claim=<code>`. The code works once, for 7 days,
+drawn as a QR of `<elder app>/claim#claim=<code>`. The code works once, for 7 days,
 and a new one cancels the old; the console keeps it only while the QR is on
 screen (hidden, or the page opened again, and it is gone) and never puts it in a
 message. The app's address comes from `CONSOLE_ELDER_APP_URL`; without it no code
@@ -189,7 +189,7 @@ class MembersState(rx.State):
         except SourceError as exc:
             self._say(f"No sign-in QR was made — {exc}", error=True)
             return
-        link = f"{app}/#claim={claim.claim_code}"
+        link = f"{app}/claim#claim={claim.claim_code}"
         self.claim_user_id = user_id
         self.claim_name = name
         self.claim_link = link

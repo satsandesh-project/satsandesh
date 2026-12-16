@@ -705,6 +705,31 @@ message appears, no sideways scroll.
 
 **Where it ran:** local.
 
+## 2026-12-10 — The single-use sign-in claim, gateway half (contract #141, 0.8.0)
+
+**Asked for:** the gateway side of the single-use claim both #132 reviewers asked for, so a QR can hand
+a person their account without being a 30-day password on paper: `POST /admin/users/{id}/claim` and
+`POST /onboarding/claim`, to the contract and mock already on `main`.
+
+**Produced:** `app/db/claims.py` (the `member_claims` table, `issue_claim`, `redeem_claim`), migration
+`1c97d27487b6` after `8e3234dc9fc8`, the issue route in `app/admin_org.py` (audited as
+`user.issue_claim`, without the code or its hash) and the redeem route in `app/onboarding.py` (already
+routed by Caddy as `/onboarding*`, so no `main.py` or Caddyfile edit). `tests/test_claims.py`, 13 tests,
+and the claim route added to `test_admin_org.py`'s every-route list for its 401/403 cases.
+
+**Decided differently:** one row per person (`user_id` as the key) and an upsert, rather than a row per
+code with "used"/"voided" flags: a new code replaces the old one in one statement, two admins issuing at
+once cannot leave two live codes, and a redeemed code's row is simply gone (`DELETE ... RETURNING`, as
+`invites` does). Plain SHA-256 is enough because the code is 32 random bytes. Expired rows are cleared
+when any code is issued, not by a sweeper.
+
+**Verified by:** a throwaway local Postgres 16 with the migration applied, reversed and reapplied: the 13
+claim tests, including two redemptions racing on two sessions (the second waits on the row lock, then
+gets nothing); 1,288 gateway tests pass. 4 job-queue tests fail locally, the Windows clock flake: on
+unchanged `main` the same files fail 6–10 per run here. CI on Linux decides.
+
+**Where it ran:** local.
+
 ## 2026-12-10 — Sign-in QR on the console's Members page (the claim's console half)
 
 **Asked for:** the console side of the single-use sign-in claim: a button per person that shows a QR an
@@ -809,3 +834,9 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Updated 2026-12-11:** after #202, #197 and #201 merged, the status says the console can be deployed but is not running anywhere, that only the console's half of single-use sign-in is in, and (Veerendra's correction) that a reminder is on `main`, English-only and reaching no phone yet.
 
 **Where it ran:** local.
+
+**2026-12-14, first admin without SQL:** Claude Code added `python -m app.admin_org --create` with tests and updated DEPLOY.md.
+
+**2026-12-14, console QR to /claim:** Claude Code pointed the sign-in QR at `<elder app>/claim`; merge after the elder `/claim` page.
+
+**2026-12-14, elder /claim page:** Claude Code wrote `pages/claim.py` and its tests; it stores the member id (not the token), so legacy auth only; needs #196; Telugu/Hindi unread by a native reader; not tried in a real browser.
