@@ -338,7 +338,7 @@ def test_send_push_one_dead_subscription_does_not_block_the_users_other_devices(
     assert {s.endpoint for s in remaining} == {alive.endpoint}
 
 
-@pytest.mark.parametrize("given, sent", [({}, 86400), ({"ttl": 1800}, 1800)])
+@pytest.mark.parametrize("given, sent", [({}, 3600), ({"ttl": 1800}, 1800)])
 def test_a_push_waits_for_a_phone_that_is_not_reachable_right_now(
     db_session, monkeypatch, given, sent
 ):

@@ -102,8 +102,10 @@ def is_quiet_hours(
 # answered in 0.3 to 0.9 s (FCM, 3 runs).
 PUSH_TIMEOUT_S = (3.0, 5.0)
 # How long the push service keeps a message for a phone it cannot reach right now. The library's own
-# default is 0, "now or never", which loses every push to a sleeping or offline phone.
-DEFAULT_TTL_S = 24 * 60 * 60
+# default is 0, "now or never", which loses every push to a sleeping or offline phone. An hour: a chat
+# message older than that is not worth a buzz (a phone shows it as "New message" with no age). A caller
+# that knows better says so: the satsang reminder asks for "until the satsang starts".
+DEFAULT_TTL_S = 60 * 60
 
 
 def send_push(

@@ -50,9 +50,9 @@
   }
 
   function sameKey(subscription, wanted) {
-    var held = subscription.options && subscription.options.applicationServerKey;
-    if (!held) return true; // a browser that does not say: leave the subscription alone
-    var bytes = new root.Uint8Array(held);
+    var keyHeld = subscription.options && subscription.options.applicationServerKey;
+    if (!keyHeld) return true; // a browser that does not say: leave the subscription alone
+    var bytes = new root.Uint8Array(keyHeld);
     if (bytes.length !== wanted.length) return false;
     for (var i = 0; i < wanted.length; i++) if (bytes[i] !== wanted[i]) return false;
     return true;
@@ -88,9 +88,9 @@
           wanted = keyBytes(body.public_key);
           return registration.pushManager
             .getSubscription()
-            .then(function (held) {
-              if (held && sameKey(held, wanted)) return held;
-              var gone = held ? held.unsubscribe() : Promise.resolve();
+            .then(function (existing) {
+              if (existing && sameKey(existing, wanted)) return existing;
+              var gone = existing ? existing.unsubscribe() : Promise.resolve();
               return gone.then(function () {
                 return registration.pushManager.subscribe({
                   userVisibleOnly: true,
@@ -136,8 +136,8 @@
       .then(function (registration) {
         return registration ? registration.pushManager.getSubscription() : null;
       })
-      .then(function (held) {
-        return held ? tellGateway(held) : "off";
+      .then(function (existing) {
+        return existing ? tellGateway(existing) : "off";
       })
       .then(set, function () {
         set("off");
