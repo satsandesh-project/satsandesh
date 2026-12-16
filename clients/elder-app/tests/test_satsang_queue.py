@@ -149,6 +149,31 @@ def test_a_queue_that_is_not_yours_and_a_token_that_is_no_good(status, detail):
     assert out["results"][0]["ok"] is False and out["results"][0]["detail"] == detail
 
 
+REFUSED = {"status": 401, "body": {"detail": "x"}}
+
+
+@pytest.mark.parametrize(
+    "script,before",
+    [
+        (js_load(), []),
+        (js_load(), [sessions((SID, "live"))]),
+        (js_answered(SID, Q1), []),
+        (js_play(SID, Q1), []),
+    ],
+    ids=["sessions", "queue", "answered", "play"],
+)
+def test_a_refused_token_does_not_stay_in_the_tab(script, before):
+    out = run_js([script], storage=TOKEN, fetches=[*before, REFUSED])
+    assert out["results"][0]["detail"] == "bad_token"
+    assert "satsang_speaker_token" not in out["store"]
+
+
+def test_a_late_refusal_does_not_throw_away_a_newer_sign_in():
+    newer = {"satsang_speaker_token": "tok-10"}
+    out = run_js([js_load()], storage=TOKEN, fetches=[{**REFUSED, "meanwhile": newer}])
+    assert out["store"] == newer
+
+
 def test_a_network_failure_is_said_not_raised():
     out = run_js([js_load()], storage=TOKEN, fetches=[{"throw": True}])
     assert out["results"][0]["ok"] is False and out["results"][0]["detail"] == "network"

@@ -147,6 +147,11 @@ const request = async (method, path) => {
         const resp = await fetch(GATEWAY + path, {
             method: method, headers: { Authorization: "Bearer " + token },
         });
+        // A refused token is not kept. Only the one that was refused: a late answer must not
+        // throw away a sign-in made since.
+        if (resp.status === 401 && sessionStorage.getItem(TOKEN_KEY) === token) {
+            sessionStorage.removeItem(TOKEN_KEY);
+        }
         const detail = resp.ok ? "" : resp.status === 401 ? "bad_token" : "server";
         return { ok: resp.ok, status: resp.status, detail: detail, resp: resp };
     } catch (e) {
