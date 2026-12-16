@@ -1,7 +1,7 @@
 """add exemplars: moderator-approved phrases the filter no longer holds
 
 Revision ID: a1e7c4d90b52
-Revises: d3a9f1c27b58
+Revises: c5e1d8a47b93
 """
 
 from collections.abc import Sequence
@@ -12,7 +12,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "a1e7c4d90b52"
-down_revision: str | Sequence[str] | None = "d3a9f1c27b58"
+down_revision: str | Sequence[str] | None = "c5e1d8a47b93"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
