@@ -34,6 +34,7 @@ import uuid
 
 import reflex as rx
 
+from admin_console.health import HEALTH_ROUTE, health_page
 from admin_console.org import register_org_pages
 from admin_console.org import ui as org_ui
 from admin_console.source import (
@@ -521,4 +522,5 @@ def index() -> rx.Component:
 
 app = rx.App(theme=rx.theme(appearance="light"))
 app.add_page(index, title="SatSandesh — Review queue")
+app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 register_org_pages(app)
