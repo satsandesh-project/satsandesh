@@ -68,3 +68,30 @@ def test_settings_are_per_user(client) -> None:
 
 def test_an_invalid_patch_is_422(client) -> None:
     assert client.patch("/me/settings", headers=_as("u"), json={"tts_on": None}).status_code == 422
+
+
+def test_display_and_notification_settings_have_defaults_and_round_trip(client) -> None:
+    who = _as(str(uuid.uuid4()))
+    out = client.get("/me/settings", headers=who).json()
+    assert (out["high_contrast"], out["font_scale"], out["notify_circle"]) == (False, 100, True)
+
+    change = {"high_contrast": True, "font_scale": 200, "notify_circle": False}
+    assert client.patch("/me/settings", headers=who, json=change).status_code == 200
+    again = client.get("/me/settings", headers=who).json()
+    assert {key: again[key] for key in change} == change
+    assert again["notify_direct"] is True
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"font_scale": 99},
+        {"font_scale": 201},
+        {"font_scale": "150"},
+        {"font_scale": None},
+        {"high_contrast": "yes"},
+        {"notify_satsang": None},
+    ],
+)
+def test_a_bad_display_or_notification_value_is_refused(client, body) -> None:
+    assert client.patch("/me/settings", headers=_as("x"), json=body).status_code == 422
