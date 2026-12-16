@@ -6,7 +6,7 @@ Create Date: 2026-10-16 00:00:00.000000
 
 One row per (satsang, user): the ledger that lets the reminder be sent without holding the satsang row
 locked, or a transaction open, while the push calls are made (OPEN_QUESTIONS #49). Follows
-d3a9f1c27b58 (the reminder renderings); there is still one head.
+c5e1d8a47b93 (display settings, #222), after d3a9f1c27b58 (the reminder renderings); one head.
 """
 
 from collections.abc import Sequence
