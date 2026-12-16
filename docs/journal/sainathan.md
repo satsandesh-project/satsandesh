@@ -835,8 +835,14 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **Where it ran:** local.
 
+**2026-12-14, exemplar contract:** Claude Code wrote `contracts/chat/exemplars.py` and its mock; version 0.16.0 (0.13-0.15 are in open PRs).
+
 **2026-12-14, first admin without SQL:** Claude Code added `python -m app.admin_org --create` with tests and updated DEPLOY.md.
 
 **2026-12-14, console QR to /claim:** Claude Code pointed the sign-in QR at `<elder app>/claim`; merge after the elder `/claim` page.
 
 **2026-12-14, elder /claim page:** Claude Code wrote `pages/claim.py` and its tests; it stores the member id (not the token), so legacy auth only; needs #196; Telugu/Hindi unread by a native reader; not tried in a real browser.
+
+**2026-12-15, elder settings contract:** Claude Code added display and notification fields to /me/settings and the mock; version 0.17.0 (0.13-0.16 are in open PRs).
+
+**2026-12-15, elder settings API:** Claude Code added the migration and the new fields on /me/settings with tests; quiet hours with equal times are refused; the notification switches are stored but push does not read them yet.
