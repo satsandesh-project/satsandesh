@@ -11,6 +11,10 @@ not exist. Why they matter now:
 - quiet hours (`quiet_hours_start/end` + `timezone`) have been READ by push
   (app/push.py's `is_quiet_hours`) since Month 1 with no way to be written.
 
+- display and notification settings (proposal 7.5: high contrast, text size 100-200%, and one
+  switch each for direct messages, circle messages, announcements and satsang reminders) are
+  stored here for the Settings page. Stored only: push does not read the four switches yet.
+
 Who may call it: any signed-in user, for THEMSELVES -- there is no id in the
 path, so there is no way to name someone else's settings.
 
@@ -39,7 +43,19 @@ router = APIRouter(tags=["users"])
 
 # The only fields a PATCH may touch. `contract_version` (which a client may
 # send) is deliberately not among them.
-_PATCHABLE = ("preferred_language", "tts_on", "quiet_hours_start", "quiet_hours_end", "timezone")
+_PATCHABLE = (
+    "preferred_language",
+    "tts_on",
+    "quiet_hours_start",
+    "quiet_hours_end",
+    "timezone",
+    "high_contrast",
+    "font_scale",
+    "notify_direct",
+    "notify_circle",
+    "notify_announcements",
+    "notify_satsang",
+)
 
 
 @lru_cache
@@ -72,12 +88,27 @@ def _out(db: Session, row: DbUser) -> UserSettingsOut:
     if row.tts_on is None:  # a server default not yet read back from a fresh INSERT
         db.refresh(row)
     return UserSettingsOut(
-        preferred_language=row.preferred_language,
-        tts_on=row.tts_on,
-        quiet_hours_start=row.quiet_hours_start,
-        quiet_hours_end=row.quiet_hours_end,
-        timezone=row.timezone,
+        **{
+            name: getattr(row, name)
+            for name in UserSettingsOut.model_fields
+            if name != "contract_version"
+        }
     )
+
+
+def _check_quiet_window(row: DbUser, update: UserSettingsUpdate) -> None:
+    """Equal start and end is an empty window that looks like a quiet one, so it is refused.
+    Judged on what the row WILL hold, so a PATCH that sends only one of the two is checked
+    against the other. One time alone is still allowed (push uses its default for the other)."""
+    sent = update.model_fields_set
+    if not sent & {"quiet_hours_start", "quiet_hours_end"}:
+        return
+    start = update.quiet_hours_start if "quiet_hours_start" in sent else row.quiet_hours_start
+    end = update.quiet_hours_end if "quiet_hours_end" in sent else row.quiet_hours_end
+    if start is not None and start == end:
+        raise HTTPException(
+            status_code=422, detail="quiet hours cannot start and end at the same time"
+        )
 
 
 @router.get("/me/settings", response_model=UserSettingsOut)
@@ -109,6 +140,8 @@ def patch_my_settings(
             status_code=422,
             detail=f"timezone {update.timezone!r} is not an IANA zone name (e.g. Asia/Kolkata)",
         )
+
+    _check_quiet_window(row, update)
 
     # Omitted -> untouched; present (including an explicit null) -> applied.
     for field in _PATCHABLE:
