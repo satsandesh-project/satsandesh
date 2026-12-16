@@ -1,4 +1,4 @@
-// The satsang listener's player: one global, `window.satsang` = { play, stop, status }.
+// The satsang listener's player: one global, `window.satsang` = { play, stop, finish, status }.
 // Plain JavaScript on purpose, so tests/test_satsang_player.py can run this very file under Node.
 //
 //   play()   Called by the big button's own DOM click handler, NOT through the Reflex server: iOS
@@ -6,10 +6,12 @@
 //            Reads the stream address from #satsang-audio's data-url, starts hls.js (or the browser's
 //            own HLS), and asks the element to play, all before it returns.
 //   stop()   Tears it all down and goes idle. A late event from a torn-down player changes nothing.
+//   finish() The satsang has ended: play out what has already arrived (the stream runs some seconds
+//            behind the speaker), then stop. Errors from the vanishing stream are ignored.
 //   status() { status, waiting_s, error_kind } and nothing else (no address, no counters). The page
 //            polls it; the words the elder reads are chosen in Python, from these three fields.
 //
-// status:  idle | connecting | playing | stalled | failed
+// status:  idle | connecting | playing | stalled | failed | finishing
 // error_kind (only when failed):
 //   unreachable  the stream never loaded before any sound. On a phone this is what an untrusted
 //                certificate (or no route) looks like, so the screen says so.
@@ -28,6 +30,10 @@
   var NETWORK_SLOW_RETRY_MS = 5000;
   var NATIVE_RETRY_MS = 3000;
   var HLS_TYPE = "application/vnd.apple.mpegurl";
+  var FINISH_CHECK_MS = 1000; // while finishing: is the sound still moving?
+  var FINISH_STILL_CHECKS = 3; // ... three times running it was not: that was the end
+  var FINISH_MAX_MS = 30000; // hls.js holds at most 30 s ahead: never run on past that
+  var FINISH_SLACK_S = 0.25; // less than this buffered is nothing left to hear
 
   var generation = 0; // bumped by every play() and stop(): an event from an older one is ignored
   var state = fresh("idle");
@@ -46,6 +52,7 @@
       netRetries: 0,
       mediaRetries: 0,
       retryPending: false,
+      finishing: false,
       hls: null,
       audio: null,
       listeners: [],
@@ -57,6 +64,7 @@
   }
 
   function status() {
+    if (state.finishing) return { status: "finishing", waiting_s: 0, error_kind: "" };
     var waiting = 0;
     if (state.status === "connecting") waiting = seconds(state.since);
     else if (state.status === "stalled" && state.stalledSince !== null) waiting = seconds(state.stalledSince);
@@ -117,7 +125,7 @@
   }
 
   function onHlsError(gen, data) {
-    if (gen !== generation || !data || !data.fatal) return; // non-fatal: hls.js absorbs it itself
+    if (gen !== generation || state.finishing || !data || !data.fatal) return; // non-fatal: hls.js absorbs it itself
     var types = root.Hls.ErrorTypes;
     var details = root.Hls.ErrorDetails;
     if (data.type === types.NETWORK_ERROR) {
@@ -181,7 +189,7 @@
     } else if (audio.canPlayType && audio.canPlayType(HLS_TYPE)) {
       // The browser's own HLS (Safari). Its media stack, not the page, fetches the stream.
       listen(audio, "error", function () {
-        if (gen !== generation) return;
+        if (gen !== generation || state.finishing) return;
         if (!state.everPlayed) return fail("unreachable");
         markStalled();
         scheduleRetry(gen, NATIVE_RETRY_MS, function () {
@@ -202,6 +210,32 @@
     }
   }
 
+  function buffered(audio) {
+    var ranges = audio.buffered;
+    return ranges && ranges.length ? ranges.end(ranges.length - 1) - audio.currentTime : 0;
+  }
+
+  function finish() {
+    if (state.finishing) return;
+    var audio = state.audio;
+    if (!audio || !state.everPlayed || state.status === "failed") return stop();
+    if (buffered(audio) <= FINISH_SLACK_S) return stop();
+    state.finishing = true;
+    var gen = generation;
+    var began = now();
+    var last = audio.currentTime;
+    var still = 0;
+    (function watch() {
+      root.setTimeout(function () {
+        if (gen !== generation) return;
+        still = audio.currentTime > last ? 0 : still + 1;
+        last = audio.currentTime;
+        if (still >= FINISH_STILL_CHECKS || now() - began >= FINISH_MAX_MS) return stop();
+        watch();
+      }, FINISH_CHECK_MS);
+    })();
+  }
+
   function stop() {
     var audio = state.audio;
     var active = audio || state.hls;
@@ -215,5 +249,5 @@
     state = fresh("idle");
   }
 
-  root.satsang = { play: play, stop: stop, status: status }; // window.satsang
+  root.satsang = { play: play, stop: stop, finish: finish, status: status }; // window.satsang
 })(typeof window !== "undefined" ? window : this);

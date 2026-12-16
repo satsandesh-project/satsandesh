@@ -571,6 +571,29 @@ def test_when_the_list_says_ended_while_it_is_stalled_the_player_is_stopped_and_
     assert event is not None and "satsang.stop" in script_of(event)
 
 
+@pytest.mark.parametrize("status, waiting", [("playing", 0), ("stalled", 5)])
+def test_when_it_ends_while_the_elder_is_listening_the_last_seconds_are_played(status, waiting):
+    s = listen()
+    s.after_load(loaded([item(SID, "live", -1)]))
+    s.after_status(player(status, waiting))
+    event = s.after_load(loaded([]))
+    assert "satsang.finish" in script_of(event)
+    assert (s.phase, s.show_stop, s.show_play) == ("playing", True, False)
+    s.after_load(loaded([]))  # the next refresh of the list changes nothing
+    s.after_status(player("finishing"))
+    assert (s.phase, s.show_stop) == ("playing", True)
+    s.after_status(player("idle"))
+    assert (s.phase, s.show_stop) == ("ended", False)
+
+
+def test_a_cancelled_satsang_stops_the_sound_at_once():
+    s = listen()
+    s.after_load(loaded([item(SID, "live", -1)]))
+    s.after_status(player("playing"))
+    event = s.after_load(loaded([item(SID, "cancelled", -1)]))
+    assert s.phase == "cancelled" and "satsang.stop" in script_of(event)
+
+
 def test_a_failed_refresh_of_the_list_does_not_cut_off_a_listener():
     s = listen()
     s.after_load(loaded([item(SID, "live", -1)]))

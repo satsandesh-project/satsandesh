@@ -25,6 +25,7 @@ import reflex as rx
 
 from elder_app.pages.satsang_common import (
     COLOR,
+    JS_FINISH,
     JS_STATUS,
     JS_STOP,
     LIST_EVERY_TICKS,
@@ -41,7 +42,8 @@ TITLE = "Satsang"
 FONT = "Mulish, 'Noto Sans Telugu', system-ui, sans-serif"
 
 _VALID_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
-_PLAYERS = {"idle", "connecting", "playing", "stalled", "failed"}
+_PLAYERS = {"idle", "connecting", "playing", "stalled", "failed", "finishing"}
+_WAITING_MAX_S = 30  # stalled this long, nothing is left in the buffer to play out
 
 _LISTENING = {
     "connecting",
@@ -141,8 +143,17 @@ class SatsangListenState(rx.State):
         else:
             self.load_state, self.load_error = "error", loaded["error"]
         self._show()
-        if self.phase in _OVER and self.player != "idle":
-            return self.stop()
+        if self.phase not in _OVER or self.player == "idle":
+            return None
+        heard = self.player == "playing" or (
+            self.player == "stalled" and self.waiting_s < _WAITING_MAX_S
+        )
+        if self.phase == "ended" and heard:
+            # the stream runs behind the speaker: the last words have not been heard yet (#52)
+            self.player = "finishing"
+            self._show()
+            return rx.call_script(JS_FINISH)
+        return self.stop()
         return None
 
     def after_status(self, raw: str):
