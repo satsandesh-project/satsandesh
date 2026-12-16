@@ -830,6 +830,12 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     least once" if the process dies between the two, which is the user's decision. (The Phase 2
     version renders before it takes the lock the second time, so only the sends remain inside it.)
     **Owner:** M2, Week 10. Raised in review on #170.
+47. **The admin page is a first cut.** It takes a pasted signed token (there is no login for an
+    administrator in the app, see #32), the speaker is a user id typed in because there is no user
+    directory to pick from, a speaker has no list of their own satsangs (they paste a session code
+    the administrator gives them), and it is in English only. The elder-app tests are not run by CI
+    (`.github/workflows/ci.yml` has no job for them), so they run on a developer's machine, and the
+    browser-script tests need Node. **Owner:** M2, Week 10 for the page; M1 for #32.
 48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
     `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
     listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
