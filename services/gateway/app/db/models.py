@@ -38,6 +38,7 @@ class User(Base):
         # the same vocabulary as Membership.role's per-circle role below,
         # different scope; see the schema doc's note on that.
         sa.CheckConstraint("role IN ('elder', 'moderator', 'admin')", name="ck_users_role"),
+        sa.CheckConstraint("font_scale BETWEEN 100 AND 200", name="ck_users_font_scale"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -63,6 +64,26 @@ class User(Base):
     # different states worth keeping distinguishable.
     quiet_hours_start: Mapped[time | None] = mapped_column(sa.Time)
     quiet_hours_end: Mapped[time | None] = mapped_column(sa.Time)
+    # Elder display and notification settings (proposal 7.5). A default for everyone, so a
+    # user who never opens the Settings page sees the app exactly as before.
+    high_contrast: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.false()
+    )
+    font_scale: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("100")
+    )
+    notify_direct: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.true()
+    )
+    notify_circle: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.true()
+    )
+    notify_announcements: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.true()
+    )
+    notify_satsang: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.true()
+    )
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
     )
