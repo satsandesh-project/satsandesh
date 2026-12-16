@@ -1,7 +1,7 @@
 """add display and notification settings to users
 
 Revision ID: c5e1d8a47b93
-Revises: e5b8c3a1d704
+Revises: d3a9f1c27b58
 Create Date: 2026-12-15 00:00:00.000000
 
 """
@@ -14,7 +14,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c5e1d8a47b93"
-down_revision: str | Sequence[str] | None = "e5b8c3a1d704"
+down_revision: str | Sequence[str] | None = "d3a9f1c27b58"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
