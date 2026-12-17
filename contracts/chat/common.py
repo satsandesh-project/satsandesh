@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.18.0"
+CONTRACTS_VERSION = "0.22.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -64,6 +64,14 @@ and DECISIONS.md #16.
 0.16.0 -> 0.17.0: display and notification fields on /me/settings.
 
 0.17.0 -> 0.18.0: GET /admin/metrics (contracts/chat/metrics.py).
+
+0.18.0 -> 0.21.0: REMOVED the bhajan rooms payloads (contracts/chat/rooms.py, `/rooms/*`,
+added in 0.9.0). Bhajan karaoke sessions (0.12.0) replace the live rooms; no client ever
+shipped against `/rooms/*`. No other payload changed. 0.19-0.20 are taken by open PRs.
+
+0.21.0 -> 0.22.0: new payloads for circle invites (contracts/chat/invites.py,
+`/admin/circles/{id}/invites`, `POST /circles/invites/redeem`). No existing
+payload changed.
 """
 
 
