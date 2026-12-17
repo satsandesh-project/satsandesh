@@ -846,3 +846,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-15, elder settings contract:** Claude Code added display and notification fields to /me/settings and the mock; version 0.17.0 (0.13-0.16 are in open PRs).
 
 **2026-12-15, elder settings API:** Claude Code added the migration and the new fields on /me/settings with tests; quiet hours with equal times are refused; the notification switches are stored but push does not read them yet.
+
+**2026-12-17, circle invite contract:** Claude Code wrote `contracts/chat/invites.py`, its mock and tests (#198); version 0.19.0 (0.18.0 is claimed by open PRs); no audit kinds yet, they come with the gateway's migration.
