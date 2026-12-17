@@ -39,7 +39,13 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
-from contracts.chat.exemplars import ExemplarCreate, ExemplarLabel, ExemplarOut, FalseHoldRate
+from contracts.chat.exemplars import (
+    ExemplarCreate,
+    ExemplarLabel,
+    ExemplarList,
+    ExemplarOut,
+    FalseHoldRate,
+)
 from contracts.chat.moderation import (
     ModerationAction,
     ModerationActorKind,
@@ -108,6 +114,10 @@ class QueueSource(Protocol):
 
     def false_hold_rate(self) -> FalseHoldRate: ...
 
+    def list_exemplars(self) -> ExemplarList: ...
+
+    def deactivate_exemplar(self, exemplar_id: uuid.UUID) -> ExemplarOut: ...
+
 
 class FixtureQueueSource:
     """Committed fixtures, mutated in memory. Nothing persists across a
@@ -129,6 +139,7 @@ class FixtureQueueSource:
     ) -> None:
         self.label = "Fixtures — not connected to a gateway"
         self._notices_delivered = notices_delivered
+        self._exemplars: dict[uuid.UUID, ExemplarOut] = {}
         self._dir = fixtures_dir or FIXTURES
         raw = json.loads((self._dir / "queue.json").read_text(encoding="utf-8"))
         # Validated against the contract on load: a drifted fixture is a
@@ -220,7 +231,7 @@ class FixtureQueueSource:
         item = self._items.get(message_id)
         if item is None or not item.pivot_text_en:
             raise ReviewConflict("this message is no longer waiting for review")
-        return ExemplarOut(
+        row = ExemplarOut(
             id=uuid.uuid4(),
             text=item.pivot_text_en,
             label=label,
@@ -229,6 +240,18 @@ class FixtureQueueSource:
             source_message_id=message_id,
             created_at=datetime.now(UTC),
         )
+        self._exemplars[row.id] = row
+        return row
+
+    def list_exemplars(self) -> ExemplarList:
+        return ExemplarList(items=list(reversed(self._exemplars.values())))
+
+    def deactivate_exemplar(self, exemplar_id: uuid.UUID) -> ExemplarOut:
+        row = self._exemplars.get(exemplar_id)
+        if row is None:
+            raise SourceError("That example does not exist.")
+        self._exemplars[exemplar_id] = row.model_copy(update={"active": False})
+        return self._exemplars[exemplar_id]
 
     def false_hold_rate(self) -> FalseHoldRate:
         decided = [
@@ -406,6 +429,14 @@ class GatewayQueueSource:
         return self._parse(
             ExemplarOut,
             self._send("POST", "/console/exemplars", json=body.model_dump(mode="json")),
+        )
+
+    def list_exemplars(self) -> ExemplarList:
+        return self._parse(ExemplarList, self._send("GET", "/console/exemplars"))
+
+    def deactivate_exemplar(self, exemplar_id: uuid.UUID) -> ExemplarOut:
+        return self._parse(
+            ExemplarOut, self._send("POST", f"/console/exemplars/{exemplar_id}/deactivate")
         )
 
     def false_hold_rate(self) -> FalseHoldRate:
