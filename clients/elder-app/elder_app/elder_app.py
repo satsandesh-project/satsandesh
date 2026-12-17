@@ -91,7 +91,7 @@ import time
 import reflex as rx
 from rxconfig import config
 
-from elder_app.pages import claim, satsang_admin
+from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_upcoming
 from elder_app.ui_texts_hi import TEXTS_HI
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
@@ -4389,7 +4389,7 @@ def home_screen() -> rx.Component:
                 ("groups", rx.fragment(page_title("menu_groups"), circle_list())),
                 ("settings", rx.fragment(page_title("menu_settings"), settings_card())),
                 ("help", rx.fragment(page_title("menu_help"), help_page())),
-                rx.fragment(thought_card(), home_grid()),
+                rx.fragment(thought_card(), satsang_upcoming.entry_card(), home_grid()),
             ),
             style={"flex": "1", "min_height": "0", "overflow_y": "auto"},
         ),
@@ -4663,6 +4663,8 @@ app = rx.App(
 )
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
+app.add_page(satsang_upcoming.page, route=satsang_upcoming.ROUTE, title=satsang_upcoming.TITLE)
+app.add_page(satsang_listen.page, route=satsang_listen.ROUTE, title=satsang_listen.TITLE)
 app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
 
 # Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.

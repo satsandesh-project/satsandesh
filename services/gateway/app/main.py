@@ -12,6 +12,7 @@ from app.auth import get_current_user
 from app.circles import router as circles_router
 from app.config import get_settings
 from app.db.base import check_database_connection
+from app.exemplars import router as exemplars_router
 from app.jobs import register_handler, run_worker_loop, worker_id
 from app.karaoke import router as karaoke_router
 from app.media import router as media_router
@@ -115,6 +116,7 @@ app.include_router(users_router)
 app.include_router(admin_org_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
+app.include_router(exemplars_router)
 
 
 @app.get("/health")

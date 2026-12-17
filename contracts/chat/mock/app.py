@@ -15,6 +15,7 @@ import math
 import os
 import re
 import struct
+import sys
 import uuid
 import wave
 from datetime import datetime, timezone
@@ -39,7 +40,9 @@ from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.mock.admin_org import router as admin_org_router
 from contracts.chat.mock.claims import router as claims_router
+from contracts.chat.mock.exemplars import build_router as build_exemplars_router
 from contracts.chat.mock.karaoke import router as karaoke_router
+from contracts.chat.mock.push import router as push_router
 from contracts.chat.mock.satsang import router as satsang_router
 from contracts.chat.moderation import (
     ModerationAction,
@@ -60,6 +63,7 @@ app = FastAPI(title="SatSandesh Chat — Mock Gateway", version="0.1.0")
 # Organisation admin routes (`/admin/*`): their own module, one line here.
 app.include_router(admin_org_router)
 app.include_router(claims_router)
+app.include_router(push_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
 
@@ -671,3 +675,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         # Normal control flow, not an error — same reasoning as
         # services/gateway/app/ws.py.
         pass
+
+
+# Last: it uses the moderator check and the queue defined above.
+app.include_router(build_exemplars_router(sys.modules[__name__]))

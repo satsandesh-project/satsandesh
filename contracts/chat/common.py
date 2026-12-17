@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.13.0"
+CONTRACTS_VERSION = "0.21.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -12,11 +12,6 @@ consumer can tell which shape it is looking at. The two version strings are
 independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
-
-0.12.0 -> 0.13.0 (Week 11): REMOVED the bhajan rooms payloads (contracts/chat/rooms.py,
-`/rooms/*`, added in 0.9.0). Bhajan karaoke sessions (0.12.0) replace the live rooms; no
-client ever shipped against `/rooms/*` (the rooms screen was never merged). No other payload
-changed.
 
 0.11.0 -> 0.12.0 (Week 11): new payloads for bhajan karaoke sessions
 (contracts/chat/karaoke.py, `/karaoke/*`). No existing payload changed.
@@ -64,6 +59,13 @@ and DECISIONS.md #16.
 
 0.4.0 -> 0.5.0 (Week 7): new payloads for `GET/PATCH /me/settings`
 (contracts/chat/users.py). No existing payload changed.
+0.12.0 -> 0.16.0: exemplars (contracts/chat/exemplars.py). 0.13-0.15 are taken by open PRs.
+
+0.16.0 -> 0.17.0: display and notification fields on /me/settings.
+
+0.17.0 -> 0.21.0: REMOVED the bhajan rooms payloads (contracts/chat/rooms.py, `/rooms/*`,
+added in 0.9.0). Bhajan karaoke sessions (0.12.0) replace the live rooms; no client ever
+shipped against `/rooms/*`. No other payload changed. 0.18-0.20 are taken by open PRs.
 """
 
 
