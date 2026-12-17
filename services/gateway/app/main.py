@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import satsang_reminder
+from app import satsang_reminder, thoughts
 from app.admin_org import router as admin_org_router
 from app.audio_labels import router as audio_labels_router
 from app.auth import get_current_user
@@ -39,6 +39,8 @@ logging.basicConfig(level=settings.LOG_LEVEL)
 # This job handler is registered here, at import, not in the lifespan: register_handler raises on a
 # second registration and every TestClient context re-runs the lifespan.
 register_handler(satsang_reminder.JOB_TYPE, satsang_reminder.handle_satsang_reminder)
+register_handler(thoughts.RENDER_JOB, thoughts.handle_thought_render)
+register_handler(thoughts.DELIVERY_JOB, thoughts.handle_thought_delivery)
 
 
 @asynccontextmanager
@@ -114,6 +116,7 @@ app.include_router(audio_labels_router)
 app.include_router(media_router)
 app.include_router(moderation_router)
 app.include_router(users_router)
+app.include_router(thoughts.router)
 app.include_router(admin_org_router)
 app.include_router(rooms_router)
 app.include_router(satsang_router)
