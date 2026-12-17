@@ -45,7 +45,6 @@ from contracts.chat.mock.invites import router as invites_router
 from contracts.chat.mock.karaoke import router as karaoke_router
 from contracts.chat.mock.metrics import router as metrics_router
 from contracts.chat.mock.push import router as push_router
-from contracts.chat.mock.rooms import router as rooms_router
 from contracts.chat.mock.satsang import router as satsang_router
 from contracts.chat.moderation import (
     ModerationAction,
@@ -68,7 +67,6 @@ app.include_router(admin_org_router)
 app.include_router(claims_router)
 app.include_router(invites_router)
 app.include_router(push_router)
-app.include_router(rooms_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
 
