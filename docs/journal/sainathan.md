@@ -837,6 +837,8 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-14, exemplar contract:** Claude Code wrote `contracts/chat/exemplars.py` and its mock; version 0.16.0 (0.13-0.15 are in open PRs).
 
+**2026-12-14, exemplar console:** Claude Code added the "Not a problem" button and the false-hold tile; no screen for deactivating yet; not tried in a real browser.
+
 **2026-12-14, exemplar gateway:** Claude Code added the exemplars table, routes and one call in pipeline.py; matching is strict text lookup, not paraphrase; not run against the real model.
 
 
@@ -856,5 +858,6 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-17, thought of the day contract:** Claude Code wrote `contracts/chat/thoughts.py`, its mock and tests (drafts then publish, English source only); version 0.20.0 (0.18.0 and 0.19.0 are claimed by open PRs).
 
 **2026-12-17, thought of the day gateway:** Claude Code wrote `app/thoughts.py`, migration `7b2f9d4c1a86` and tests (render once per language, own due times, at most one push); no admin audit rows yet; not tried with the real render service or a phone.
+**2026-12-16, metrics contract:** GET /admin/metrics shape (contracts/chat/metrics.py, 0.18.0) with a mock; the gateway picks each colour so clients agree.
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
