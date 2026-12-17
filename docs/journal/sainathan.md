@@ -855,6 +855,8 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-15, elder settings API:** Claude Code added the migration and the new fields on /me/settings with tests; quiet hours with equal times are refused; the notification switches are stored but push does not read them yet.
 
+**2026-12-16, translation eval set:** Claude Code put the 13 sentences from #150 in `services/ai/eval/translation/` with protected-term and Hindi register checks, tests and a sheet for a native reader; no native reader has checked it yet.
+
 **2026-12-16, metrics contract:** GET /admin/metrics shape (contracts/chat/metrics.py, 0.18.0) with a mock; the gateway picks each colour so clients agree.
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
