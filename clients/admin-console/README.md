@@ -192,3 +192,5 @@ checks.
   sender can read.
 
 Exemplars: "Not a problem: add as exemplar" on a held message teaches the filter that phrase and releases it; the tile shows the share of reviewed holds released in 30 days.
+
+The Examples page (`/examples`) lists those phrases and switches one off (it asks first).

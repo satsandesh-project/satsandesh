@@ -839,6 +839,9 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-14, exemplar console:** Claude Code added the "Not a problem" button and the false-hold tile; no screen for deactivating yet; not tried in a real browser.
 
+**2026-12-14, Examples page:** Claude Code added the console page to list and switch off exemplars, with tests; tried in a browser against the chat mock at desktop and phone width.
+
+
 **2026-12-14, exemplar gateway:** Claude Code added the exemplars table, routes and one call in pipeline.py; matching is strict text lookup, not paraphrase; not run against the real model.
 
 
@@ -858,6 +861,15 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-17, thought of the day contract:** Claude Code wrote `contracts/chat/thoughts.py`, its mock and tests (drafts then publish, English source only); version 0.20.0 (0.18.0 and 0.19.0 are claimed by open PRs).
 
 **2026-12-17, thought of the day gateway:** Claude Code wrote `app/thoughts.py`, migration `7b2f9d4c1a86` and tests (render once per language, own due times, at most one push); no admin audit rows yet; not tried with the real render service or a phone.
+
+**2026-12-17, circle invite contract:** Claude Code wrote `contracts/chat/invites.py`, its mock and tests (#198); version 0.19.0 (0.18.0 is claimed by open PRs); no audit kinds yet, they come with the gateway's migration.
+
+**2026-12-16, translation eval set:** Claude Code put the 13 sentences from #150 in `services/ai/eval/translation/` with protected-term and Hindi register checks, tests and a sheet for a native reader; no native reader has checked it yet.
+
 **2026-12-16, metrics contract:** GET /admin/metrics shape (contracts/chat/metrics.py, 0.18.0) with a mock; the gateway picks each colour so clients agree.
+
+**2026-12-16, metrics API:** GET /admin/metrics reads the job queue, moderation trail and AI readiness; no new data. Job death time is not stored, so "failed jobs" counts dead jobs created in the last 24 h.
+
+**2026-12-16, health page:** `/health` shows the gateway's colours with a word on each, so colour is never the only signal; a failed check clears old figures instead of leaving them looking current.
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).

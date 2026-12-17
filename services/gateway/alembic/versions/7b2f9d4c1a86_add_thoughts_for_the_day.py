@@ -1,7 +1,7 @@
 """add Thought for the Day: thoughts, renderings, deliveries, and the delivery hour
 
 Revision ID: 7b2f9d4c1a86
-Revises: a1e7c4d90b52
+Revises: 359b6d4cbab7
 Create Date: 2026-12-17
 
 """
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "7b2f9d4c1a86"
-down_revision: str | Sequence[str] | None = "a1e7c4d90b52"
+down_revision: str | Sequence[str] | None = "359b6d4cbab7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
