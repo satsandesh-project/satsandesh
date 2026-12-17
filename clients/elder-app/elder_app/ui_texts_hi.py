@@ -62,7 +62,7 @@ TEXTS_HI = {
     "type_placeholder": "संदेश लिखें...",
     "send": "भेजें",
     "no_messages": "अभी कोई संदेश नहीं है। नमस्ते कहें!",
-    "join_prompt": "हम आपको किस नाम से बुलाएँ?",
+    "join_prompt": "कृपया अपना शुभ नाम लिखें",
     "join_placeholder": "आपका नाम",
     "join_button": "आगे बढ़ें",
     "connecting": "जुड़ रहा है...",
