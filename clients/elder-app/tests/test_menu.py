@@ -104,4 +104,3 @@ def test_another_button_in_between_restarts_the_circle_count():
     assert state.menu_open is False
     state.tap_circle(False)  # tapped twice in a row: the menu still opens
     assert state.menu_open is True
-

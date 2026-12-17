@@ -230,7 +230,7 @@ TEXTS = {
         "type_placeholder": "Type a message...",
         "send": "Send",
         "no_messages": "No messages yet. Say hello!",
-        "join_prompt": "What should we call you?",
+        "join_prompt": "Please type your good name",
         "join_placeholder": "Your name",
         "join_button": "Continue",
         "connecting": "Connecting...",
@@ -350,7 +350,7 @@ TEXTS = {
         "type_placeholder": "సందేశం టైప్ చేయండి...",
         "send": "పంపండి",
         "no_messages": "ఇంకా సందేశాలు లేవు. హలో చెప్పండి!",
-        "join_prompt": "మిమ్మల్ని ఏమని పిలవాలి?",
+        "join_prompt": "దయచేసి మీ శుభ నామం టైప్ చేయండి",
         "join_placeholder": "మీ పేరు",
         "join_button": "కొనసాగించు",
         "connecting": "కనెక్ట్ అవుతోంది...",
@@ -2086,6 +2086,8 @@ class State(rx.State):
     display_name_input: str = ""
     joined: bool = False
     my_display_name: str = ""
+    # The saved name has been looked for, so the name screen never flashes at someone who has one.
+    name_loaded: bool = False
 
     add_contact_open: bool = False
     add_name_input: str = ""
@@ -2303,9 +2305,11 @@ class State(rx.State):
         ]
 
     def on_name_loaded(self, name: str):
-        # No "What should we call you?" step: a saved name is used if one exists, otherwise
-        # a neutral default, and the person goes straight to Home.
-        self.my_display_name = name or "Friend"
+        # No saved name yet: index() shows the name screen (after the language choice).
+        self.name_loaded = True
+        if not name:
+            return None
+        self.my_display_name = name
         self.joined = True
         return self.connect_chat()
 
@@ -2347,6 +2351,11 @@ class State(rx.State):
     def set_display_name_input(self, value: str):
         self.display_name_input = value
 
+    def name_key(self, key: str):
+        """The keyboard's Enter does the same as the Continue button."""
+        if key == "Enter":
+            return self.join_circle()
+
     def join_circle(self):
         name = self.display_name_input.strip()
         if not name:
@@ -2356,9 +2365,8 @@ class State(rx.State):
         return [
             rx.call_script(SAVE_NAME_JS_TEMPLATE % {"name": json.dumps(name)}),
             self.connect_chat(),
-            # Persists the language picked on this same screen -- fails
-            # soft like every other /me/settings call until M2 ships the
-            # endpoint (see save_settings's own docstring note).
+            # Persists the language picked before this screen -- fails soft like every
+            # other /me/settings call.
             self.save_settings(),
         ]
 
@@ -4345,7 +4353,7 @@ def home_screen() -> rx.Component:
 
 
 def join_screen() -> rx.Component:
-    """Shown once, before Home. No network call: services/gateway has no
+    """Shown once, after the language choice and before Home. services/gateway has no
     login step at all (see module docstring's "Identity" section) --
     this just records a local display name and flips `joined`, matching
     the fact that the elder's real identity (the UUID) was already
@@ -4370,6 +4378,7 @@ def join_screen() -> rx.Component:
                 placeholder=State.t["join_placeholder"],
                 value=State.display_name_input,
                 on_change=State.set_display_name_input,
+                on_key_down=State.name_key,
                 style={
                     "min_height": "60px",
                     "font_size": "20px",
@@ -4377,6 +4386,9 @@ def join_screen() -> rx.Component:
                     "border_radius": "12px",
                     "border": f"1px solid {COLOR['warm_border']}",
                     "width": "100%",
+                    "background": COLOR["card_cream"],
+                    "color": COLOR["ink"],
+                    "& input::placeholder": {"color": COLOR["muted_ink"]},
                 },
             ),
             rx.button(
@@ -4559,12 +4571,17 @@ def index() -> rx.Component:
     return rx.box(
         # Until the saved prefs are read, show the app as before: flashing the choice
         # screen at someone who already chose would invite a stray tap.
+        # First the language, then (in that language) the name, then Home.
         rx.cond(
             State.lang_locked | ~State.prefs_loaded,
             rx.cond(
-                (State.current_contact_id == "") & (State.current_circle_id == ""),
-                home_screen(),
-                chat_screen(),
+                State.lang_locked & State.name_loaded & ~State.joined,
+                join_screen(),
+                rx.cond(
+                    (State.current_contact_id == "") & (State.current_circle_id == ""),
+                    home_screen(),
+                    chat_screen(),
+                ),
             ),
             language_screen(),
         ),
