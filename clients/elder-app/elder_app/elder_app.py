@@ -2793,6 +2793,7 @@ def app_header() -> rx.Component:
                         "tabIndex": "0",
                         "aria-label": State.t["menu_label"],
                         "data-ripple": "1",  # assets/ripple.js draws rings from here on a tap
+                        "data-dot": "home",  # assets/intro.js: the travelling dot lands here
                     },
                     style={
                         "cursor": "pointer",
@@ -2944,6 +2945,7 @@ def thought_card() -> rx.Component:
                 "cursor": "pointer",
             },
         ),
+        custom_attrs={"data-reveal": "thought"},
         style={
             "margin": "20px 20px 0",
             "padding": "20px",
@@ -3022,6 +3024,7 @@ def home_grid() -> rx.Component:
         your_id_card(),
         chat_tile("/chat_icon.png", State.t["menu_chats"], "chats"),
         chat_tile("/group_chat_icon.png", State.t["menu_groups"], "groups"),
+        custom_attrs={"data-reveal": "grid"},
         style={
             "display": "grid",
             "grid_template_columns": "repeat(2, minmax(0, 1fr))",
@@ -3049,6 +3052,31 @@ def language_pick_button(code: str) -> rx.Component:
             "cursor": "pointer",
             **pill_button_style(False),
         },
+    )
+
+
+def dot_spot(kind: str) -> rx.Component:
+    """Where the travelling orange dot sits on a first-visit screen (assets/intro.js draws it)."""
+    return rx.box(
+        custom_attrs={"data-dot": kind, "aria-hidden": "true"},
+        style={"width": "52px", "height": "52px", "flex_shrink": "0"},
+    )
+
+
+def language_triangle() -> rx.Component:
+    """The three languages as the corners of a triangle, the orange dot in the middle."""
+    return rx.vstack(
+        rx.box(language_pick_button("te"), style={"width": "44%"}),
+        dot_spot("choose"),
+        rx.hstack(
+            rx.box(language_pick_button("hi"), style={"width": "44%"}),
+            rx.box(language_pick_button("en"), style={"width": "44%"}),
+            width="100%",
+            justify="between",
+        ),
+        spacing="4",
+        width="100%",
+        align="center",
     )
 
 
@@ -3089,33 +3117,41 @@ def language_screen() -> rx.Component:
                                 "text_align": "center",
                             },
                         ),
-                        language_pick_button("te"),
-                        language_pick_button("hi"),
-                        language_pick_button("en"),
+                        language_triangle(),
                         spacing="4",
                         width="100%",
                     ),
                     rx.vstack(
-                        rx.heading(
-                            State.t["confirm_language_title"],
-                            as_="h1",
-                            style={
-                                "font_family": FONT_LATIN,
-                                "font_weight": "700",
-                                "font_size": "1.4rem",
-                                "color": COLOR["green_ink"],
-                                "text_align": "center",
-                            },
-                        ),
-                        rx.text(
-                            State.pending_language_name,
-                            custom_attrs={"lang": State.pending_language},
-                            style={
-                                "font_size": "2.2rem",
-                                "font_weight": "700",
-                                "color": COLOR["ink"],
-                                "text_align": "center",
-                            },
+                        rx.hstack(
+                            rx.vstack(
+                                rx.heading(
+                                    State.t["confirm_language_title"],
+                                    as_="h1",
+                                    style={
+                                        "font_family": FONT_LATIN,
+                                        "font_weight": "700",
+                                        "font_size": "1.4rem",
+                                        "color": COLOR["green_ink"],
+                                        "text_align": "center",
+                                    },
+                                ),
+                                rx.text(
+                                    State.pending_language_name,
+                                    custom_attrs={"lang": State.pending_language},
+                                    style={
+                                        "font_size": "2.2rem",
+                                        "font_weight": "700",
+                                        "color": COLOR["ink"],
+                                        "text_align": "center",
+                                    },
+                                ),
+                                spacing="4",
+                                align="start",
+                            ),
+                            dot_spot("side"),
+                            width="100%",
+                            justify="between",
+                            align="center",
                         ),
                         rx.text(
                             State.t["confirm_language_hint"],
@@ -4290,6 +4326,7 @@ def tour_overlay() -> rx.Component:
         State.tour_active & (State.page == "home") & State.lang_locked,
         rx.fragment(
             rx.box(
+                custom_attrs={"data-tour": "dim"},
                 style={
                     "position": "fixed",
                     "inset": "0",
@@ -4321,6 +4358,7 @@ def tour_overlay() -> rx.Component:
                         "color": COLOR["ink"],
                     },
                 ),
+                custom_attrs={"data-tour": "box"},
                 style={
                     # Inside the app's own column (not the browser window), so it stays under the
                     # orange circle on a laptop and a tablet as well as on a phone.
@@ -4380,18 +4418,28 @@ def join_screen() -> rx.Component:
     renders."""
     return rx.center(
         rx.vstack(
-            rx.text(
-                State.t["app_name"],
-                style={
-                    "font_family": FONT_SERIF,
-                    "font_weight": "600",
-                    "font_size": "2rem",
-                    "color": COLOR["ink"],
-                },
-            ),
-            rx.text(
-                State.t["join_prompt"],
-                style={"font_size": "1.05rem", "color": COLOR["muted_ink"], "text_align": "center"},
+            rx.hstack(
+                rx.vstack(
+                    rx.text(
+                        State.t["app_name"],
+                        style={
+                            "font_family": FONT_SERIF,
+                            "font_weight": "600",
+                            "font_size": "2rem",
+                            "color": COLOR["ink"],
+                        },
+                    ),
+                    rx.text(
+                        State.t["join_prompt"],
+                        style={"font_size": "1.05rem", "color": COLOR["muted_ink"]},
+                    ),
+                    spacing="4",
+                    align="start",
+                ),
+                dot_spot("side"),
+                width="100%",
+                justify="between",
+                align="center",
             ),
             rx.input(
                 placeholder=State.t["join_placeholder"],
@@ -4609,7 +4657,10 @@ def index() -> rx.Component:
     )
 
 
-app = rx.App(stylesheets=STYLESHEETS, head_components=[rx.script(src="/ripple.js")])
+app = rx.App(
+    stylesheets=STYLESHEETS,
+    head_components=[rx.script(src="/ripple.js"), rx.script(src="/intro.js")],
+)
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
 
