@@ -12,8 +12,9 @@ from contracts.chat.invites import (
     CircleInviteList,
     CircleInviteRedeemIn,
 )
+from contracts.chat.mock import admin_org as mock_admin
+from contracts.chat.mock import app as mock_app
 from contracts.chat.mock import invites as mock_invites
-from contracts.chat.mock.app import app
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -47,8 +48,12 @@ def test_limits_are_enforced(bad) -> None:
 @pytest.fixture
 def client():
     mock_invites.reset()
-    with TestClient(app) as test_client:
+    with TestClient(mock_app.app) as test_client:
         yield test_client
+    # the mock's stores are shared by every test in the run
+    mock_admin._actions.clear()
+    mock_app._circles.clear()
+    mock_app._memberships.clear()
 
 
 def _circle(client) -> str:
