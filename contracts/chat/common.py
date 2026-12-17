@@ -66,6 +66,8 @@ and DECISIONS.md #16.
 payload changed. 0.18.0 is left to the open pull requests that claim it.
 
 0.16.0 -> 0.17.0: display and notification fields on /me/settings.
+
+0.17.0 -> 0.18.0: GET /admin/metrics (contracts/chat/metrics.py).
 """
 
 
