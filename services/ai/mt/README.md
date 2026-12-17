@@ -49,6 +49,10 @@ documented default below — there is no silent, undocumented fallback.
 | `MT_NUM_BEAMS` | `5` | beam search width, matches AI4Bharat's documented example |
 | `MT_MAX_LENGTH` | `256` | token truncation/generation cap, matches AI4Bharat's documented example |
 | `MT_PORT` | `8004` | |
+| `MT_MAX_NEW_TOKENS_RATIO` | `2.0` | output cap = ratio x input tokens + margin (never above `MT_MAX_LENGTH`); bounds a decoder loop |
+| `MT_MAX_NEW_TOKENS_MARGIN` | `16` | see above |
+| `MT_NO_REPEAT_NGRAM_SIZE` | `8` | blocks any repeated 8-token sequence in the output; `0` turns it off |
+| `MT_REPEAT_MIN_REPEATS` | `3` | a phrase repeated back to back this many times marks the response `degraded` (`detail: "repetition_detected"`, `reason: none`); text unchanged |
 
 ## Language codes: BCP-47 on the wire, FLORES-200 to the model
 
