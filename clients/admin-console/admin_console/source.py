@@ -39,6 +39,7 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
+from contracts.chat.exemplars import ExemplarCreate, ExemplarLabel, ExemplarOut, FalseHoldRate
 from contracts.chat.moderation import (
     ModerationAction,
     ModerationActorKind,
@@ -100,6 +101,12 @@ class QueueSource(Protocol):
     def review(
         self, message_id: uuid.UUID, *, release: bool, body: ModerationReviewIn
     ) -> ModerationReviewOut: ...
+
+    def add_exemplar(
+        self, message_id: uuid.UUID, *, label: ExemplarLabel = "A_DEVOTIONAL"
+    ) -> ExemplarOut: ...
+
+    def false_hold_rate(self) -> FalseHoldRate: ...
 
 
 class FixtureQueueSource:
@@ -205,6 +212,36 @@ class FixtureQueueSource:
             event=event,
             message_status="sent" if release else "blocked",
             notice_sent=self._notices_delivered,
+        )
+
+    def add_exemplar(
+        self, message_id: uuid.UUID, *, label: ExemplarLabel = "A_DEVOTIONAL"
+    ) -> ExemplarOut:
+        item = self._items.get(message_id)
+        if item is None or not item.pivot_text_en:
+            raise ReviewConflict("this message is no longer waiting for review")
+        return ExemplarOut(
+            id=uuid.uuid4(),
+            text=item.pivot_text_en,
+            label=label,
+            added_by=_DEMO_MODERATOR_ID,
+            active=True,
+            source_message_id=message_id,
+            created_at=datetime.now(UTC),
+        )
+
+    def false_hold_rate(self) -> FalseHoldRate:
+        decided = [
+            events[-1].action
+            for events in self._events.values()
+            if events[-1].actor_kind is ModerationActorKind.MODERATOR
+        ]
+        released = decided.count(ModerationAction.ALLOW)
+        return FalseHoldRate(
+            window_days=30,
+            reviewed=len(decided),
+            released=released,
+            rate=released / len(decided) if decided else None,
         )
 
 
@@ -361,6 +398,18 @@ class GatewayQueueSource:
                 json=body.model_dump(mode="json"),
             ),
         )
+
+    def add_exemplar(
+        self, message_id: uuid.UUID, *, label: ExemplarLabel = "A_DEVOTIONAL"
+    ) -> ExemplarOut:
+        body = ExemplarCreate(message_id=message_id, label=label)
+        return self._parse(
+            ExemplarOut,
+            self._send("POST", "/console/exemplars", json=body.model_dump(mode="json")),
+        )
+
+    def false_hold_rate(self) -> FalseHoldRate:
+        return self._parse(FalseHoldRate, self._send("GET", "/console/exemplars/false-hold-rate"))
 
 
 def _detail(response: httpx.Response) -> str:
