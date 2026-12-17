@@ -136,6 +136,8 @@ class State(rx.State):
     banner: str = ""
     banner_is_error: bool = False
     source_label: str = ""
+    false_hold: str = "—"
+    false_hold_detail: str = ""
 
     def _say(self, message: str, *, error: bool) -> None:
         """Add to the banner rather than replace it. A decision that went
@@ -158,9 +160,41 @@ class State(rx.State):
             )
             return
         self.rows = [_to_row(i) for i in items]
+        self._load_false_hold_rate()
         if self.selected_id and all(r.message_id != self.selected_id for r in self.rows):
             self.selected_id = ""
             self.trail = []
+
+    def _load_false_hold_rate(self) -> None:
+        try:
+            tile = _source.false_hold_rate()
+        except SourceError:
+            self.false_hold, self.false_hold_detail = "—", "Could not load this figure."
+            return
+        if tile.rate is None:
+            self.false_hold = "—"
+            self.false_hold_detail = f"No holds reviewed in the last {tile.window_days} days."
+            return
+        self.false_hold = f"{round(100 * tile.rate)}%"
+        self.false_hold_detail = (
+            f"{tile.released} of {tile.reviewed} reviewed holds were released, "
+            f"last {tile.window_days} days."
+        )
+
+    def not_a_problem(self) -> None:
+        """Teach the filter this phrase, then release the message."""
+        row = self._selected_row
+        if row is None:
+            return
+        try:
+            _source.add_exemplar(uuid.UUID(row.message_id))
+        except (ReviewConflict, SourceError) as exc:
+            self.banner = ""
+            self.banner_is_error = False
+            self._say(f"Not applied — {exc}", error=True)
+            return
+        self._review(release=True)
+        self._say("Saved as an example the filter will not hold again.", error=False)
 
     def select(self, message_id: str) -> None:
         self.selected_id = message_id
@@ -409,6 +443,19 @@ def detail(row: Row) -> rx.Component:
             rx.button("Block", on_click=State.block, color_scheme="red", size="3", style=TOUCH),
             spacing="4",
         ),
+        rx.cond(
+            # Never for a failure hold, a harmful verdict, or a message with no English text.
+            ~row.degraded & (row.label != "E_HARMFUL") & row.has_pivot,
+            rx.button(
+                "Not a problem: add as exemplar",
+                on_click=State.not_a_problem,
+                variant="outline",
+                color_scheme="green",
+                size="3",
+                style={**TOUCH, "height": "auto", "white_space": "normal"},
+            ),
+            rx.fragment(),
+        ),
         rx.divider(),
         rx.text("Audit trail", style={"font_weight": "700", "color": COLOR["ink"]}),
         rx.foreach(
@@ -449,6 +496,22 @@ def _empty_queue() -> rx.Component:
     )
 
 
+def false_hold_tile() -> rx.Component:
+    return rx.box(
+        rx.text("False-hold rate", style={"font_size": "0.85rem", "color": COLOR["muted"]}),
+        rx.text(State.false_hold, style={"font_size": "1.6rem", "font_weight": "700"}),
+        rx.text(State.false_hold_detail, style={"font_size": "0.85rem", "color": COLOR["muted"]}),
+        style={
+            "margin": "12px 16px 0",
+            "padding": "10px 14px",
+            "max_width": "420px",
+            "border": f"1px solid {COLOR['line']}",
+            "border_radius": "10px",
+            "background": COLOR["card"],
+        },
+    )
+
+
 def index() -> rx.Component:
     return org_ui.full_frame(
         "/",
@@ -457,6 +520,7 @@ def index() -> rx.Component:
             org_ui.banner(State.banner, State.banner_is_error),
             style={"padding": "0 16px", "& > [role=status] > div": {"margin": "12px 0"}},
         ),
+        false_hold_tile(),
         rx.flex(
             rx.box(
                 rx.cond(
