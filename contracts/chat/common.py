@@ -66,6 +66,8 @@ No existing payload changed. 0.18.0 and 0.19.0 are left to the open pull
 requests that claim them.
 
 0.16.0 -> 0.17.0: display and notification fields on /me/settings.
+
+0.17.0 -> 0.18.0: GET /admin/metrics (contracts/chat/metrics.py).
 """
 
 

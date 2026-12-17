@@ -190,3 +190,5 @@ checks.
   until the repo admin adds it to branch protection.
 - **Appeals** (Week 9) — more events on the same message plus a thread the
   sender can read.
+
+Exemplars: "Not a problem: add as exemplar" on a held message teaches the filter that phrase and releases it; the tile shows the share of reviewed holds released in 30 days.
