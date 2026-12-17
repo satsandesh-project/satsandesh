@@ -861,6 +861,8 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-16, metrics contract:** GET /admin/metrics shape (contracts/chat/metrics.py, 0.18.0) with a mock; the gateway picks each colour so clients agree.
 
+**2026-12-16, metrics API:** GET /admin/metrics reads the job queue, moderation trail and AI readiness; no new data. Job death time is not stored, so "failed jobs" counts dead jobs created in the last 24 h.
+
 **2026-12-16, health page:** `/health` shows the gateway's colours with a word on each, so colour is never the only signal; a failed check clears old figures instead of leaving them looking current.
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
