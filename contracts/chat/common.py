@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.22.0"
+CONTRACTS_VERSION = "0.23.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -72,6 +72,9 @@ shipped against `/rooms/*`. No other payload changed. 0.19-0.20 are taken by ope
 0.21.0 -> 0.22.0: new payloads for circle invites (contracts/chat/invites.py,
 `/admin/circles/{id}/invites`, `POST /circles/invites/redeem`). No existing
 payload changed.
+
+0.22.0 -> 0.23.0: new payloads for Thought for the Day (contracts/chat/thoughts.py).
+No existing payload changed.
 """
 
 

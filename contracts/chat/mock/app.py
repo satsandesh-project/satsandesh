@@ -46,6 +46,7 @@ from contracts.chat.mock.karaoke import router as karaoke_router
 from contracts.chat.mock.metrics import router as metrics_router
 from contracts.chat.mock.push import router as push_router
 from contracts.chat.mock.satsang import router as satsang_router
+from contracts.chat.mock.thoughts import router as thoughts_router
 from contracts.chat.moderation import (
     ModerationAction,
     ModerationActorKind,
@@ -69,6 +70,7 @@ app.include_router(invites_router)
 app.include_router(push_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
+app.include_router(thoughts_router)
 
 DEFAULT_LATENCY_MS = float(os.environ.get("MOCK_LATENCY_MS", "0"))
 

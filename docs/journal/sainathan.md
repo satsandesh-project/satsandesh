@@ -855,6 +855,8 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-15, elder settings API:** Claude Code added the migration and the new fields on /me/settings with tests; quiet hours with equal times are refused; the notification switches are stored but push does not read them yet.
 
+**2026-12-17, thought of the day contract:** Claude Code wrote `contracts/chat/thoughts.py`, its mock and tests (drafts then publish, English source only); version 0.20.0 (0.18.0 and 0.19.0 are claimed by open PRs).
+
 **2026-12-17, circle invite contract:** Claude Code wrote `contracts/chat/invites.py`, its mock and tests (#198); version 0.19.0 (0.18.0 is claimed by open PRs); no audit kinds yet, they come with the gateway's migration.
 
 **2026-12-16, translation eval set:** Claude Code put the 13 sentences from #150 in `services/ai/eval/translation/` with protected-term and Hindi register checks, tests and a sheet for a native reader; no native reader has checked it yet.
