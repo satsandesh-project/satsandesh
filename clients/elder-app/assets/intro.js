@@ -1,11 +1,13 @@
-// The first-visit journey of the orange dot. It sits between the three languages, glides to the
-// right of the "Is this right?" and name screens, then slides up into its place in the header while
+// The first-visit journey of the orange dot. It sits between the three languages; a tap on one sends
+// it gliding to the right before the page changes. It waits there through the "Is this right?" and
+// name screens, then slides up into its place in the header while
 // the home page's parts rise into view. Screens only mark where it belongs (data-dot); this draws it.
 (function () {
   if (window.__satIntro) return;
   window.__satIntro = true;
 
   var MOVE_MS = 900;
+  var LEAD_MS = 750; // the dot is most of the way there before the first page changes
 
   var style = document.createElement("style");
   style.textContent =
@@ -33,6 +35,7 @@
 
   var dot = null;
   var landing = false;
+  var leaving = null; // the timer that runs while the first page waits for the dot
 
   function put(el) {
     var box = el.getBoundingClientRect();
@@ -52,6 +55,11 @@
     var spot =
       document.querySelector("[data-dot=choose]") || document.querySelector("[data-dot=side]");
     var home = document.querySelector("[data-dot=home]");
+    if (leaving) {
+      if (spot && spot.getAttribute("data-dot") === "choose") return; // hold it on the right
+      clearTimeout(leaving);
+      leaving = null;
+    }
     if (spot) {
       if (!dot) {
         dot = document.createElement("div");
@@ -78,6 +86,34 @@
       drop();
     }
   }
+
+  var passing = false; // the held-back tap, being let through
+
+  document.addEventListener(
+    "click",
+    function (event) {
+      if (passing || !(event.target instanceof Element)) return;
+      var button = event.target.closest("button[lang]");
+      var spot = document.querySelector("[data-dot=choose]");
+      if (!button || !spot || !dot) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (leaving) return; // one language at a time
+      // To the right edge of the page's column, level with where the next screen keeps it (the
+      // screens are centred, so that is a little above the middle).
+      var column = spot.parentElement.getBoundingClientRect();
+      dot.style.left = column.right - 52 + "px";
+      dot.style.top = Math.max(16, window.innerHeight / 2 - 102) + "px";
+      // if the next screen never comes, the dot goes back between the languages
+      leaving = setTimeout(function () { leaving = null; step(); }, 6000);
+      setTimeout(function () {
+        passing = true;
+        button.click();
+        passing = false;
+      }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : LEAD_MS);
+    },
+    true
+  );
 
   new MutationObserver(step).observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener("resize", step);
