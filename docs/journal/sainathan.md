@@ -860,6 +860,8 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-17, thought of the day contract:** Claude Code wrote `contracts/chat/thoughts.py`, its mock and tests (drafts then publish, English source only); version 0.20.0 (0.18.0 and 0.19.0 are claimed by open PRs).
 
+**2026-12-17, thought of the day gateway:** Claude Code wrote `app/thoughts.py`, migration `7b2f9d4c1a86` and tests (render once per language, own due times, at most one push); no admin audit rows yet; not tried with the real render service or a phone.
+
 **2026-12-17, circle invite contract:** Claude Code wrote `contracts/chat/invites.py`, its mock and tests (#198); version 0.19.0 (0.18.0 is claimed by open PRs); no audit kinds yet, they come with the gateway's migration.
 
 **2026-12-16, translation eval set:** Claude Code put the 13 sentences from #150 in `services/ai/eval/translation/` with protected-term and Hindi register checks, tests and a sheet for a native reader; no native reader has checked it yet.

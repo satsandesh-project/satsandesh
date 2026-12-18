@@ -18,7 +18,7 @@ one exception in the whole schema is `memberships.circle_id`, which
 """
 
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
@@ -39,6 +39,9 @@ class User(Base):
         # different scope; see the schema doc's note on that.
         sa.CheckConstraint("role IN ('elder', 'moderator', 'admin')", name="ck_users_role"),
         sa.CheckConstraint("font_scale BETWEEN 100 AND 200", name="ck_users_font_scale"),
+        sa.CheckConstraint(
+            "thought_delivery_hour BETWEEN 0 AND 23", name="ck_users_thought_delivery_hour"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -49,6 +52,10 @@ class User(Base):
     preferred_language: Mapped[str] = mapped_column(sa.Text, nullable=False)
     tts_on: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.text("true"))
     role: Mapped[str] = mapped_column(sa.Text, nullable=False, server_default=sa.text("'elder'"))
+    # The hour (the person's own time zone) at which Thought for the Day is pushed to them.
+    thought_delivery_hour: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("7")
+    )
     # IANA zone name (e.g. "Asia/Kolkata"), never a UTC offset — design
     # question #4. No DB-level format constraint (Postgres has no built-in
     # domain for it); validate at the application layer later.
@@ -754,4 +761,73 @@ class MessageRendering(Base):
     model_version_tts: Mapped[str | None] = mapped_column(sa.Text)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+class Thought(Base):
+    """Thought for the Day (contracts/chat/thoughts.py): one per date, draft until published."""
+
+    __tablename__ = "thoughts"
+    __table_args__ = (
+        sa.CheckConstraint("status IN ('draft', 'published')", name="ck_thoughts_status"),
+        sa.UniqueConstraint("date", name="uq_thoughts_date"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    text: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    source_language: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    status: Mapped[str] = mapped_column(sa.Text, nullable=False, server_default=sa.text("'draft'"))
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    published_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+
+
+class ThoughtRendering(Base):
+    """A thought in one language, made once and shared by everyone who reads that language."""
+
+    __tablename__ = "thought_renderings"
+
+    thought_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("thoughts.id", ondelete="CASCADE"), primary_key=True
+    )
+    language: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    text: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    audio_media_object_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("media_objects.id", ondelete="SET NULL")
+    )
+    degraded_reason: Mapped[str | None] = mapped_column(sa.Text)
+
+
+class ThoughtDelivery(Base):
+    """One person's copy of one thought, with its own due time. The unique pair is what stops a
+    second send."""
+
+    __tablename__ = "thought_deliveries"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "status IN ('pending', 'delivered', 'skipped')", name="ck_thought_deliveries_status"
+        ),
+        sa.UniqueConstraint("user_id", "thought_id", name="uq_thought_deliveries_user_thought"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    thought_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("thoughts.id", ondelete="CASCADE"), nullable=False
+    )
+    due_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    delivered_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(
+        sa.Text, nullable=False, server_default=sa.text("'pending'")
     )
