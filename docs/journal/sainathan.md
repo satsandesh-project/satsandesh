@@ -877,3 +877,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-18, digest PDF writer:** `app/digest_pdf.py` makes the large-type PDF with fpdf2 and uharfbuzz and three bundled Noto fonts (Telugu and Hindi shaped correctly, checked by rendering pages to images); the Telugu and Hindi headings in it are mine and need a native reader.
 
 **2026-12-18, digest contract:** GET /admin/digest (contracts/chat/digest.py, 0.24.0) answers with a PDF per week and language; the mock returns a tiny valid PDF; weeks are ISO Monday to Sunday in the admin's own time zone.
+
+**2026-12-18, digest API:** `GET /admin/digest` builds the week from announcement messages and thoughts in the admin's time zone and prints it; 2026 has an ISO week 53 (I assumed not, a test caught it); no delivery step, so "idempotent" means the same file and no data change.
