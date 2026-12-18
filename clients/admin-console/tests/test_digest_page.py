@@ -35,7 +35,8 @@ def test_this_week_is_left_to_the_gateway_and_earlier_weeks_are_named():
     assert digest.week_label(0, NOW) is None
     assert digest.week_label(1, NOW) == "2026-W50"
     assert digest.week_label(3, NOW) == "2026-W48"
-    assert digest.week_label(1, datetime(2026, 1, 3, tzinfo=digest.ZONE)) == "2025-W52"  # across the new year
+    new_year = datetime(2026, 1, 3, tzinfo=digest.ZONE)
+    assert digest.week_label(1, new_year) == "2025-W52"  # across the new year
 
 
 def test_the_button_says_which_week_it_prints():
