@@ -875,3 +875,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
 
 **2026-12-18, digest contract:** GET /admin/digest (contracts/chat/digest.py, 0.24.0) answers with a PDF per week and language; the mock returns a tiny valid PDF; weeks are ISO Monday to Sunday in the admin's own time zone.
+
+**2026-12-18, print page:** `/digest` picks a language and a week and downloads the gateway's PDF; weeks back are named in India time with a fixed offset because the console image may have no time zone database.
