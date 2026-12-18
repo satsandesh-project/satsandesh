@@ -873,3 +873,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-16, health page:** `/health` shows the gateway's colours with a word on each, so colour is never the only signal; a failed check clears old figures instead of leaving them looking current.
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
+
+**2026-12-18, digest PDF writer:** `app/digest_pdf.py` makes the large-type PDF with fpdf2 and uharfbuzz and three bundled Noto fonts (Telugu and Hindi shaped correctly, checked by rendering pages to images); the Telugu and Hindi headings in it are mine and need a native reader.
