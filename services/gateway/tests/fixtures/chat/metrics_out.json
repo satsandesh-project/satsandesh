@@ -1,0 +1,14 @@
+{
+  "contract_version": "0.24.0",
+  "generated_at": "2026-12-16T09:00:00Z",
+  "healthy": false,
+  "metrics": [
+    {
+      "key": "queue_depth",
+      "sample": null,
+      "status": "amber",
+      "value": 9.0,
+      "window_hours": null
+    }
+  ]
+}
