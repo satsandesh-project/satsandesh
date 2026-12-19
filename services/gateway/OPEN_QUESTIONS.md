@@ -1056,6 +1056,15 @@ own PR first; whether it bumps `CONTRACTS_VERSION` is the user's call, as on #19
 tables, one head, re-pointed onto whatever `main`'s head is when it is written), M2; a read-only list of
 question verdicts in the console, M4; a text-only render flag, M3; the Telugu and Hindi wording and a native
 read, the user; the speaker's sign-in for the queue (#32), M1.
+**Week 11 phase 8 (2026-12-12): what the question screens and their gate left open.** The gate
+(`infra/satsang/GATE_WEEK11.md`) is **FAIL**: no real speech, translation or moderation has run on a question.
+(a) **D8 is amended:** the speaker's page reads the whole queue, not `?since=<ticket>`. Questions do not finish in
+ticket order (a typed one skips the speech step), so a cursor at the highest ticket seen would never fetch a slower,
+earlier one. The route still takes `since`; no caller should use it as a cursor. (b) The speaker signs in by pasting a
+token, which no real speaker will do comfortably. (c) A Hindi asker's words are Hindi but the rest of the listen
+screen is English. (d) A phone that records only MP4 (iPhone below iOS 18.4, expected, not tested) cannot ask aloud,
+and there is no typed-question box on the screen although the route takes text. (e) The ask-to-appears time D7 asks
+for is still unmeasured. **Owner:** M2, Week 11; (b) to (d) need the user's call before a pilot.
 48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
     `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
     listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
