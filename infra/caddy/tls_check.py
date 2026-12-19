@@ -79,8 +79,7 @@ try:
             "/moderation/messages/x/events",
             "/onboarding/qr/junk",
             "/push/subscribe",
-            "/rooms",
-            "/livekit/rtc",
+            "/karaoke/sessions",
             "/hls/some-session.m3u8",
             "/sessions",
             "/sessions/manage",
@@ -119,11 +118,10 @@ try:
         got["/moderation/messages/x/events"].startswith("GATEWAY"),
         got["/moderation/messages/x/events"],
     )
-    check("/rooms reaches the gateway", got["/rooms"].startswith("GATEWAY"), got["/rooms"])
     check(
-        "/livekit/rtc reaches LiveKit with the /livekit prefix stripped",
-        got["/livekit/rtc"] == "LIVEKIT /rtc",
-        got["/livekit/rtc"],
+        "/karaoke/sessions reaches the gateway",
+        got["/karaoke/sessions"].startswith("GATEWAY"),
+        got["/karaoke/sessions"],
     )
     check(
         "/hls/<session>.m3u8 reaches the satsang media server with the path intact (not the "
