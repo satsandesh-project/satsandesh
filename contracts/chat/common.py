@@ -76,9 +76,13 @@ payload changed.
 0.22.0 -> 0.23.0: new payloads for Thought for the Day (contracts/chat/thoughts.py).
 No existing payload changed.
 
-0.23.0 -> 0.26.0: new payloads for voice commands (contracts/chat/voice.py, `/voice-command*`).
-No existing payload changed. 0.24.0 and 0.25.0 are taken by open PRs (the digest contract, the
-karaoke song update, the satsang questions); a version never goes back.
+0.23.0 -> 0.24.0 (Week 11): new payload `SongUpdate` for `PUT /karaoke/songs/{id}` (an
+organiser changes a song's title, lyrics and length after it was added). `SongCreate` now
+shares its rules through a base class; its shape did not change. No other payload changed.
+
+0.24.0 -> 0.26.0: new payloads for voice commands (contracts/chat/voice.py, `/voice-command*`).
+No existing payload changed. 0.25.0 is taken by the satsang questions (#206, #208) and 0.27.0
+by the weekly digest (#233); a version never goes back.
 """
 
 
