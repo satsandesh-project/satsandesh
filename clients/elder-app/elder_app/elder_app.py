@@ -93,6 +93,7 @@ from rxconfig import config
 
 from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_upcoming
 from elder_app.ui_texts_hi import TEXTS_HI
+from elder_app.voice_command import voice_script
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
 
@@ -4659,7 +4660,11 @@ def index() -> rx.Component:
 
 app = rx.App(
     stylesheets=STYLESHEETS,
-    head_components=[rx.script(src="/ripple.js"), rx.script(src="/intro.js")],
+    head_components=[
+        rx.script(src="/ripple.js"),
+        rx.script(src="/intro.js"),
+        rx.script(voice_script()),  # the voice-command button (voice_command.py)
+    ],
 )
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)

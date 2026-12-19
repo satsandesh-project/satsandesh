@@ -875,3 +875,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
 
 **2026-12-19, voice contract:** the two-step flow is in the shape itself (confirm; choose first when two Lakshmis match), so a client cannot read "choose" as leave to send; there is no multipart upload in this API, so the recording travels as base64 JSON (1 MiB cap); the contacts travel with the request because only the phone has them; the mock matches names by substring, which proves the flow and nothing about fuzzy matching.
+
+**2026-12-19, voice button:** the widget is one plain JS file run under Node with a fake page, microphone and gateway, because the frontend cannot be started on this network; that tests the flow (no send before Yes, one button per person for two Lakshmis, a failed upload never says "sent") but not how it looks or where it sits on a real phone; the recorder is a 16 kHz WAV made in the browser because the speech service reads WAV and Ogg Opus, not the WebM the chat mic produces.
