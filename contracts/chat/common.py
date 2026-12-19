@@ -80,8 +80,13 @@ No existing payload changed.
 organiser changes a song's title, lyrics and length after it was added). `SongCreate` now
 shares its rules through a base class; its shape did not change. No other payload changed.
 
-0.24.0 -> 0.26.0: new payloads for voice commands (contracts/chat/voice.py, `/voice-command*`).
-No existing payload changed. 0.25.0 is taken by the satsang questions (#206, #208) and 0.27.0
+0.24.0 -> 0.25.0 (Week 11): new payloads for a listener's question to the speaker during a live
+satsang (contracts/chat/satsang.py, `/sessions/{id}/questions*`): `QuestionCreate`, `QuestionOut`,
+`QuestionList`, `QuestionAskerOut`, `QuestionAskerList` and their status types. No existing payload
+changed. 0.27.0 is taken by the weekly digest (#233), 0.26.0 by voice commands (#238).
+
+0.25.0 -> 0.26.0: new payloads for voice commands (contracts/chat/voice.py, `/voice-command*`).
+No existing payload changed. 0.27.0 is taken
 by the weekly digest (#233); a version never goes back.
 """
 
