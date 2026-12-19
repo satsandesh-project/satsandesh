@@ -23,6 +23,10 @@ dependencies = [
     # does (unlike most Linux distros/containers, where this would be a
     # silent no-op-but-technically-redundant install).
     "tzdata==2026.2",
+    # The weekly print digest PDF (app/digest_pdf.py). uharfbuzz shapes Telugu and Devanagari,
+    # which fpdf2 needs for the letters to join correctly.
+    "fpdf2==2.9.0",
+    "uharfbuzz==0.57.0",
 ]
 
 [project.optional-dependencies]

@@ -40,6 +40,7 @@ from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.mock.admin_org import router as admin_org_router
 from contracts.chat.mock.claims import router as claims_router
+from contracts.chat.mock.digest import router as digest_router
 from contracts.chat.mock.exemplars import build_router as build_exemplars_router
 from contracts.chat.mock.invites import router as invites_router
 from contracts.chat.mock.karaoke import router as karaoke_router
@@ -685,3 +686,4 @@ async def ws_endpoint(websocket: WebSocket) -> None:
 # Last: it uses the moderator check and the queue defined above.
 app.include_router(build_exemplars_router(sys.modules[__name__]))
 app.include_router(metrics_router)
+app.include_router(digest_router)
