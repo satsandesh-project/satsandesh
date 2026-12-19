@@ -48,7 +48,7 @@ def test_a_brand_new_user_gets_the_defaults(client):
 
     assert resp.status_code == 200
     body = resp.json()
-    assert body["contract_version"] == "0.10.0"
+    assert body["contract_version"] == "0.23.0"
     assert body["preferred_language"] == "te"  # what the stub auth provisions today
     assert body["tts_on"] is True
     assert body["quiet_hours_start"] is None and body["quiet_hours_end"] is None
@@ -329,3 +329,123 @@ def test_quiet_hours_without_a_timezone_are_stored_but_never_enforced(client, db
         )
         is False
     )
+
+
+# --- Display and notification settings (proposal 7.5) ---------------------------------
+
+_NOTIFY = ("notify_direct", "notify_circle", "notify_announcements", "notify_satsang")
+
+
+def test_a_user_who_never_chose_anything_sees_the_normal_look_and_every_notification(client):
+    body = client.get("/me/settings", headers=_bearer(_new_token())).json()
+
+    assert body["high_contrast"] is False and body["font_scale"] == 100
+    assert all(body[name] is True for name in _NOTIFY)
+
+
+def test_a_user_from_before_these_settings_existed_gets_the_defaults(client, db_session):
+    # A row made with only the columns that existed before the migration.
+    token = _new_token()
+    db_session.add(DbUser(id=uuid.UUID(token), name="Old", preferred_language="te"))
+    db_session.commit()
+
+    body = client.get("/me/settings", headers=_bearer(token)).json()
+
+    assert body["high_contrast"] is False and body["font_scale"] == 100
+    assert all(body[name] is True for name in _NOTIFY)
+
+
+def test_display_and_notification_choices_round_trip_and_are_stored(client, db_session):
+    token = _new_token()
+    sent = {
+        "high_contrast": True,
+        "font_scale": 175,
+        "notify_direct": False,
+        "notify_circle": True,
+        "notify_announcements": False,
+        "notify_satsang": False,
+    }
+
+    resp = client.patch("/me/settings", headers=_bearer(token), json=sent)
+
+    assert resp.status_code == 200
+    assert {k: resp.json()[k] for k in sent} == sent
+    assert {k: client.get("/me/settings", headers=_bearer(token)).json()[k] for k in sent} == sent
+    row = _row(db_session, token)
+    assert row.high_contrast is True and row.font_scale == 175 and row.notify_direct is False
+
+
+def test_one_choice_leaves_the_others_alone(client):
+    token = _new_token()
+    client.patch("/me/settings", headers=_bearer(token), json={"font_scale": 150})
+
+    client.patch("/me/settings", headers=_bearer(token), json={"notify_satsang": False})
+
+    body = client.get("/me/settings", headers=_bearer(token)).json()
+    assert body["font_scale"] == 150 and body["notify_satsang"] is False
+    assert body["high_contrast"] is False and body["notify_direct"] is True
+
+
+@pytest.mark.parametrize("scale", [100, 125, 200])
+def test_font_scale_inside_the_bounds_is_accepted(client, scale):
+    resp = client.patch("/me/settings", headers=_bearer(_new_token()), json={"font_scale": scale})
+    assert resp.status_code == 200 and resp.json()["font_scale"] == scale
+
+
+@pytest.mark.parametrize("scale", [99, 0, -100, 201, 500, 150.5, "150", True, None])
+def test_font_scale_outside_the_bounds_or_not_a_whole_number_is_refused(client, db_session, scale):
+    token = _new_token()
+    client.patch("/me/settings", headers=_bearer(token), json={"font_scale": 150})
+
+    resp = client.patch("/me/settings", headers=_bearer(token), json={"font_scale": scale})
+
+    assert resp.status_code == 422
+    assert client.get("/me/settings", headers=_bearer(token)).json()["font_scale"] == 150
+
+
+@pytest.mark.parametrize("field", ["high_contrast", *_NOTIFY])
+@pytest.mark.parametrize("value", ["false", 1, None])
+def test_a_switch_must_be_true_or_false(client, field, value):
+    resp = client.patch("/me/settings", headers=_bearer(_new_token()), json={field: value})
+    assert resp.status_code == 422
+
+
+def test_the_database_itself_refuses_a_font_scale_out_of_range(db_session):
+    import sqlalchemy as sa
+
+    db_session.add(DbUser(id=uuid.uuid4(), name="X", preferred_language="te", font_scale=250))
+    with pytest.raises(sa.exc.IntegrityError):
+        db_session.commit()
+    db_session.rollback()
+
+
+def test_quiet_hours_that_start_and_end_together_are_refused(client):
+    token = _new_token()
+
+    resp = client.patch(
+        "/me/settings",
+        headers=_bearer(token),
+        json={"quiet_hours_start": "21:00:00", "quiet_hours_end": "21:00:00"},
+    )
+
+    assert resp.status_code == 422
+    assert client.get("/me/settings", headers=_bearer(token)).json()["quiet_hours_start"] is None
+
+
+def test_changing_only_one_quiet_time_is_checked_against_the_other(client):
+    token = _new_token()
+    client.patch(
+        "/me/settings",
+        headers=_bearer(token),
+        json={"quiet_hours_start": "21:00:00", "quiet_hours_end": "07:00:00"},
+    )
+
+    same = client.patch(
+        "/me/settings", headers=_bearer(token), json={"quiet_hours_end": "21:00:00"}
+    )
+    fine = client.patch(
+        "/me/settings", headers=_bearer(token), json={"quiet_hours_end": "06:30:00"}
+    )
+
+    assert same.status_code == 422
+    assert fine.status_code == 200 and fine.json()["quiet_hours_end"] == "06:30:00"

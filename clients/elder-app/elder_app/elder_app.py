@@ -86,9 +86,13 @@ shared-circle-only version:
 
 import json
 import os
+import time
 
 import reflex as rx
 from rxconfig import config
+
+from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_upcoming
+from elder_app.ui_texts_hi import TEXTS_HI
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
 
@@ -126,7 +130,7 @@ COLOR = {
     "halo_ring": "#F6D68A",
 }
 
-FONT_LATIN = "Mulish, 'Noto Sans Telugu', system-ui, sans-serif"
+FONT_LATIN = "Mulish, 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif"
 FONT_SERIF = "Lora, Georgia, serif"
 FONT_MONO = "ui-monospace, Menlo, monospace"
 
@@ -134,7 +138,8 @@ TINTS = ["#F2E3C9", "#E7EFE6", "#F7E2D6", "#EFE7D2", "#E9E6DE"]
 
 STYLESHEETS = [
     "https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;700;800"
-    "&family=Noto+Sans+Telugu:wght@400;600;700&family=Lora:wght@600&display=swap",
+    "&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700"
+    "&family=Lora:wght@600&display=swap",
     # Responsive root font-size (assets/global.css) -- see that file's own
     # comment for why this is needed: every rem-based size below is
     # relative to the root, which stays browser-default 16px on every
@@ -152,6 +157,25 @@ STYLESHEETS = [
 LANGUAGE_NATIVE = {"te": "తెలుగు", "hi": "हिन्दी", "en": "English"}
 LANGUAGE_CODES = tuple(LANGUAGE_NATIVE)
 
+# The app's own words come in English and in the language the person chose, when that is not
+# English: a Telugu chooser reads Telugu or English, a Hindi chooser Hindi or English, an English
+# chooser English only (and is shown no switch button). `State.language` is the one in use now.
+NATIVE_UI_LANGUAGES = ("te", "hi")
+LANGUAGE_ENGLISH_NAME = {"te": "Telugu", "hi": "Hindi", "en": "English"}
+
+
+def ui_language_for(chosen: str, saved_ui: str | None = None) -> str:
+    """The language of the app's own words for someone who chose `chosen`: their saved switch
+    (English or their own language) if it is one they may use, otherwise their own language, so
+    nobody has to read the app in English to carry on. An English chooser always gets English."""
+    if chosen not in NATIVE_UI_LANGUAGES:
+        return "en"
+    return saved_ui if saved_ui in ("en", chosen) else chosen
+
+
+# Seconds in which a second tap on the orange circle opens the menu.
+CIRCLE_TAP_WINDOW_S = 5
+
 TEXTS = {
     "en": {
         "app_name": "SatSandesh",
@@ -159,11 +183,31 @@ TEXTS = {
         "lang_switch_label": "తెలుగు",
         "lang_aria": "Switch to Telugu",
         "thought_label": "Thought for the day",
-        "thought_text": "Speak kindly, and the whole hall grows quiet enough to listen.",
+        "thought_text": "Love all, serve all. Help ever, hurt never.",
         "listen_aria": "Listen to the thought for the day",
         "heading": "Your People",
         "mic_aria": "Hold to speak a message",
         "tab_people": "People",
+        "menu_label": "Menu",
+        "tour_text": "Welcome! Tap the orange circle twice to open everything.",
+        "menu_close": "Close menu",
+        "menu_chats": "Chats",
+        "menu_groups": "Group chats",
+        "menu_bhajan": "Bhajan sessions",
+        "menu_settings": "Settings",
+        "menu_help": "Help",
+        "help_1": (
+            "Tap the orange circle at the top to go to the home page. "
+            "Tap it again within 5 seconds to open the menu."
+        ),
+        "help_2": "Chats: talk to one person. Tap + Add someone and type their ID.",
+        "help_3": (
+            "Group chats: create a circle, or join one with its ID, then chat with everyone in it."
+        ),
+        "help_4": (
+            "Bhajan sessions: sing along at the set time. You can also open them from the menu."
+        ),
+        "help_5": "Your ID is on the home page. Share it with family so they can add you.",
         "tab_satsang": "Satsang",
         "create_circle": "+ Create a circle",
         "join_circle": "Join a circle",
@@ -193,7 +237,7 @@ TEXTS = {
         "type_placeholder": "Type a message...",
         "send": "Send",
         "no_messages": "No messages yet. Say hello!",
-        "join_prompt": "What should we call you?",
+        "join_prompt": "Please type your good name",
         "join_placeholder": "Your name",
         "join_button": "Continue",
         "connecting": "Connecting...",
@@ -253,6 +297,7 @@ TEXTS = {
         "recv_show_original": "Show original",
         "recv_show_english": "Show English",
         "recv_show_translation": "Show translation",
+        "recv_original_text": "Original message",
         "recv_audio_failed": "Could not load the audio. Tap to try again.",
         "recv_speed": "Speed",
         "recv_transcript": "Text",
@@ -266,11 +311,24 @@ TEXTS = {
         "lang_switch_label": "English",
         "lang_aria": "Switch to English",
         "thought_label": "ఈ రోజు ఆలోచన",
-        "thought_text": "మృదువుగా మాట్లాడండి — సభ అంతా వినడానికి నిశ్శబ్దమవుతుంది.",
+        "thought_text": "అందరినీ ప్రేమించండి, అందరికీ సేవ చేయండి. ఎల్లప్పుడూ సహాయం చేయండి, ఎప్పుడూ బాధించకండి.",
         "listen_aria": "ఈ రోజు ఆలోచన వినండి",
         "heading": "మీ వాళ్ళు",
         "mic_aria": "మాట్లాడటానికి నొక్కి పట్టుకోండి",
         "tab_people": "మీ వాళ్ళు",
+        "menu_label": "మెనూ",
+        "tour_text": "స్వాగతం! అన్నీ తెరవడానికి నారింజ వృత్తాన్ని రెండు సార్లు నొక్కండి.",
+        "menu_close": "మెనూ మూసివేయండి",
+        "menu_chats": "చాట్‌లు",
+        "menu_groups": "గ్రూప్ చాట్‌లు",
+        "menu_bhajan": "భజన సెషన్లు",
+        "menu_settings": "సెట్టింగ్‌లు",
+        "menu_help": "సహాయం",
+        "help_1": "హోమ్ పేజీకి వెళ్ళడానికి పైన ఉన్న నారింజ వృత్తాన్ని నొక్కండి. మెనూ తెరవడానికి 5 సెకన్లలో మళ్ళీ నొక్కండి.",
+        "help_2": "చాట్‌లు: ఒకరితో మాట్లాడండి. '+ ఎవరినైనా చేర్చు' నొక్కి వారి ఐడీ టైప్ చేయండి.",
+        "help_3": "గ్రూప్ చాట్‌లు: సర్కిల్ సృష్టించండి లేదా ఐడీతో చేరండి, అందరితో మాట్లాడండి.",
+        "help_4": "భజన సెషన్లు: నిర్ణీత సమయంలో కలిసి పాడండి. వీటిని మెనూ నుండి కూడా తెరవచ్చు.",
+        "help_5": "మీ ఐడీ హోమ్ పేజీలో ఉంది. కుటుంబంతో పంచుకోండి, వారు మిమ్మల్ని చేర్చుకోవచ్చు.",
         "tab_satsang": "సత్సంగం",
         "create_circle": "+ సర్కిల్ సృష్టించండి",
         "join_circle": "సర్కిల్‌లో చేరండి",
@@ -299,7 +357,7 @@ TEXTS = {
         "type_placeholder": "సందేశం టైప్ చేయండి...",
         "send": "పంపండి",
         "no_messages": "ఇంకా సందేశాలు లేవు. హలో చెప్పండి!",
-        "join_prompt": "మిమ్మల్ని ఏమని పిలవాలి?",
+        "join_prompt": "దయచేసి మీ శుభ నామం టైప్ చేయండి",
         "join_placeholder": "మీ పేరు",
         "join_button": "కొనసాగించు",
         "connecting": "కనెక్ట్ అవుతోంది...",
@@ -358,6 +416,7 @@ TEXTS = {
         "recv_show_original": "అసలు చూపించు",
         "recv_show_english": "ఇంగ్లీష్ చూపించు",
         "recv_show_translation": "అనువాదం చూపించు",
+        "recv_original_text": "అసలు సందేశం",
         "recv_audio_failed": "ఆడియో లోడ్ కాలేదు. మళ్లీ ప్రయత్నించడానికి నొక్కండి.",
         "recv_speed": "వేగం",
         "recv_transcript": "వచనం",
@@ -366,6 +425,8 @@ TEXTS = {
         "recv_approximate": "సుమారు అనువాదం",
     },
 }
+
+TEXTS["hi"] = TEXTS_HI
 
 # ---------------------------------------------------------------------------
 # Client-side JS: real identity bootstrap + a persistent WebSocket carrying
@@ -423,6 +484,14 @@ SAVE_NAME_JS_TEMPLATE = """
     localStorage.setItem("satsandesh_my_name", %(name)s);
     return "ok";
 })()
+"""
+
+LOAD_TOUR_JS = """
+(() => localStorage.getItem("satsandesh_tour_done") || "")()
+"""
+
+TOUR_DONE_JS = """
+(() => { localStorage.setItem("satsandesh_tour_done", "1"); return "ok"; })()
 """
 
 LOAD_CONTACTS_JS = """
@@ -619,6 +688,7 @@ window.__satsandeshWsInit = true;
   const RECV_TEXT = %(recv_text)s;
   const SPEEDS = [0.8, 1, 1.2];
   window.__satShowOriginal = window.__satShowOriginal || {};
+  window.__satTextMode = window.__satTextMode || {};
   window.__satAudioUrls = window.__satAudioUrls || {};
   window.__satAudioPending = window.__satAudioPending || {};
 
@@ -675,16 +745,52 @@ window.__satsandeshWsInit = true;
     return String(ref.uri || "").replace(/^media:/, "");
   }
 
+  // At most three audio downloads at a time. Opening a chat with many voice notes used to ask for
+  // every one at once (15 to 20 requests together), which used up the gateway's database
+  // connections and made some of them fail with a 500 (issue 154). They now queue, oldest first.
+  const MAX_AUDIO_FETCHES = 3;
+  window.__satAudioActive = window.__satAudioActive || 0;
+  window.__satAudioQueue = window.__satAudioQueue || [];
+
+  function withAudioSlot(task) {
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        window.__satAudioActive += 1;
+        task().then(resolve, reject).finally(() => {
+          window.__satAudioActive -= 1;
+          const next = window.__satAudioQueue.shift();
+          if (next) next();
+        });
+      };
+      if (window.__satAudioActive < MAX_AUDIO_FETCHES) run();
+      else window.__satAudioQueue.push(run);
+    });
+  }
+
+  function fetchAudioBlob(id) {
+    return fetch(GATEWAY_URL + "/media/" + id, {
+      headers: { Authorization: "Bearer " + window.__satToken },
+    }).then((resp) => {
+      if (!resp.ok) {
+        const error = new Error("audio fetch failed: " + resp.status);
+        error.status = resp.status;
+        throw error;
+      }
+      return resp.blob();
+    });
+  }
+
   function loadAudioUrl(ref) {
     const id = mediaIdOf(ref);
     if (window.__satAudioUrls[id]) return Promise.resolve(window.__satAudioUrls[id]);
     if (!window.__satAudioPending[id]) {
-      window.__satAudioPending[id] = fetch(GATEWAY_URL + "/media/" + id, {
-        headers: { Authorization: "Bearer " + window.__satToken },
-      })
-        .then((resp) => {
-          if (!resp.ok) throw new Error("audio fetch failed: " + resp.status);
-          return resp.blob();
+      // A server error (a busy gateway) is tried once more after a moment; anything else is not.
+      window.__satAudioPending[id] = withAudioSlot(() => fetchAudioBlob(id))
+        .catch((error) => {
+          if (!(error.status >= 500)) throw error;
+          return new Promise((resolve) => setTimeout(resolve, 1500)).then(() =>
+            withAudioSlot(() => fetchAudioBlob(id))
+          );
         })
         .then((blob) => {
           const url = URL.createObjectURL(blob);
@@ -802,8 +908,15 @@ window.__satsandeshWsInit = true;
     const lang = prefs.lang || "en";
     const rendering = isOwn ? null : findRendering(msg, lang);
     const english = rendering && lang !== "en" ? findRendering(msg, "en") : null;
-    const canToggle = !!rendering && lang !== "en";
-    const showOriginal = !rendering || (canToggle && !!window.__satShowOriginal[key]);
+    // Typed text (not a voice note) in another person's language: the reader sees the translation,
+    // and may always switch to what the sender actually typed (or, for a reader of another
+    // language, to the English version). The mode is kept per message in __satTextMode.
+    const typed = msg.kind === "text" && !!rendering;
+    const textMode = typed ? window.__satTextMode[key] || "translation" : null;
+    const canToggle = !textMode && !!rendering && lang !== "en";
+    const showOriginal = textMode
+      ? false
+      : !rendering || (canToggle && !!window.__satShowOriginal[key]);
     // The sender's real recording, under a translation. A translation replaces the words, not the
     // voice: the person who sent it should always be one tap away, without opening anything. (An
     // English reader gets the recording as their play button below, so it is not added twice.)
@@ -813,7 +926,12 @@ window.__satsandeshWsInit = true;
       bubble.appendChild(audioPlayer(msg.media_ref, key + ":o", resume));
     };
 
-    if (rendering && !showOriginal) {
+    if (textMode === "original") {
+      bubble.appendChild(noteLine(t.recv_original_text));
+      bubble.appendChild(textBlock(msg.text));
+    } else if (textMode === "english" && english) {
+      bubble.appendChild(textBlock(english.text));
+    } else if (rendering && !showOriginal) {
       bubble.appendChild(textBlock(rendering.text));
       const playRealRecording = lang === "en" && msg.kind === "voice" && msg.media_ref;
       if (playRealRecording) {
@@ -822,8 +940,8 @@ window.__satsandeshWsInit = true;
         if (rendering.audio) {
           bubble.appendChild(audioPlayer(rendering.audio, key + ":t", resume));
         } else if (
-          rendering.degraded_reason === "text_only" ||
-          rendering.degraded_reason === "tts_skipped"
+          msg.kind !== "text" &&
+          (rendering.degraded_reason === "text_only" || rendering.degraded_reason === "tts_skipped")
         ) {
           bubble.appendChild(noteLine(t.recv_no_audio));
         }
@@ -844,6 +962,22 @@ window.__satsandeshWsInit = true;
       }
     } else {
       bubble.appendChild(textBlock(msg.text));
+    }
+
+    if (textMode) {
+      const go = (mode) => () => {
+        window.__satTextMode[key] = mode;
+        renderCurrentThread();
+      };
+      const addChoice = (label, mode) => {
+        const choice = makeButton(label, go(mode));
+        choice.style.marginTop = "8px";
+        choice.style.marginRight = "8px";
+        bubble.appendChild(choice);
+      };
+      if (textMode !== "translation") addChoice(t.recv_show_translation, "translation");
+      if (textMode !== "original") addChoice(t.recv_show_original, "original");
+      if (textMode !== "english" && english) addChoice(t.recv_show_english, "english");
     }
 
     if (canToggle) {
@@ -1115,6 +1249,42 @@ window.__satsandeshWsInit = true;
     }
   }
 
+  // ---- Sound on this phone: the phone's own voice, and quiet hours -------------------------
+  // "Read messages aloud" speaks a new text message from someone else in the phone's own voice
+  // (no server needed); quiet hours silence it and the automatic playing of voice messages.
+  function inQuietHours() {
+    const p = window.__satPrefs || {};
+    if (!p.qs || !p.qe) return false;
+    const a = String(p.qs).split(":"), b = String(p.qe).split(":");
+    const start = parseInt(a[0], 10) * 60 + parseInt(a[1] || "0", 10);
+    const end = parseInt(b[0], 10) * 60 + parseInt(b[1] || "0", 10);
+    if (isNaN(start) || isNaN(end) || start === end) return false;
+    const now = new Date();
+    const m = now.getHours() * 60 + now.getMinutes();
+    return start < end ? m >= start && m < end : m >= start || m < end;
+  }
+  window.__satInQuietHours = inQuietHours;
+
+  function speakAloud(text, lang) {
+    try {
+      if (!window.speechSynthesis || !text) return;
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = { hi: "hi-IN", te: "te-IN", en: "en-IN" }[lang] || "en-IN";
+      u.rate = currentSpeed();
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function readAloudNewMessage(data) {
+    const prefs = window.__satPrefs || {};
+    if (prefs.tts === false || inQuietHours()) return;
+    if (data.author_id === window.__satUserId || data.kind !== "text") return;
+    const mine = prefs.lang || "en";
+    const rendering = (data.renderings || []).find((r) => r.language === mine);
+    if (rendering && rendering.text) speakAloud(rendering.text, mine);
+    else speakAloud(data.text, data.source_lang || mine);
+  }
+
   function handleFrame(frame) {
     if (frame.type === "message.ack") {
       const data = frame.data;
@@ -1140,10 +1310,12 @@ window.__satsandeshWsInit = true;
         data.author_id !== window.__satUserId &&
         data.kind === "voice" &&
         window.__satPrefs &&
-        window.__satPrefs.autoplay
+        window.__satPrefs.autoplay &&
+        !inQuietHours()
       ) {
         window.__satAutoplayKey = data.id;
       }
+      readAloudNewMessage(data);
       upsertMessage(contactId, {
         id: data.id,
         author_id: data.author_id,
@@ -1607,7 +1779,7 @@ SYNC_PREFS_JS_TEMPLATE = """
             wasLocked = !!JSON.parse(localStorage.getItem("sat_prefs") || "{}").locked;
         } catch (e) {}
         localStorage.setItem("sat_prefs", JSON.stringify({
-            lang: prefs.lang, tts: prefs.tts, autoplay: prefs.autoplay,
+            lang: prefs.lang, tts: prefs.tts, autoplay: prefs.autoplay, ui: prefs.ui,
             locked: !!prefs.locked || wasLocked,
         }));
     } catch (e) {}
@@ -1641,6 +1813,7 @@ RECEIVER_TEXT_KEYS = (
     "recv_show_original",
     "recv_show_english",
     "recv_show_translation",
+    "recv_original_text",
     "recv_audio_failed",
     "recv_speed",
     "recv_transcript",
@@ -1885,6 +2058,13 @@ class State(rx.State):
     language: str = "en"
     current_contact_id: str = ""
     active_tab: str = "people"
+    # Which page of the app is open ("home", "chats", "groups", "settings", "help"), and the
+    # slide-out menu opened from the orange circle.
+    page: str = "home"
+    menu_open: bool = False
+    last_circle_tap: float = 0.0
+    # The first-time guide: dims the app and points at the orange circle until it is tapped twice.
+    tour_active: bool = False
     contacts: list[dict[str, str]] = []
 
     # Real circles (services/gateway/'s app/circles.py) -- create, list,
@@ -1913,6 +2093,8 @@ class State(rx.State):
     display_name_input: str = ""
     joined: bool = False
     my_display_name: str = ""
+    # The saved name has been looked for, so the name screen never flashes at someone who has one.
+    name_loaded: bool = False
 
     add_contact_open: bool = False
     add_name_input: str = ""
@@ -1970,7 +2152,18 @@ class State(rx.State):
 
     @rx.var
     def t(self) -> dict[str, str]:
-        return TEXTS[self.language]
+        table = dict(TEXTS[self.language])
+        if self.language == "en" and self.preferred_language_input in NATIVE_UI_LANGUAGES:
+            # In English, the switch offers the language this person chose (not always Telugu).
+            native = self.preferred_language_input
+            table["lang_switch_label"] = LANGUAGE_NATIVE[native]
+            table["lang_aria"] = "Switch to " + LANGUAGE_ENGLISH_NAME[native]
+        return table
+
+    @rx.var
+    def show_language_switch(self) -> bool:
+        # An English chooser has only English: no button to switch to anything.
+        return self.lang_locked and self.preferred_language_input in NATIVE_UI_LANGUAGES
 
     @rx.var
     def chosen_language_name(self) -> str:
@@ -2020,7 +2213,11 @@ class State(rx.State):
         self.current_circle_id = ""
 
     def toggle_language(self):
-        self.language = "te" if self.language == "en" else "en"
+        native = self.preferred_language_input
+        if native not in NATIVE_UI_LANGUAGES:
+            self.language = "en"
+        else:
+            self.language = native if self.language == "en" else "en"
         return self._sync_prefs()
 
     def _sync_prefs(self):
@@ -2031,6 +2228,8 @@ class State(rx.State):
             "autoplay": self.autoplay_input,
             "ui": self.language,
             "locked": self.lang_locked,
+            "qs": self.quiet_hours_start_input,
+            "qe": self.quiet_hours_end_input,
         }
         return rx.call_script(SYNC_PREFS_JS_TEMPLATE % {"prefs": json.dumps(prefs)})
 
@@ -2047,8 +2246,46 @@ class State(rx.State):
             self.autoplay_input = saved["autoplay"]
         if saved.get("locked") is True and saved.get("lang") in LANGUAGE_CODES:
             self.lang_locked = True
+            # The words of the app follow the language chosen at the start (or the switch the
+            # person last used), not always English after a reload.
+            self.language = ui_language_for(saved["lang"], saved.get("ui"))
         self.prefs_loaded = True
         return self._sync_prefs()
+
+    def on_tour_loaded(self, done: str):
+        self.tour_active = done != "1"
+
+    def toggle_menu(self):
+        self.menu_open = not self.menu_open
+
+    def tap_circle(self, other_tapped: bool = False):
+        """The orange circle: one tap goes to the home page; a second tap within CIRCLE_TAP_WINDOW_S
+        seconds opens the menu. After that gap, or after any other button was tapped in between
+        (`other_tapped`, from assets/ripple.js), the next tap counts as a first tap again."""
+        if other_tapped:
+            self.last_circle_tap = 0.0
+        now = time.monotonic()
+        if self.last_circle_tap and now - self.last_circle_tap <= CIRCLE_TAP_WINDOW_S:
+            self.last_circle_tap = 0.0
+            self.menu_open = True
+            if self.tour_active:
+                self.tour_active = False
+                return rx.call_script(TOUR_DONE_JS)
+            return None
+        self.last_circle_tap = now
+        self.page = "home"
+        self.menu_open = False
+        self.current_contact_id = ""
+        self.current_circle_id = ""
+
+    def close_menu(self):
+        self.menu_open = False
+
+    def go_page(self, page: str):
+        self.page = page
+        self.menu_open = False
+        self.current_contact_id = ""
+        self.current_circle_id = ""
 
     def set_active_tab(self, tab: str):
         self.active_tab = tab
@@ -2070,10 +2307,13 @@ class State(rx.State):
             rx.call_script(LOAD_CONTACTS_JS, callback=State.on_contacts_loaded),
             self.load_circles(),
             rx.call_script(LOAD_PREFS_JS, callback=State.on_prefs_loaded),
+            rx.call_script(LOAD_TOUR_JS, callback=State.on_tour_loaded),
             self.load_settings(),
         ]
 
     def on_name_loaded(self, name: str):
+        # No saved name yet: index() shows the name screen (after the language choice).
+        self.name_loaded = True
         if not name:
             return None
         self.my_display_name = name
@@ -2094,7 +2334,10 @@ class State(rx.State):
             "connecting": json.dumps(TEXTS["en"]["connecting"]),
             "no_messages": json.dumps(TEXTS["en"]["no_messages"]),
             "status_text": json.dumps(
-                {lang: {key: TEXTS[lang][key] for key in STATUS_TEXT_KEYS} for lang in ("en", "te")}
+                {
+                    lang: {key: TEXTS[lang][key] for key in STATUS_TEXT_KEYS}
+                    for lang in ("en", "te", "hi")
+                }
             ),
             "status_pending": json.dumps(TEXTS["en"]["status_pending"]),
             "status_sent": json.dumps(TEXTS["en"]["status_sent"]),
@@ -2105,7 +2348,7 @@ class State(rx.State):
             "recv_text": json.dumps(
                 {
                     lang: {key: TEXTS[lang][key] for key in RECEIVER_TEXT_KEYS}
-                    for lang in ("en", "te")
+                    for lang in ("en", "te", "hi")
                 }
             ),
             "uuid_v4_fallback": _UUID_V4_JS_FALLBACK,
@@ -2114,6 +2357,11 @@ class State(rx.State):
 
     def set_display_name_input(self, value: str):
         self.display_name_input = value
+
+    def name_key(self, key: str):
+        """The keyboard's Enter does the same as the Continue button."""
+        if key == "Enter":
+            return self.join_circle()
 
     def join_circle(self):
         name = self.display_name_input.strip()
@@ -2124,9 +2372,8 @@ class State(rx.State):
         return [
             rx.call_script(SAVE_NAME_JS_TEMPLATE % {"name": json.dumps(name)}),
             self.connect_chat(),
-            # Persists the language picked on this same screen -- fails
-            # soft like every other /me/settings call until M2 ships the
-            # endpoint (see save_settings's own docstring note).
+            # Persists the language picked before this screen -- fails soft like every
+            # other /me/settings call.
             self.save_settings(),
         ]
 
@@ -2419,9 +2666,8 @@ class State(rx.State):
         self.lang_locked = True
         self.pending_language = ""
         self.settings_saved = False
-        # Someone who chose Telugu should not have to read the app in English to carry on.
-        if code == "te":
-            self.language = "te"
+        # Someone who chose Telugu or Hindi should not have to read the app in English to carry on.
+        self.language = ui_language_for(code)
         return [self._sync_prefs(), self._save_prefs("preferred_language")]
 
     def set_tts_on_input(self, value: bool):
@@ -2459,6 +2705,7 @@ class State(rx.State):
             self.settings_saved = True
         else:
             self.settings_error = True
+        return self._sync_prefs()
 
     # -- Audio labels: tap-and-hold to hear a button read aloud -----------
     # (GET /audio-labels/{label}, services/gateway/app/audio_labels.py --
@@ -2521,6 +2768,12 @@ def pill_button_style(active: bool) -> dict:
 # ---------------------------------------------------------------------------
 
 
+# Was anything else tapped since the circle last looked? (assets/ripple.js sets the flag.)
+TAKE_OTHER_TAP_JS = (
+    "(function(){var v=window.__satOtherTap===true; window.__satOtherTap=false; return v;})()"
+)
+
+
 def app_header() -> rx.Component:
     return rx.box(
         rx.hstack(
@@ -2534,7 +2787,16 @@ def app_header() -> rx.Component:
                             "background": COLOR["halo_ring"],
                         }
                     ),
+                    on_click=rx.call_script(TAKE_OTHER_TAP_JS, callback=State.tap_circle),
+                    custom_attrs={
+                        "role": "button",
+                        "tabIndex": "0",
+                        "aria-label": State.t["menu_label"],
+                        "data-ripple": "1",  # assets/ripple.js draws rings from here on a tap
+                        "data-dot": "home",  # assets/intro.js: the travelling dot lands here
+                    },
                     style={
+                        "cursor": "pointer",
                         "width": "52px",
                         "height": "52px",
                         "border_radius": "16px",
@@ -2579,6 +2841,8 @@ def app_header() -> rx.Component:
         ),
         style={
             "padding": "20px 20px 16px",
+            "position": "relative",
+            "z_index": rx.cond(State.tour_active, "45", "auto"),
             "background": COLOR["card_cream"],
             "border_bottom": f"1px solid {COLOR['warm_border']}",
         },
@@ -2586,6 +2850,12 @@ def app_header() -> rx.Component:
 
 
 def language_toggle() -> rx.Component:
+    """The switch between English and the person's own language, shown only to someone who chose
+    Telugu or Hindi: an English chooser has nothing to switch to."""
+    return rx.cond(State.show_language_switch, _language_button(), rx.fragment())
+
+
+def _language_button() -> rx.Component:
     return rx.button(
         rx.hstack(
             rx.box(
@@ -2675,6 +2945,7 @@ def thought_card() -> rx.Component:
                 "cursor": "pointer",
             },
         ),
+        custom_attrs={"data-reveal": "thought"},
         style={
             "margin": "20px 20px 0",
             "padding": "20px",
@@ -2695,7 +2966,7 @@ def your_id_card() -> rx.Component:
                 style={
                     "font_family": FONT_LATIN,
                     "font_weight": "600",
-                    "font_size": "0.9rem",
+                    "font_size": "0.72rem",
                     "color": COLOR["green_ink"],
                 },
             ),
@@ -2703,7 +2974,7 @@ def your_id_card() -> rx.Component:
                 State.my_user_id,
                 style={
                     "font_family": FONT_MONO,
-                    "font_size": "0.85rem",
+                    "font_size": "0.7rem",
                     "color": COLOR["muted_ink"],
                     "word_break": "break-all",
                     "user_select": "all",
@@ -2723,8 +2994,9 @@ def your_id_card() -> rx.Component:
             on_click=State.copy_my_id,
             style={
                 "flex_shrink": "0",
-                "min_height": "56px",
-                "padding": "0 18px",
+                "min_height": "40px",
+                "padding": "0 12px",
+                "font_size": "0.85rem",
                 "border_radius": "14px",
                 "font_weight": "700",
                 "cursor": "pointer",
@@ -2732,13 +3004,34 @@ def your_id_card() -> rx.Component:
             },
         ),
         style={
-            "margin": "16px 20px 0",
-            "padding": "16px 18px",
+            "min_width": "0",
+            "align_self": "stretch",
+            "padding": "10px 12px",
             "background": COLOR["green_tint"],
             "border_radius": "18px",
         },
         align="center",
-        spacing="3",
+        spacing="2",
+    )
+
+
+def home_grid() -> rx.Component:
+    """Bhajan tile, "Your ID" card, Chats and Group chats on ONE two-column grid, so the tiles line
+    up with each other on a phone, a tablet and a computer. The columns are equal and shrink with
+    the screen; nothing wraps into a different shape."""
+    return rx.box(
+        karaoke_home_card(),
+        your_id_card(),
+        chat_tile("/chat_icon.png", State.t["menu_chats"], "chats"),
+        chat_tile("/group_chat_icon.png", State.t["menu_groups"], "groups"),
+        custom_attrs={"data-reveal": "grid"},
+        style={
+            "display": "grid",
+            "grid_template_columns": "repeat(2, minmax(0, 1fr))",
+            "gap": "20px 16px",
+            "align_items": "start",
+            "margin": "20px 20px 28px",
+        },
     )
 
 
@@ -2759,6 +3052,31 @@ def language_pick_button(code: str) -> rx.Component:
             "cursor": "pointer",
             **pill_button_style(False),
         },
+    )
+
+
+def dot_spot(kind: str) -> rx.Component:
+    """Where the travelling orange dot sits on a first-visit screen (assets/intro.js draws it)."""
+    return rx.box(
+        custom_attrs={"data-dot": kind, "aria-hidden": "true"},
+        style={"width": "52px", "height": "52px", "flex_shrink": "0"},
+    )
+
+
+def language_triangle() -> rx.Component:
+    """The three languages as the corners of a triangle, the orange dot in the middle."""
+    return rx.vstack(
+        rx.box(language_pick_button("te"), style={"width": "44%"}),
+        dot_spot("choose"),
+        rx.hstack(
+            rx.box(language_pick_button("hi"), style={"width": "44%"}),
+            rx.box(language_pick_button("en"), style={"width": "44%"}),
+            width="100%",
+            justify="between",
+        ),
+        spacing="4",
+        width="100%",
+        align="center",
     )
 
 
@@ -2799,33 +3117,41 @@ def language_screen() -> rx.Component:
                                 "text_align": "center",
                             },
                         ),
-                        language_pick_button("te"),
-                        language_pick_button("hi"),
-                        language_pick_button("en"),
+                        language_triangle(),
                         spacing="4",
                         width="100%",
                     ),
                     rx.vstack(
-                        rx.heading(
-                            State.t["confirm_language_title"],
-                            as_="h1",
-                            style={
-                                "font_family": FONT_LATIN,
-                                "font_weight": "700",
-                                "font_size": "1.4rem",
-                                "color": COLOR["green_ink"],
-                                "text_align": "center",
-                            },
-                        ),
-                        rx.text(
-                            State.pending_language_name,
-                            custom_attrs={"lang": State.pending_language},
-                            style={
-                                "font_size": "2.2rem",
-                                "font_weight": "700",
-                                "color": COLOR["ink"],
-                                "text_align": "center",
-                            },
+                        rx.hstack(
+                            rx.vstack(
+                                rx.heading(
+                                    State.t["confirm_language_title"],
+                                    as_="h1",
+                                    style={
+                                        "font_family": FONT_LATIN,
+                                        "font_weight": "700",
+                                        "font_size": "1.4rem",
+                                        "color": COLOR["green_ink"],
+                                        "text_align": "center",
+                                    },
+                                ),
+                                rx.text(
+                                    State.pending_language_name,
+                                    custom_attrs={"lang": State.pending_language},
+                                    style={
+                                        "font_size": "2.2rem",
+                                        "font_weight": "700",
+                                        "color": COLOR["ink"],
+                                        "text_align": "center",
+                                    },
+                                ),
+                                spacing="4",
+                                align="start",
+                            ),
+                            dot_spot("side"),
+                            width="100%",
+                            justify="between",
+                            align="center",
                         ),
                         rx.text(
                             State.t["confirm_language_hint"],
@@ -3811,18 +4137,264 @@ def bottom_tabs() -> rx.Component:
     )
 
 
+def karaoke_home_card() -> rx.Component:
+    from elder_app.pages.karaoke import home_card
+
+    return home_card()
+
+
+def menu_item(label: rx.Var, on_click) -> rx.Component:
+    return rx.button(
+        label,
+        on_click=on_click,
+        custom_attrs={"data-go": "menu"},  # assets/ripple.js: push in, turn green, then open
+        style={
+            "width": "100%",
+            "min_height": "64px",
+            "justify_content": "flex-start",
+            "text_align": "left",
+            "padding": "0 22px",
+            "font_family": FONT_LATIN,
+            "font_weight": "700",
+            "font_size": "1.2rem",
+            "color": COLOR["ink"],
+            "background": "transparent",
+            "border": "none",
+            "border_bottom": f"1px solid {COLOR['warm_border']}",
+            "border_radius": "0",
+            "cursor": "pointer",
+        },
+    )
+
+
+def side_menu() -> rx.Component:
+    """The panel that slides in from the left when the orange circle is tapped: words, not icons,
+    written left to right. The backdrop closes it."""
+    from elder_app.pages.karaoke import ROUTE as KARAOKE_ROUTE
+
+    return rx.box(
+        rx.box(
+            on_click=State.close_menu,
+            style={
+                "position": "absolute",
+                "inset": "0",
+                "background": "rgba(30, 25, 15, 0.45)",
+                "opacity": rx.cond(State.menu_open, "1", "0"),
+                "transition": "opacity 0.25s ease",
+            },
+        ),
+        rx.box(
+            rx.hstack(
+                rx.text(
+                    State.t["app_name"],
+                    style={
+                        "font_family": FONT_SERIF,
+                        "font_weight": "600",
+                        "font_size": "1.5rem",
+                        "color": COLOR["ink"],
+                    },
+                ),
+                rx.button(
+                    "✕",
+                    on_click=State.close_menu,
+                    custom_attrs={"aria-label": State.t["menu_close"]},
+                    style={
+                        "min_width": "48px",
+                        "min_height": "48px",
+                        "font_size": "1.3rem",
+                        "background": "transparent",
+                        "border": "none",
+                        "cursor": "pointer",
+                        "color": COLOR["ink"],
+                    },
+                ),
+                justify="between",
+                align="center",
+                style={
+                    "padding": "14px 14px 14px 22px",
+                    "border_bottom": f"1px solid {COLOR['warm_border']}",
+                },
+            ),
+            menu_item(State.t["menu_chats"], lambda: State.go_page("chats")),
+            menu_item(State.t["menu_groups"], lambda: State.go_page("groups")),
+            rx.link(
+                menu_item(State.t["menu_bhajan"], State.close_menu),
+                href=KARAOKE_ROUTE,
+                style={"width": "100%", "text_decoration": "none"},
+            ),
+            menu_item(State.t["menu_settings"], lambda: State.go_page("settings")),
+            menu_item(State.t["menu_help"], lambda: State.go_page("help")),
+            style={
+                "position": "absolute",
+                "top": "0",
+                "left": "0",
+                "bottom": "0",
+                "width": "min(82vw, 320px)",
+                "background": COLOR["card_cream"],
+                "box_shadow": "4px 0 24px rgba(0,0,0,0.18)",
+                "transform": rx.cond(State.menu_open, "translateX(0)", "translateX(-105%)"),
+                "transition": "transform 0.25s ease",
+                "overflow_y": "auto",
+            },
+        ),
+        style={
+            "position": "fixed",
+            "inset": "0",
+            "z_index": "50",
+            "pointer_events": rx.cond(State.menu_open, "auto", "none"),
+        },
+    )
+
+
+def page_title(key: str) -> rx.Component:
+    return rx.heading(
+        State.t[key],
+        style={
+            "margin": "24px 20px 4px",
+            "font_family": FONT_LATIN,
+            "font_weight": "700",
+            "font_size": "1.4rem",
+            "color": COLOR["ink"],
+        },
+    )
+
+
+def help_page() -> rx.Component:
+    return rx.vstack(
+        *[
+            rx.text(
+                State.t[f"help_{i}"],
+                style={
+                    "font_family": FONT_LATIN,
+                    "font_size": "1.1rem",
+                    "line_height": "1.5",
+                    "color": COLOR["ink"],
+                    "padding": "14px 16px",
+                    "background": COLOR["card_cream"],
+                    "border": f"1px solid {COLOR['warm_border']}",
+                    "border_radius": "14px",
+                    "width": "100%",
+                },
+            )
+            for i in range(1, 6)
+        ],
+        spacing="3",
+        style={"padding": "12px 20px 28px"},
+    )
+
+
+# The picture files are transparent outside the rounded green tile (no white corners), so the
+# picture is shown as it is, at any size.
+ICON_STYLE = {
+    "width": "100%",
+    "aspect_ratio": "1 / 1",
+    "display": "block",
+}
+
+
+def chat_tile(src: str, label: rx.Var, page: str) -> rx.Component:
+    """A big picture with its name under it; the whole tile opens that page."""
+    return rx.box(
+        rx.image(
+            src=src,
+            alt=label,
+            style=ICON_STYLE,
+        ),
+        rx.text(
+            label,
+            style={
+                "margin_top": "8px",
+                "text_align": "center",
+                "font_family": FONT_LATIN,
+                "font_weight": "700",
+                "font_size": "1.2rem",
+                "line_height": "1.2",
+                "color": COLOR["ink"],
+            },
+        ),
+        on_click=lambda: State.go_page(page),
+        custom_attrs={"role": "button", "tabIndex": "0", "aria-label": label, "data-go": "1"},
+        style={"min_width": "0", "cursor": "pointer"},
+    )
+
+
+def tour_overlay() -> rx.Component:
+    """First-time guide: the app is dimmed (and cannot be tapped) except the header, and a small
+    speech box under the orange circle says to tap it twice. Tapping it twice opens the menu,
+    which ends the guide."""
+    return rx.cond(
+        State.tour_active & (State.page == "home") & State.lang_locked,
+        rx.fragment(
+            rx.box(
+                custom_attrs={"data-tour": "dim"},
+                style={
+                    "position": "fixed",
+                    "inset": "0",
+                    "z_index": "40",
+                    "background": "rgba(30, 25, 15, 0.5)",
+                },
+            ),
+            rx.box(
+                rx.box(
+                    style={
+                        "position": "absolute",
+                        "top": "-9px",
+                        "left": "30px",
+                        "width": "16px",
+                        "height": "16px",
+                        "background": COLOR["card_cream"],
+                        "border_left": f"2px solid {COLOR['deep_green']}",
+                        "border_top": f"2px solid {COLOR['deep_green']}",
+                        "transform": "rotate(45deg)",
+                    },
+                ),
+                rx.text(
+                    State.t["tour_text"],
+                    style={
+                        "font_family": FONT_LATIN,
+                        "font_weight": "700",
+                        "font_size": "1.15rem",
+                        "line_height": "1.35",
+                        "color": COLOR["ink"],
+                    },
+                ),
+                custom_attrs={"data-tour": "box"},
+                style={
+                    # Inside the app's own column (not the browser window), so it stays under the
+                    # orange circle on a laptop and a tablet as well as on a phone.
+                    "position": "absolute",
+                    "top": "94px",
+                    "left": "20px",
+                    "z_index": "45",
+                    "width": "min(calc(100% - 40px), 330px)",
+                    "padding": "16px 18px",
+                    "background": COLOR["card_cream"],
+                    "border": f"2px solid {COLOR['deep_green']}",
+                    "border_radius": "18px",
+                    "box_shadow": "0 8px 24px rgba(0,0,0,0.25)",
+                },
+            ),
+        ),
+        rx.fragment(),
+    )
+
+
 def home_screen() -> rx.Component:
     return rx.box(
         rx.box(
             app_header(),
-            thought_card(),
-            your_id_card(),
-            settings_card(),
-            section_heading(),
-            rx.cond(State.active_tab == "people", contact_list(), circle_list()),
+            rx.match(
+                State.page,
+                ("chats", rx.fragment(page_title("menu_chats"), contact_list())),
+                ("groups", rx.fragment(page_title("menu_groups"), circle_list())),
+                ("settings", rx.fragment(page_title("menu_settings"), settings_card())),
+                ("help", rx.fragment(page_title("menu_help"), help_page())),
+                rx.fragment(thought_card(), satsang_upcoming.entry_card(), home_grid()),
+            ),
             style={"flex": "1", "min_height": "0", "overflow_y": "auto"},
         ),
-        bottom_tabs(),
+        side_menu(),
+        tour_overlay(),
         style={
             "min_height": "100vh",
             "max_width": "560px",
@@ -3832,12 +4404,13 @@ def home_screen() -> rx.Component:
             "color": COLOR["ink"],
             "display": "flex",
             "flex_direction": "column",
+            "position": "relative",
         },
     )
 
 
 def join_screen() -> rx.Component:
-    """Shown once, before Home. No network call: services/gateway has no
+    """Shown once, after the language choice and before Home. services/gateway has no
     login step at all (see module docstring's "Identity" section) --
     this just records a local display name and flips `joined`, matching
     the fact that the elder's real identity (the UUID) was already
@@ -3845,23 +4418,34 @@ def join_screen() -> rx.Component:
     renders."""
     return rx.center(
         rx.vstack(
-            rx.text(
-                State.t["app_name"],
-                style={
-                    "font_family": FONT_SERIF,
-                    "font_weight": "600",
-                    "font_size": "2rem",
-                    "color": COLOR["ink"],
-                },
-            ),
-            rx.text(
-                State.t["join_prompt"],
-                style={"font_size": "1.05rem", "color": COLOR["muted_ink"], "text_align": "center"},
+            rx.hstack(
+                rx.vstack(
+                    rx.text(
+                        State.t["app_name"],
+                        style={
+                            "font_family": FONT_SERIF,
+                            "font_weight": "600",
+                            "font_size": "2rem",
+                            "color": COLOR["ink"],
+                        },
+                    ),
+                    rx.text(
+                        State.t["join_prompt"],
+                        style={"font_size": "1.05rem", "color": COLOR["muted_ink"]},
+                    ),
+                    spacing="4",
+                    align="start",
+                ),
+                dot_spot("side"),
+                width="100%",
+                justify="between",
+                align="center",
             ),
             rx.input(
                 placeholder=State.t["join_placeholder"],
                 value=State.display_name_input,
                 on_change=State.set_display_name_input,
+                on_key_down=State.name_key,
                 style={
                     "min_height": "60px",
                     "font_size": "20px",
@@ -3869,6 +4453,9 @@ def join_screen() -> rx.Component:
                     "border_radius": "12px",
                     "border": f"1px solid {COLOR['warm_border']}",
                     "width": "100%",
+                    "background": COLOR["card_cream"],
+                    "color": COLOR["ink"],
+                    "& input::placeholder": {"color": COLOR["muted_ink"]},
                 },
             ),
             rx.button(
@@ -4049,25 +4636,38 @@ def chat_screen() -> rx.Component:
 
 def index() -> rx.Component:
     return rx.box(
+        # Until the saved prefs are read, show the app as before: flashing the choice
+        # screen at someone who already chose would invite a stray tap.
+        # First the language, then (in that language) the name, then Home.
         rx.cond(
-            State.joined,
-            # Until the saved prefs are read, show the app as before: flashing the choice
-            # screen at someone who already chose would invite a stray tap.
+            State.lang_locked | ~State.prefs_loaded,
             rx.cond(
-                State.lang_locked | ~State.prefs_loaded,
+                State.lang_locked & State.name_loaded & ~State.joined,
+                join_screen(),
                 rx.cond(
                     (State.current_contact_id == "") & (State.current_circle_id == ""),
                     home_screen(),
                     chat_screen(),
                 ),
-                language_screen(),
             ),
-            join_screen(),
+            language_screen(),
         ),
         on_mount=State.bootstrap,
         style={"background": COLOR["cream_canvas"], "font_family": FONT_LATIN},
     )
 
 
-app = rx.App(stylesheets=STYLESHEETS)
+app = rx.App(
+    stylesheets=STYLESHEETS,
+    head_components=[rx.script(src="/ripple.js"), rx.script(src="/intro.js")],
+)
 app.add_page(index, title=f"{config.app_name}")
+app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
+app.add_page(satsang_upcoming.page, route=satsang_upcoming.ROUTE, title=satsang_upcoming.TITLE)
+app.add_page(satsang_listen.page, route=satsang_listen.ROUTE, title=satsang_listen.TITLE)
+app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
+
+# Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
+from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402
+
+register_karaoke(app)

@@ -167,7 +167,12 @@ def test_every_action_name_the_code_allows_is_accepted_by_the_database(db_sessio
     fails on INSERT. `user.issue_claim` (contracts 0.8.0, #141) did exactly that."""
     admin = _admin(db_session)
     for name in ADMIN_ACTIONS:
-        target_type = "all_circles" if name == "announcement.publish" else "user"
+        if name == "announcement.publish":
+            target_type = "all_circles"
+        elif name.startswith("session."):
+            target_type = "session"  # contracts 0.11.0: the target_type CHECK must take it too
+        else:
+            target_type = "user"
         row = AdminAction(
             admin_id=admin.id,
             action=name,
@@ -187,7 +192,7 @@ def test_the_migration_chain_has_exactly_one_head():
     for path in versions.glob("*.py"):
         source = path.read_text(encoding="utf-8")
         revisions.add(re.search(r'^revision: str = "(\w+)"', source, re.MULTILINE).group(1))
-        parent = re.search(r'^down_revision: .*= (None|"(\w+)")', source, re.MULTILINE)
-        if parent.group(2):
-            parents.add(parent.group(2))
+        # None, one parent, or two for a merge revision
+        parent = re.search(r"^down_revision[^=]*= (.+)$", source, re.MULTILINE)
+        parents.update(re.findall(r'"(\w+)"', parent.group(1)))
     assert len(revisions - parents) == 1, f"alembic heads: {sorted(revisions - parents)}"

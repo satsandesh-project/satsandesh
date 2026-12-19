@@ -155,6 +155,11 @@ class SatsangSessionCreated(VersionedModel):
 class SatsangSessionPublic(VersionedModel):
     """One session as an elder sees it: a title, who is speaking, when, and whether it is on now.
 
+    Returned in a list by `GET /sessions`, and alone, in **any** status, by `GET /sessions/{id}`
+    (signed in; an unknown or malformed id is 404). The single read is how a listener's screen
+    learns that the satsang it is playing has `ended` or been `cancelled`: the list never shows an
+    ended one, so before it the screen had to infer the end from the satsang's absence (#48).
+
     The speaker is a **name**, never a row id, and none of our own bookkeeping (who scheduled
     it, when the reminder went out) is an elder's business. This is a separate model rather than
     `SatsangSessionOut` with fields excluded, because "remember to exclude it" is exactly how

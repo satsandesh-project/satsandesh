@@ -666,14 +666,387 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     word but invented a fact and addresses elders as "tum"); the IndicTrans2 1B and Indic→Indic models could not be
     tested because the Hugging Face terms are not accepted on the account behind the token (403).
 
-35. **A bhajan-room lead can rejoin as a speaker for about three minutes after their turn.** A token's
-    `canPublish` is applied again whenever someone joins with it, and the hand-over's
-    `UpdateParticipant` changes only the live session, so the publish-capable token is kept to two
-    minutes (`PUBLISH_TOKEN_TTL_S`, `app/livekit.py`) and the listener token to an hour. **LiveKit
-    v1.13.9 also accepts an expired token for exactly 60 more seconds** (measured by M2 on a throwaway
-    LiveKit: accepted up to 59 s past expiry, refused from 60 s, with a fresh-token control valid on
-    every row), so the real window is the token's life plus 60 s: about three minutes, not two.
-    That shrinks the window; it does not close it. Closing it needs a check on join: a LiveKit
-    `participant_joined` webhook that silences anyone who is not the current lead. Not built.
-    Found by M2's review of #151, who showed it on a real LiveKit. **Owner:** M1 (webhook route
-    and the gateway side), before bhajan rooms are used outside a demo.
+35. **A bhajan-room lead could rejoin as a speaker after their turn.** A token's `canPublish` is
+    applied again whenever someone joins with it, and the hand-over's `UpdateParticipant` changes
+    only the live session. Two layers now: the publish-capable token lives two minutes
+    (`PUBLISH_TOKEN_TTL_S`, `app/livekit.py`; the listener's an hour; **LiveKit v1.13.9 also accepts
+    an expired token for exactly 60 more seconds**, measured by M2 on a throwaway LiveKit, so on its
+    own the token leaves a window of about three minutes), and LiveKit's `participant_joined`
+    webhook (`app/livekit_webhook.py`, `/internal/livekit/webhook`, signed with the API secret,
+    reachable only inside the compose network) makes the gateway set the joiner's permission to what
+    the database says, under the room lock. It also lets a lead who joined muted speak. **Shown
+    against a real LiveKit** (`infra/livekit/webhook_check.sh`): after a real WebRTC join LiveKit
+    sends `participant_joined` (a signalling-only join sends nothing), the gateway's own signature
+    check accepts its signature, and the event carries the room name and the person's identity.
+    **Not shown:** the whole chain end to end (the permission really changing on a live session) and
+    the time between a join and that change, during which audio could leak. If LiveKit cannot be
+    reached the answer is a 502 and the person keeps what their token gave them, so the short token is
+    still the first line of defence. Found by M2's review of #151. **Owner:** M1, to show it on a real
+    LiveKit with real devices (deferred, see #36).
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
+
+36. **Bhajan rooms: what is not done, and why.** (a) *TURN over TLS on 443* (the plan's fallback for
+    networks that block UDP and TCP 7881): not built. Ports below 1024 are not ours on the shared
+    server (no root; `:80` is the system Apache; see `infra/satsang/INGEST_FINDING.md`) and TLS
+    needs a certificate for a real name, which we do not have (the domain question is open).
+    A high port would work for some networks but is not what the plan promises. (b) *The
+    "five devices in one room" test* ("done when" for Weeks 9 and 10): deferred by M1 on 12 Oct,
+    because no phones and not enough people with devices are available; to be run in about two
+    months. Whether the college firewall (Sophos) lets LiveKit's UDP 7882 or TCP 7881 through is
+    only knowable then. When it is run: LiveKit added to staging with the `LIVEKIT_*` values and
+    a Caddy restart, the gateway rebuilt (#155 first), one lead and four listeners on separate
+    devices with headphones, check that only the lead is heard, that a hand-over is one tap, and
+    that the old lead cannot speak after (also by rejoining). **Until then Weeks 9 and 10 are
+    built and tested in software, not demonstrated.** **Owner:** M1.
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
+37. **A publish that arrives while the satsang is already live used to END it. Fixed: it is now
+    refused.** Measured on the real stack: a second ffmpeg publishing to the same URL while the first
+    connection was still open was accepted by the hook, then refused by nginx-rtmp ("Already
+    publishing"), and nginx still sent the done-hook for that refused connection: the gateway logged
+    `ended (publisher stopped)` and the first connection's own done-hook later got 409. **Decision
+    (the owner delegated it; option A of three): the publish hook refuses a publish for anything but
+    a scheduled satsang.** Checked on the real media server after the change: the second publish gets
+    a 403 from the hook, nginx never starts it, **0** done-hooks are sent for it, the row stays
+    `live`, and the first publisher's own stop sends the one done-hook that ends it. What this does
+    NOT fix, and why it was the cheaper option: a speaker who reconnects while the old connection is
+    still counted as live is refused until it is dropped (the media server drops a silent publisher
+    after 30 s, #38), and a dropped speaker still cannot resume once the satsang has ended. Both
+    need the grace period of #43, which needs a status the table does not have and so a second
+    migration. A lost done-hook now also locks the speaker out, where before they could reconnect;
+    a moderator ends it by hand (`POST /sessions/{id}/end`, and the End button on the admin page).
+    The other two options, for the record: keep nginx's connection id and ignore a done-hook from
+    any other (needs a column, so a migration); or the grace period itself. **Owner:** M2, Week 10
+    (the grace period).
+38. **A publisher that goes silent without closing its connection.** With no idle limit the
+    row stayed `live` for the whole 2 minutes it was watched (the HLS playlist started returning
+    404 after about 75 s, so listeners got nothing while the app said live), and only one satsang
+    can be live, so it blocks the next. The media server now drops a publisher silent for 30 s
+    (`drop_idle_publisher`, overridable): measured, the row ended at about +30 s. The cost is the
+    same as #50 (d): that satsang is over, and a speaker who comes back with the same URL is
+    refused. The freeze was a stopped process (SIGSTOP), **not a real radio drop**; how a real
+    phone behaves (does its OS close the socket? after how long?) is unmeasured.
+    **Owner:** M2, Week 10.
+39. **What a listener sees when a satsang ends.** The playlist never gets `#EXT-X-ENDLIST`: it
+    freezes for about 64 s, then returns 404, and the last two segments stay in the media
+    server's memory until its container restarts (about 40 KB each; harmless, but fetchable by
+    anyone who knows the session id). A player therefore stalls and then errors; the listener's
+    screen has to learn that the satsang ended from the session listing, not from the stream.
+    Also: every segment declares an empty H.264 video stream next to the audio (ffprobe: 0x0, no
+    frames) because nginx-rtmp always writes both; ffmpeg plays it, **no browser has been tried**.
+    **Owner:** M2, Week 10 (the join screen and player).
+40. **`/hls` has no login.** Anyone who knows or guesses a session id can listen; ids are random
+    UUIDs and the listing that shows them needs a signed token, so this is a capability URL, not
+    access control. Fine for an organisation-wide discourse, wrong for a private circle (the
+    scoping question Week 10 has to answer). Caddy could check a token per request only with an
+    auth subrequest to the gateway; not built. **Owner:** M2, Week 10.
+41. **Week 9 does not remind anyone.** Nothing tells a user that a satsang is about to start: no push,
+    no spoken reminder, no job that looks at `scheduled_start_at`. The sessions table has a
+    `reminder_sent_at` column and nothing writes it. The plan puts the reminder 30 minutes before the
+    start, as push plus TTS audio, in the user's language. **Owner:** M2, Week 10.
+42. **Week 9 had no screen for listeners; Week 10 added two, and what is still unproven.** The
+    elder app now has `/satsang` (what is on and what is next) and `/satsang/<id>` (one big button;
+    `elder_app/pages/satsang_*.py`), reached from a bilingual card on the home screen. An earlier
+    version of this entry said the "Satsang" tab in the bottom navigation was a placeholder that does
+    nothing. **That was wrong:** the tab shows the circles list, and it is untouched. Played for real
+    in a desktop browser against a stand-in gateway with real HLS (hls.js playing, stopping when the
+    list says ended, recovering when a cut stream came back). **Not done:** no phone, no iPhone, no
+    3G, and the Telugu wording has not been read by a native speaker. The certificate case is
+    reproduced as "the stream never loads", not as an untrusted certificate. **Owner:** M2, Week 10.
+43. **A satsang that never ends, and one that ends too soon.** Measured on the real media server
+    (#37, #38): a publisher that goes silent leaves the row `live`; the media server now drops it
+    after 30 s of silence, and a moderator can end a live satsang by hand (`POST /sessions/{id}/end`,
+    and the End button on the admin page, which asks first). Still open: there is no watchdog for a
+    done-hook that never arrives (a gateway down at that moment), so that satsang stays live, and only
+    one can be live, until a moderator ends it; and ending is final, so a speaker whose phone drops
+    for ten seconds cannot come back. A grace period before `ended` is one design that fixes the
+    second and needs the first's watchdog anyway. **Owner:** M2, Week 10 (the decision is the user's).
+44. **A satsang is organisation-wide, not scoped to a circle.** The base setup does not say; decided
+    from the documents: the Month 3-4 plan lists the satsang's data as "sessions (title, speaker, start
+    time, stream key, status, reminder sent)" with no circle, while the bhajan rooms, the listen
+    sessions and the events in the same plan each name one; the proposal describes a satsang as a
+    "scheduled one-to-many broadcast" for the organisation (objective O4, section 7.4), and circles
+    as groups "by locality or seva interest". So every signed-in user sees every scheduled satsang in
+    `GET /sessions`, and anyone who has a session's id can fetch its stream (#40). If the organisation
+    wants a private satsang, the change is a nullable `circle_id`, a filter in the listing, and a
+    token check in front of `/hls`. **Owner:** M2; revisit only if asked.
+45. **Recording and replay are out of scope.** The media server does not record (`record off`), the
+    HLS segments live in memory and are deleted a minute or so after the stream stops (the last two
+    stay until the container restarts, #39), and nothing stores a satsang for later. The base setup
+    does not include it. The Discourse archive in the plan works on recordings an administrator
+    uploads, so it does not need this feature to record anything. Do not assume a satsang can be
+    heard afterwards. **Owner:** nobody in Weeks 9 and 10.
+46. **What a listener who joins late hears.** The playlist keeps 32 seconds (eight 4-second segments:
+    `hls_fragment 4s`, `hls_playlist_length 32s`), and a player starts three segments behind the live
+    edge. So someone who joins mid-discourse hears it from about 12 seconds ago, on a stream that
+    measures 15 to 17 seconds behind the speaker, and cannot go back further: there is no earlier
+    audio to fetch. A listener whose connection stalls for more than about 20 seconds falls off the
+    front of the playlist and must jump to the live edge (not provoked: 0 of 6 runs at the
+    default settings). Someone who opens the page before the satsang starts gets a 404 for the playlist, not a
+    "not yet": the player has to read the session's status and retry. **Owner:** M2, Week 10.
+47. **The admin page was a first cut; two of its limits are fixed, the rest stay.** *Fixed
+    (2026-12-11, not yet merged):* (a) the speaker is picked from a list of names when the token is
+    an administrator's: the page's browser script reads `GET /admin/users` (administrators only),
+    keeps names and ids and nothing else, and fills a `<select>` itself, so no id passes through
+    State and no gateway change was needed (a route for moderators would hand every member's id to
+    a moderator, and in `AUTH_MODE=legacy` an id is a credential, so none was added); (b) the page's
+    words are in English, Telugu and Hindi, chosen on the page and remembered in the browser; (c)
+    CI runs the elder-app tests (job `elder-app-tests`, Node and jsdom installed, a skipped test
+    fails it). *Left:* a **moderator's** token still types the speaker's user id (the list is
+    admin-only, #32 for a real login); a speaker still has no list of their own satsangs and pastes
+    a session code; people added after the page was opened appear in the list on the next visit;
+    two people with one name read "Name" and "Name (2)" and nothing else tells them apart; the
+    **Telugu and Hindi were written by the author of this code and no native reader has read them**;
+    and what was run was a real browser against a stand-in gateway on a laptop, not a phone and not
+    the real gateway. **Owner:** M2 for the page; M1 for #32.
+49. **The reminder holds a database connection and a row lock while it sends every push.**
+    `satsang_reminder.deliver` calls `send_push` once per recipient inside the job's transaction,
+    with the satsang row locked `FOR UPDATE` and the worker's pooled connection held until the job
+    completes. `send_push` never raises, so one slow or dead endpoint does not fail the job, but it
+    does keep the lock, and anything else that wants to update that satsang (end it, move it) would
+    wait for it. With the pilot's few subscribers that is harmless; with many subscribers or a slow
+    push service the time grows with their number. **Not measured:** neither the time per push nor the
+    pool headroom was timed for this. A fix is to decide and render under the lock, send outside any
+    lock, and record `reminder_sent_at` in a second transaction; that trades "at most once" for "at
+    least once" if the process dies between the two, which is the user's decision. (The Phase 2
+    version renders before it takes the lock the second time, so only the sends remain inside it.)
+    **Owner:** M2, Week 10. Raised in review on #170.
+50. **A satsang's stream key crosses the campus network in clear, and the ingest hook's secret sits
+    in a URL.** The hook (`POST /sessions/ingest/publish`, called by the RTMP server) is
+    protected by a shared secret, the stream key and what the key is worth (`app/satsang.py`
+    module docstring), and for the hook that is enough: an attacker without a valid key changes
+    nothing, and one with a key could already broadcast by publishing to the RTMP port. The weak
+    point is the key. **RTMP on 1935 carries it unencrypted** (`infra/satsang/INGEST_FINDING.md`),
+    so anyone who can watch one publish handshake on the same network learns a key that works
+    until that satsang ends. Its life is bounded (only while the satsang is scheduled or live,
+    only from an hour before the start, dead after it ends, one live at a time), which shortens
+    the exposure and does not remove it. RTMPS or WHIP would, and both need a trusted certificate,
+    which waits on the domain decision.
+    Smaller, all true now: (a) the secret is in the callback's query string, so it appears in the
+    gateway's own access log (measured on a real stack: 8 access-log lines carried it) and is
+    one value for both hooks (the media server now adds it itself, so it is in the gateway's
+    access log and in the media server's rendered config, nowhere else; 0 lines in the media
+    server's, Caddy's and Postgres's logs, measured); (b) Caddy must never route
+    `/sessions/ingest*`: it does not (`/sessions` is not routed at all), and
+    `infra/caddy/tls_check.py` now fails if it ever is; (c) nginx-rtmp keeps the callback's
+    query string and posts form fields `name` and `key` (the URL's argument): **measured**, and
+    the reason the stream is named by the session id and not by the key (see `app/satsang.py`);
+    (d) a speaker whose connection drops ends the satsang (the done-hook fires) and cannot resume,
+    while a satsang whose done-hook never arrives stays live until a moderator ends it by hand
+    (`POST /sessions/{id}/end`); a grace period and a watchdog are one design. #37 and #38 are
+    what the real media server showed about (d). **Owner:** M2, Week 10.
+53. **Week 10 close-out ledger, 2026-10-16: which satsang questions the week closed, which are open, and who has them.**
+    Written as one entry, not as edits to #37-#50, because six unmerged PRs each rewrite some of those entries and
+    this keeps the merges apart. Numbers are `main`'s (the stream-key entry is #50 here and #36 in the PRs that
+    predate #173). **Verdict of the week's gate: FAIL** (`infra/satsang/GATE_WEEK10.md`): nothing runs on staging and
+    no person has used any of it. *Closed by the week, in code, on throwaway stacks:* #37 (a publish for a live
+    satsang is refused; on main); #38 (a silent publisher dropped after 30 s; on main); #41 the reminder job (PRs
+    #170, #171, #177, not merged); #42 the listener screens (#172, not merged); #40 decided, kept as a capability URL,
+    with a tripwire test and reopen conditions (#177); #44 decided, with the same tripwire (#177); #49 fixed, the
+    reminder no longer holds a lock through its pushes (#177). *Open, owner and date:* #43 the dropped speaker:
+    **deferred to Week 16 by decision on 2026-10-16**, workaround in REHEARSAL.md (PR #178), reopens if rehearsal step 10
+    shows an ordinary drop ends the satsang, M2; #50 the stream key in clear, waits on the domain and certificate
+    decision, M2 and the user; #39 what a listener sees at the end, and whether a phone's browser plays the declared
+    but empty H.264 track, M2, rehearsal steps 7 and 8; #45 recording and replay, nobody, out of scope; #46 late
+    joiners, M2, step 9; #47 the admin page's first-cut limits, M2, and #32 (an administrator's sign-in) for M1.
+    *Broken or found by the rehearsal preparation and the measurements, all in PRs not yet merged:* #51 the reminder
+    reaches no phone and nothing plays its audio (M1's files: a service worker, a subscribe call, `/push*` routed);
+    #52 the listener's screen cuts off the last 10 to 15 s of a discourse (M2, #175); #48 the elder app can ask for
+    the list but not for one satsang, so "ended" is inferred (M2, #172); the deploy order has three migrations and an
+    old gateway image cannot start once they are applied (`DEPLOY.md`, #176). *What the week did not do:* put anything
+    on staging (needs M1's written go), run a rehearsal with a phone (`REHEARSAL.md`), have a native speaker read the
+    Telugu reminder, or measure the glass-to-glass delay (predicted about 15 s). **Owner:** M2 for all of it except
+    the items named for M1; **date:** 2026-10-16; the next review is after the rehearsal.
+
+54. **A karaoke recording is loaded whole into the gateway's memory for every download.**
+    `GET /karaoke/songs/{id}/audio` reads the recording (up to 15 MB, `MAX_SONG_AUDIO_BYTES`) from
+    Postgres into memory and sends it in one piece, in a sync handler. When a session starts, every
+    elder who joined fetches it at once: 30 elders and a 15 MB song is up to ~450 MB, plus the same
+    over the database connection (arithmetic, **not measured**; raised by M2 on #187). It matters
+    most on a 512 MB host such as the Render trial. Already in place: the browser keeps the
+    recording for a day (`Cache-Control: private, max-age=86400`), and the URL carries a version
+    (`?v=<size>`), so a re-upload is not served stale. **Options if it bites:** stream the bytes
+    from the database in chunks (`substring(audio from ... for ...)`) instead of loading them
+    whole; or store recordings as files or in object storage and let Caddy serve them; or cap songs
+    lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.
+---
+
+## Decisions: a listener's question to the speaker (Week 11 design, 2026-12-11)
+
+Design only: no code, no contract, no migration is in the PR that carries this. It was written from
+`app/pipeline.py`, `app/db/models.py::ModerationEvent`, `app/jobs.py`, `app/ws.py`,
+`infra/satsang/README.md` and the numbers already measured in this file (#26, #27 and
+`infra/ai/GATE_WEEK8.md`); **the brief said the plan's feature text was in the brief, and it was not**, so the
+feature is taken as the brief describes it: a listener asks, the question is transcribed, translated into
+the speaker's language, ruled on, and shown to the speaker in order. Nothing here is measured on a phone or
+with a person. Decisions D1 to D8 answer the brief's items 1 to 8, in order.
+
+**D1. The lifecycle.** `received -> queued -> answered`, with the others as exits. Stored `status`:
+
+| status | meaning | terminal | the speaker sees it |
+|---|---|---|---|
+| `received` | accepted, its job enqueued in the same transaction (as `start_pipeline` does) | no | no |
+| `queued` | ruled ALLOW, in the speaker's language, waiting | no | **yes** |
+| `answered` | the speaker pressed "done" | yes | **yes** (greyed) |
+| `unanswered` | the satsang ended while it was `received` or `queued` | yes | only if it had been `queued` |
+| `held` | any verdict but ALLOW (NUDGE, HOLD), an empty transcript, a wrong-script transcript, an empty pivot | yes | no |
+| `blocked` | verdict BLOCK | yes | no |
+| `failed` | the job died with no verdict, or the audio was over the limit | yes | no |
+| `withdrawn` | the asker took it back while `received` | yes | no |
+
+*Agreed, with two additions:* with fail-closed moderation the speaker sees only `queued` and `answered`, plus
+`unanswered` for what they had already been shown. *`processing` is not a stored status:* the job row already
+says whether a job is running, and a second write per question for a word nobody reads would be a state to keep
+consistent across a crash; the asker's screen says "being checked" for `received`. *Not stored either:*
+"skipped": the speaker has one button, so a question they decline to answer stays `queued` and becomes
+`unanswered` at the end (reopen if the pilot shows the list clogging). Every move is a guarded
+`UPDATE ... WHERE status = <expected>` and a trigger on my table refuses the illegal ones, as `sessions` does,
+so a retried job or a late finish cannot move a terminal question. **Why not `held` then released by a person:**
+there is no reviewer (D4), so a `held` question is final and the asker may ask again.
+**Correction (found writing the contract, PR #206):** the table above says `unanswered` is shown to the speaker
+"only if it had been `queued`", but the status alone cannot say that: a question still `received` when the
+satsang ends also becomes `unanswered`, and a speaker's list filtered on `unanswered` would show a question
+nobody had ruled on, which breaks fail-closed. So the table needs a nullable `queued_at`, set in the same
+guarded `UPDATE` that makes a question `queued`, and the speaker's queries show an `unanswered` question only
+where it is not null. The mock in #206 already does this (and a test pins it).
+
+**D2. Reuse of the pipeline, without copying and without changing messages.** A `process_question` job
+(registered in `app/main.py` like `satsang_reminder`, handler in a new `app/satsang_questions.py`) calls the
+same stage helpers as `process_message`. Today `_run_stages` is one 200-line function that mixes AI calls with
+writes to `messages`, so what must come out of it is the AI half of each stage, as functions with the same
+bodies, in a new `app/pipeline_stages.py`:
+- *Already free of `Message`, only move:* `_ai`, `_fail_or_retry`, `_primary_subtag`, `SUPPORTED_LANGUAGES`.
+- *Take an `author` or a `message` but use one field, so they get that field as a parameter:*
+  `_asr_language_fallback` (uses `author.preferred_language`), `_translate_notice` (same), `_source_language`
+  (`message.source_lang`, the author's language), `_hold_if_wrong_script` (split into a pure
+  `wrong_script_reason(transcript, language) -> str | None`; the hold stays with the caller).
+- *Inline in `_run_stages`, extracted as they are:* `transcribe(session, client, audio, declared_lang,
+  stored_lang, subject)` (the try, the one fallback retry and its log line; `subject` is `"message <id>"` so
+  the message's log line is the same), `pivot_to_english(...)`, `moderate(...)`.
+- *Stay in `pipeline.py`:* every write to `messages`, `message_renderings`, `set_message_status`, `_finish`,
+  `_hold_for_pipeline`, `_notify_author`, `_request_delivery`, `_ai_client`, `_target_languages`,
+  `build_status_frame` (tests patch and import exactly these names: `_ai_client`, `_request_delivery`,
+  `_notify_author`, `_target_languages`, `build_status_frame`), and `_store_pivot_rendering`/`_render_missing`
+  (they write the message's rows). The question path writes its own columns (D3, D4).
+**How messages are proved unchanged**, in this order, as its own PR merged before any question code:
+(1) *first,* on the untouched code, a characterization test over a fixed set of messages (voice declared, voice
+undeclared with the ASR fallback, typed, empty transcript, wrong script, NUDGE to a circle, HOLD, BLOCK, a
+render failure, a resumed run) with a recording fake AI client, whose golden file holds the ordered AI calls
+(method and request), the message and event rows after each stage and the fallback log line, committed with the
+SHA it was taken at; (2) the extraction commit must leave that golden and every existing test file untouched
+(`git diff --stat` shows only additions under `tests/`) and must show as moves under
+`git diff --color-moved`; (3) the existing 1,855 lines of `test_pipeline*.py` run unchanged; (4) one sabotage
+(flip the `hint is not None` test in the moved fallback) must turn the golden red, then be restored. *What this
+does not prove:* behaviour the set does not exercise, or the real AI services (the fake stands in).
+
+**D3. Translation target.** The speaker's language is `users.preferred_language` of the satsang's
+`speaker_user_id`, read when the question clears and stored on the question (`speaker_language`), so it is
+fixed then, as renderings are fixed at delivery (M1's answer on #83). The pivot to English always runs, because
+moderation rules on English (same as messages, which pivot even English). If the asker's language equals the
+speaker's, **the render call is skipped** (as `_target_languages` skips a message's own language) and the
+speaker reads the original text; the English pivot is stored beside it either way, so the speaker's screen can
+offer "show in English" (#136's idea). If the speaker's language is not one the pipeline renders (not
+`en`/`hi`/`te`), the speaker reads the English pivot and is told it is English. One render result per question
+means columns on the question row (`text`, `source_language`, `pivot_text_en`, `speaker_language`,
+`speaker_text`), not a child table. **A cost to name:** `RenderRequest` has no "text only" flag, so the render
+service makes audio for a question the speaker will only read and the audio is thrown away; asking M3 for a
+flag is a request, not a change made here (`contracts/ai/` is not mine).
+
+**D4. Moderation of a question.** `moderation_events.message_id` is `NOT NULL`, a foreign key to `messages`
+with `ON DELETE RESTRICT`, and its CHECKs and the wire `ModerationEvent` are M4's contract: **it cannot record a
+question**, and adding a `question_id` to it would alter M4's shared table and a contract, which is not mine to
+do. So my own migration adds `satsang_question_events`, the same columns as `moderation_events` without the
+moderator actor (`actor_kind IN ('classifier','system')`), the same CHECKs that apply, `question_id` as a
+`RESTRICT` foreign key to `satsang_questions`, and the same append-only trigger (UPDATE, DELETE and TRUNCATE
+refused). Every verdict and every system hold is a new row. I write my own insert rather than import
+`record_classifier_decision` (it takes a `message_id` and lives in M4's area); the duplication is about thirty
+lines and is the price of not touching his file. **Verdicts:** ALLOW queues; NUDGE, HOLD and BLOCK all keep it
+from the speaker, and NUDGE is treated as a circle's is (held), because the speaker's answer goes to the whole
+community. **M4's console reviews messages only, so these decisions are recorded and nobody reads them yet:**
+raised for M4 as a question (a read-only list), not assumed. **What the asker sees when it is held** (reusing
+#18's answer): the status and, when the classifier produced one, its notice in the asker's own language;
+never the label, confidence, rationale or model; held and blocked read the same to them. For a hold with no
+classifier notice (a system hold, a failure: #18's still-open point 1 for messages) I own the wording for
+questions: one calm fixed sentence per language ("your question was not sent to the speaker; you may ask
+again"), written in the three languages, **unreviewed by a native reader like every other Telugu or Hindi
+sentence here.**
+
+**D5. Order.** By **when the elder finished asking, as the server saw it**: the time the question request was
+accepted (a voice question's audio is uploaded first and the question request follows at once), not when the
+pipeline finished. *Why:* Telugu voice is the slow path (the whole pipeline took 74 to 120 s for a 30 s Telugu
+note, Hindi's ASR a fifth of that, #27) and a typed question takes a few seconds, so ordering by finish time
+would put every Telugu asker behind everyone else by construction. *The cost, said plainly:* an earlier question
+can clear after a later one and appear above it. The speaker's screen therefore never reorders what is already
+on it; a late-clearing older question is added by its place and marked "new". **`position` is not a stored
+counter.** The order key is `ticket`, a Postgres `GENERATED ALWAYS AS IDENTITY` bigint assigned by the `INSERT`:
+two questions arriving together get two different tickets with no lock and no retry (a gap from a rolled-back
+insert is harmless, order is all that matters). What the asker is shown ("2 questions before yours") is
+computed when read: the `queued` questions with a lower ticket. A UUIDv7 or the timestamp would be a tie waiting
+to happen.
+
+**D6. Limits.**
+- *Only while the satsang is `live`:* otherwise 409 (`scheduled`: "not yet"; `ended`/`cancelled`: "over"). The
+  speaker is not on the air before, and a question asked after has nobody to answer it.
+- *One open question per asker per satsang* (`received` or `queued`): a second is 409 until the first leaves
+  those states. Each Telugu voice question costs the shared AI host about two minutes (#27), the speaker's
+  time is the scarce thing, and a `held` or `failed` question is terminal so the asker is not locked out.
+  *Also at most 5 asked per asker per satsang and at most 100 open in one satsang*: **these two numbers are
+  judgment for a pilot, not measured**; they are settings, not code.
+- *Length:* voice 20 s, stopped by the app; typed text 300 characters; the server refuses the audio over
+  256 KiB (about 32 s at 64 kbit/s) because the **client-declared `duration_ms` on `POST /media` is untrusted**
+  and the ASR reports the true duration only after it has been paid for; if it then reports over 30 s the
+  question is `failed` with the length reason. Typed text is the fast path and skips the ASR.
+- *When the satsang ends:* in the same transaction as the end (both `on_publish_done` and the admin's end, in
+  `app/satsang.py`) every `received` and `queued` question becomes `unanswered`. A job still running finishes
+  its call, finds a terminal status, writes nothing but its audit event, and a job not yet started returns at
+  once; no inference is spent on a satsang that is over.
+- *A job that dies:* `app/jobs.py` has no way to register a dead-letter hook (`_DEAD_LETTER_HANDLERS` is private
+  and fixed), and `jobs.py` is not in my files. So the question routes sweep lazily: any `received` question
+  whose `process_question` job is `dead`, or that is older than 10 minutes, becomes `failed` before a list is
+  returned (both screens poll, so it runs while it matters). **Alternative, needing the user's yes because it
+  touches a shared file outside the allowed list:** an additive `register_dead_letter_handler` in `jobs.py`.
+- *Who:* asking works with the elder app's bare-UUID identity (it has no signed token, #32); reading the queue
+  and pressing "done" need a signed token and the satsang's own speaker (or a moderator or admin), as key
+  rotation does. No user id is ever returned; the speaker sees the asker's display name.
+
+**D7. The delay, and what the screens say.** Two delays, neither small. The elder hears the speaker about 15 s
+late (**predicted, never measured on a phone**: `infra/satsang/README.md`, GATE_WEEK10). A question reaches the
+speaker after the pipeline, and the measured numbers are **not "several seconds"**: 74 to 120 s whole-pipeline for
+a 30 s Telugu note, ASR alone p50 79.9 s (synthetic speech, a shared 16-CPU host, #27); Hindi's ASR 15.7 s; typed
+text skips ASR but still pays a pivot, a moderation call and a render (render alone 2 to 43 s there). So no
+screen promises a time. *The asker's screen*, in their language, after asking: "Your question has been sent. It
+can take a minute or more to reach the speaker, and the speaker may answer a little later. What you hear is a few
+seconds behind", then status words only (being checked, with the speaker, answered, not sent). *The speaker's
+screen*: each question says how long ago it was asked ("about 2 minutes ago"), and one standing line says that
+listeners hear them about 15 s late and questions take a minute or more to arrive, so a question may be about
+something said a few minutes ago. **Before any pilot, measure ask-to-appears-on-the-speaker's-screen end to end,
+for typed, Hindi and Telugu questions, on the real stack, and write the number here;** the 74 to 120 s above is
+the only evidence today and it is old.
+
+**D8. How the speaker's screen refreshes: polling.** `GET /sessions/{id}/questions?since=<ticket>` every 5 s
+while the page is open, and `GET /sessions/{id}/questions/mine` every 8 s for an asker with an open question.
+*Why not the WebSocket:* `app/ws.py`'s manager is in memory in one process and delivers `FrameType` frames
+defined in `contracts/chat/envelope.py`, a shared contract file that is not mine (a new frame type is a shared
+contract change); the speaker has no page of their own yet (the admin page, #47, is a plain page that holds no socket) and
+the elder app has no WebSocket for satsang at all; and at pilot size (one speaker, tens of questions) a
+request every 5 s is nothing. The 5 s adds to a pipeline that takes a minute or more (D7), so it is not what the
+asker waits for. *Reopen if:* more than one speaker or more than a few hundred askers, or if the poll is seen to
+matter in the measurement D7 asks for.
+**Correction (found building the screens, PR #209):** `since=<ticket>` cannot drive the refresh. A ticket is
+given when a question is asked, but questions finish processing in any order, so a slow one with a lower ticket
+than the last one seen would never be fetched. The speaker's page reads the whole queue every 5 s. The route
+still accepts `since`. *Reopen if:* a queue grows past what one request should carry; a cursor must then follow
+`queued_at`, not the ticket.
+
+**Not decided here, owner:** the contract shape (new payloads in `contracts/chat/satsang.py` and the mock, its
+own PR first; whether it bumps `CONTRACTS_VERSION` is the user's call, as on #199), M2; the migration (two new
+tables, one head, re-pointed onto whatever `main`'s head is when it is written), M2; a read-only list of
+question verdicts in the console, M4; a text-only render flag, M3; the Telugu and Hindi wording and a native
+read, the user; the speaker's sign-in for the queue (#32), M1.
+48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
+    `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
+    listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
+    on the list" for an id it never saw. Up to 12 seconds can pass between the end and the words.
+    A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
+    contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
