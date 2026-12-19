@@ -873,3 +873,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-16, health page:** `/health` shows the gateway's colours with a word on each, so colour is never the only signal; a failed check clears old figures instead of leaving them looking current.
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
+
+**2026-12-19, settings page:** `/settings` saves each change at once and a head script applies text size and strong colours on every page; the notification switches save but push does not read them yet, and the page says so.
