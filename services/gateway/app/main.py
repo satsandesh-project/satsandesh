@@ -27,6 +27,7 @@ from app.recovery import recover_pending_fan_outs
 from app.retention import run_retention_sweep_loop
 from app.satsang import router as satsang_router
 from app.users import router as users_router
+from app.voice_command import router as voice_router
 from app.ws import router as ws_router
 
 # Called at import time, not inside a request handler: a missing DATABASE_URL
@@ -117,6 +118,7 @@ app.include_router(media_router)
 app.include_router(moderation_router)
 app.include_router(users_router)
 app.include_router(thoughts.router)
+app.include_router(voice_router)
 app.include_router(admin_org_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
