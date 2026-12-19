@@ -93,7 +93,7 @@ from rxconfig import config
 
 import elder_app.pages.settings as settings_page
 from elder_app.display_prefs import display_script
-from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_upcoming
+from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_queue, satsang_upcoming
 from elder_app.ui_texts_hi import TEXTS_HI
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
@@ -4675,6 +4675,7 @@ app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
 app.add_page(satsang_upcoming.page, route=satsang_upcoming.ROUTE, title=satsang_upcoming.TITLE)
 app.add_page(satsang_listen.page, route=satsang_listen.ROUTE, title=satsang_listen.TITLE)
+app.add_page(satsang_queue.page, route=satsang_queue.ROUTE, title=satsang_queue.TITLE)
 app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
 app.add_page(settings_page.page, route=settings_page.ROUTE, title=settings_page.TITLE)
 

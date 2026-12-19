@@ -86,6 +86,8 @@
   const POLL_MS = 4000;
   const LIST_POLL_MS = 15000;
   const DRIFT_S = 0.35;
+  // While someone waits for a session to start, how often its songs are read again.
+  const SONG_RECHECK_MS = 20000;
   let cfg = null, lang = "en", rootEl = null, offsetMs = 0;
   let listTimer = null;
   let current = null; // {session, songs: {id: {song, timed, url}}, audio, timer, shown}
@@ -239,10 +241,42 @@
   async function loadSong(id) {
     const r = await api("/karaoke/songs/" + id);
     if (!r.ok) throw new Error("song " + r.status);
-    const resp = await fetch(cfg.gateway + r.data.audio_url, { headers: { Authorization: "Bearer " + token() } });
-    if (!resp.ok) throw new Error("audio " + resp.status);
-    const url = URL.createObjectURL(await resp.blob());
+    const url = await loadRecording(r.data);
     return { song: r.data, timed: timeLines(r.data), url: url };
+  }
+
+  async function loadRecording(song) {
+    const resp = await fetch(cfg.gateway + song.audio_url, { headers: { Authorization: "Bearer " + token() } });
+    if (!resp.ok) throw new Error("audio " + resp.status);
+    return URL.createObjectURL(await resp.blob());
+  }
+
+  /** An organiser may change a song's words or recording until its session starts: read the songs
+   *  already loaded again, and keep the old copy of any that cannot be read. */
+  async function recheckSongs(mine) {
+    mine.checking = true;
+    try {
+      for (const id of Object.keys(mine.songs)) {
+        const r = await api("/karaoke/songs/" + id);
+        if (current !== mine) return;
+        const old = mine.songs[id];
+        if (!r.ok || JSON.stringify(r.data) === JSON.stringify(old.song)) continue;
+        let url = old.url;
+        if (r.data.audio_url !== old.song.audio_url) {
+          url = await loadRecording(r.data);
+          if (current !== mine) { URL.revokeObjectURL(url); return; }
+          URL.revokeObjectURL(old.url);
+          if (mine.audio.dataset.song === id) delete mine.audio.dataset.song;
+        }
+        mine.songs[id] = { song: r.data, timed: timeLines(r.data), url: url };
+        mine.shown = ""; // draw the line on screen again
+      }
+    } catch (e) {
+      // Keep what is loaded; the next check tries again.
+    } finally {
+      mine.checked = Date.now();
+      mine.checking = false;
+    }
   }
 
   async function join(sessionId) {
@@ -253,7 +287,7 @@
     audio.preload = "auto";
     // Unlock audio with this tap: later play() calls then work when the session starts by itself.
     try { audio.play().catch(function () {}); audio.pause(); } catch (e) { /* not ready yet */ }
-    current = { id: sessionId, session: null, songs: {}, audio: audio, timer: null, shown: "" };
+    current = { id: sessionId, session: null, songs: {}, audio: audio, timer: null, shown: "", checked: Date.now(), checking: false, waiting: false };
     rootEl.appendChild(button(T("leave"), function () { showList(); }));
     const head = el("div", { fontSize: "24px", fontWeight: "700", color: c.green_ink, margin: "6px 0" });
     const badge = el("div", { fontSize: "20px", fontWeight: "700", minHeight: "1.4em", margin: "6px 0" });
@@ -294,9 +328,16 @@
   }
 
   async function refresh() {
-    if (!current) return;
-    const r = await api("/karaoke/sessions/" + current.id);
-    if (r.ok) current.session = r.data;
+    const mine = current;
+    if (!mine) return;
+    const r = await api("/karaoke/sessions/" + mine.id);
+    if (current !== mine || !r.ok) return;
+    mine.session = r.data;
+    // While waiting, now and then; and once more as it starts, since a song cannot change after.
+    const waiting = r.data.status === "scheduled";
+    const due = waiting ? Date.now() - mine.checked >= SONG_RECHECK_MS : mine.waiting && r.data.status === "live";
+    mine.waiting = waiting;
+    if (due && !mine.checking) recheckSongs(mine);
   }
 
   function frame() {
