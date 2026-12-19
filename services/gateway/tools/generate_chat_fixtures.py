@@ -27,6 +27,16 @@ from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.metrics import Metric, MetricsOut
 from contracts.chat.renderings import Rendering, RenderingDegradedReason
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
+from contracts.chat.voice import (
+    VoiceChoice,
+    VoiceChooseIn,
+    VoiceCommandIn,
+    VoiceCommandOut,
+    VoiceConfirmIn,
+    VoiceConfirmOut,
+    VoiceContact,
+    VoicePerson,
+)
 from pydantic import BaseModel
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "chat"
@@ -53,6 +63,72 @@ def main() -> None:
             generated_at="2026-12-16T09:00:00Z",
             healthy=False,
             metrics=[Metric(key="queue_depth", status="amber", value=9)],
+        ),
+    )
+
+    _token = "q7Hn3vLx9Tz2WmRc5Ypd8KaE"
+    _expires = "2026-12-19T09:02:00Z"
+    _lakshmi = VoicePerson(contact_id="c0a80101-0000-4000-8000-000000000001", name="Lakshmi")
+    _write(
+        "voice_command_in.json",
+        VoiceCommandIn(
+            audio_b64="UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=",
+            format="wav_pcm16",
+            duration_ms=2400,
+            contacts=[
+                VoiceContact(id=_lakshmi.contact_id, name="Lakshmi"),
+                VoiceContact(id="c0a80101-0000-4000-8000-000000000002", name="లక్ష్మి రావు"),
+            ],
+            language="te",
+        ),
+    )
+    _write(
+        "voice_command_confirm_out.json",
+        VoiceCommandOut(
+            status="confirm",
+            intent="send_message",
+            language="en",
+            transcript="send a message to Lakshmi",
+            spoken_text="Send a message to Lakshmi?",
+            target=_lakshmi,
+            confirm_token=_token,
+            expires_at=_expires,
+        ),
+    )
+    _write(
+        "voice_command_choose_out.json",
+        VoiceCommandOut(
+            status="choose",
+            intent="send_message",
+            language="en",
+            transcript="send a message to Lakshmi",
+            spoken_text="Which Lakshmi? Lakshmi, or Lakshmi Rao?",
+            expires_at=_expires,
+            choices=[
+                VoiceChoice(contact_id=_lakshmi.contact_id, name="Lakshmi", choose_token=_token),
+                VoiceChoice(
+                    contact_id="c0a80101-0000-4000-8000-000000000002",
+                    name="Lakshmi Rao",
+                    choose_token=_token + "2",
+                ),
+            ],
+        ),
+    )
+    _write(
+        "voice_command_retry_out.json",
+        VoiceCommandOut(
+            status="try_again", language="en", spoken_text="I did not hear you. Please try again."
+        ),
+    )
+    _write("voice_choose_in.json", VoiceChooseIn(choose_token=_token))
+    _write("voice_confirm_in.json", VoiceConfirmIn(confirm_token=_token))
+    _write(
+        "voice_confirm_out.json",
+        VoiceConfirmOut(
+            intent="send_message",
+            language="en",
+            target=_lakshmi,
+            spoken_text="Say your message for Lakshmi.",
         ),
     )
 
