@@ -23,4 +23,6 @@ The player is plain JS (`assets/satsang_player.js`, with hls.js vendored in `ass
 Tests: `pytest tests/test_satsang_elder.py tests/test_satsang_player.py` (the player and the request
 run under Node; without Node they are skipped, and pytest says so). Not covered by any test: a real
 phone, an iPhone, and the Telugu wording. Read the module docstring of `satsang_common.py` first.
+Reminders: the list's "Remind me" button (`assets/satsang_remind.js`) and the site's one worker (`assets/sw.js`).
+Ask M1/M2 before changing the worker's scope or adding caching: a bad one sticks on phones.
 
