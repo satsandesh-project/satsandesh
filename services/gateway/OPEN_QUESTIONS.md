@@ -683,6 +683,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     reached the answer is a 502 and the person keeps what their token gave them, so the short token is
     still the first line of defence. Found by M2's review of #151. **Owner:** M1, to show it on a real
     LiveKit with real devices (deferred, see #36).
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
 
 36. **Bhajan rooms: what is not done, and why.** (a) *TURN over TLS on 443* (the plan's fallback for
     networks that block UDP and TCP 7881): not built. Ports below 1024 are not ours on the shared
@@ -697,6 +699,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     devices with headphones, check that only the lead is heard, that a hand-over is one tap, and
     that the old lead cannot speak after (also by rejoining). **Until then Weeks 9 and 10 are
     built and tested in software, not demonstrated.** **Owner:** M1.
+    **Closed, Dec 2026: the bhajan rooms were removed** (karaoke sessions replace them, #188 and the removal PR), so
+    this no longer applies.
 37. **A publish that arrives while the satsang is already live used to END it. Fixed: it is now
     refused.** Measured on the real stack: a second ffmpeg publishing to the same URL while the first
     connection was still open was accepted by the hook, then refused by nginx-rtmp ("Already
@@ -741,13 +745,15 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     no spoken reminder, no job that looks at `scheduled_start_at`. The sessions table has a
     `reminder_sent_at` column and nothing writes it. The plan puts the reminder 30 minutes before the
     start, as push plus TTS audio, in the user's language. **Owner:** M2, Week 10.
-42. **Week 9 has no screen for listeners.** There is no elder-facing "join" screen and no hls.js
-    player: the HLS stream exists and ffmpeg plays it, but no browser has played it (see #39 for the
-    empty video stream every segment declares). `GET /sessions` returns the listing an elder's screen
-    would show; nothing calls it yet. The Satsang tab in the elders' bottom navigation
-    (`elder_app.py`, M1's file) is a placeholder that does nothing; the Week 10 screen is to be built
-    in its own file, as the admin page was. The admin page is deliberately not linked from the elder
-    screens. **Owner:** M2, Week 10.
+42. **Week 9 had no screen for listeners; Week 10 added two, and what is still unproven.** The
+    elder app now has `/satsang` (what is on and what is next) and `/satsang/<id>` (one big button;
+    `elder_app/pages/satsang_*.py`), reached from a bilingual card on the home screen. An earlier
+    version of this entry said the "Satsang" tab in the bottom navigation was a placeholder that does
+    nothing. **That was wrong:** the tab shows the circles list, and it is untouched. Played for real
+    in a desktop browser against a stand-in gateway with real HLS (hls.js playing, stopping when the
+    list says ended, recovering when a cut stream came back). **Not done:** no phone, no iPhone, no
+    3G, and the Telugu wording has not been read by a native speaker. The certificate case is
+    reproduced as "the stream never loads", not as an untrusted certificate. **Owner:** M2, Week 10.
 43. **A satsang that never ends, and one that ends too soon.** Measured on the real media server
     (#37, #38): a publisher that goes silent leaves the row `live`; the media server now drops it
     after 30 s of silence, and a moderator can end a live satsang by hand (`POST /sessions/{id}/end`,
@@ -1038,3 +1044,9 @@ own PR first; whether it bumps `CONTRACTS_VERSION` is the user's call, as on #19
 tables, one head, re-pointed onto whatever `main`'s head is when it is written), M2; a read-only list of
 question verdicts in the console, M4; a text-only render flag, M3; the Telugu and Hindi wording and a native
 read, the user; the speaker's sign-in for the queue (#32), M1.
+48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
+    `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
+    listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
+    on the list" for an id it never saw. Up to 12 seconds can pass between the end and the words.
+    A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
+    contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
