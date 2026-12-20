@@ -42,6 +42,8 @@ from contracts.ai.render import RenderRequest, RenderResponse
 from contracts.ai.transcribe import TranscribeRequest, TranscribeResponse
 from pydantic import BaseModel, ValidationError
 
+from app.tls import ssl_context
+
 logger = logging.getLogger(__name__)
 
 ResponseT = TypeVar("ResponseT", bound=BaseModel)
@@ -182,7 +184,9 @@ class AiClient:
         }
         # trust_env=False: these are calls to our own services; a system proxy
         # setting must never be able to intercept them.
-        self._http = http if http is not None else httpx.Client(trust_env=False)
+        self._http = (
+            http if http is not None else httpx.Client(trust_env=False, verify=ssl_context())
+        )
 
     @classmethod
     def from_settings(cls, settings) -> AiClient:
