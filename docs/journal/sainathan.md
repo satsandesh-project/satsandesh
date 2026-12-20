@@ -874,6 +874,8 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
 
+**2026-12-18, digest PDF writer:** `app/digest_pdf.py` makes the large-type PDF with fpdf2 and uharfbuzz and three bundled Noto fonts (Telugu and Hindi shaped correctly, checked by rendering pages to images); the Telugu and Hindi headings in it are mine and need a native reader.
+
 **2026-12-18, digest contract:** GET /admin/digest (contracts/chat/digest.py, 0.24.0) answers with a PDF per week and language; the mock returns a tiny valid PDF; weeks are ISO Monday to Sunday in the admin's own time zone.
 **2026-12-19, voice contract:** the two-step flow is in the shape itself (confirm; choose first when two Lakshmis match), so a client cannot read "choose" as leave to send; there is no multipart upload in this API, so the recording travels as base64 JSON (1 MiB cap); the contacts travel with the request because only the phone has them; the mock matches names by substring, which proves the flow and nothing about fuzzy matching.
 
