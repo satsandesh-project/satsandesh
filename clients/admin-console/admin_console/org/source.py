@@ -27,8 +27,9 @@ visibly happen.
 
 from __future__ import annotations
 
+import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 import httpx
@@ -50,6 +51,7 @@ from contracts.chat.admin_org import (
     AdminCircleList,
     AdminCircleMembers,
     AdminCircleOut,
+    AdminClaimOut,
     AdminMemberOut,
     AdminTokenOut,
     AdminUserCreate,
@@ -72,6 +74,7 @@ class OrgSource(Protocol):
     def create_user(self, body: AdminUserCreate) -> AdminUserCreated: ...
     def set_user_role(self, user_id: str, role: SiteRole) -> AdminUserOut: ...
     def reissue_token(self, user_id: str) -> AdminTokenOut: ...
+    def issue_claim(self, user_id: str) -> AdminClaimOut: ...
 
     def list_circles(self) -> list[AdminCircleOut]: ...
     def create_circle(self, body: AdminCircleCreate) -> AdminCircleOut: ...
@@ -196,6 +199,9 @@ class GatewayOrgSource:
 
     def reissue_token(self, user_id: str) -> AdminTokenOut:
         return self._write(AdminTokenOut, "POST", f"/admin/users/{user_id}/token")
+
+    def issue_claim(self, user_id: str) -> AdminClaimOut:
+        return self._write(AdminClaimOut, "POST", f"/admin/users/{user_id}/claim")
 
     # -- circles -----------------------------------------------------------
 
@@ -394,6 +400,17 @@ class FixtureOrgSource:
         self._user(user_id)
         self._log(AdminActionKind.USER_REISSUE_TOKEN, "user", user_id)
         return AdminTokenOut(user_id=user_id, access_token=f"sample-token-{user_id}")
+
+    def issue_claim(self, user_id: str) -> AdminClaimOut:
+        # Shaped like the gateway's (32 random bytes, 7 days), so the page is built against the real
+        # thing; it signs nobody in, since nothing here can redeem it.
+        self._user(user_id)
+        self._log(AdminActionKind.USER_ISSUE_CLAIM, "user", user_id)
+        return AdminClaimOut(
+            user_id=user_id,
+            claim_code=secrets.token_urlsafe(32),
+            expires_at=self._now() + timedelta(days=7),
+        )
 
     # -- circles -----------------------------------------------------------
 

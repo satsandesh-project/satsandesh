@@ -104,6 +104,50 @@ def test_the_song_list_is_for_admins(client) -> None:
     assert len(client.get("/karaoke/songs", headers=ADMIN).json()["items"]) == 1
 
 
+def _update_body(duration=90.0, title="Radhe Govinda Gopala") -> dict:
+    return {
+        "title": title,
+        "duration_s": duration,
+        "lines": [
+            {"t": 2.0, "end": 5.0, "phase": "lead", "text": "राधे गोपाला"},
+            {"t": 5.0, "end": 8.0, "phase": "you", "text": "राधे गोपाला"},
+        ],
+    }
+
+
+def test_an_admin_changes_a_songs_lyrics_and_sessions_see_it(client) -> None:
+    song_id = _song(client)
+    upcoming = _session(client, [song_id, _song(client)])
+    assert (
+        client.put(f"/karaoke/songs/{song_id}", json=_update_body(), headers=ANAND).status_code
+        == 403
+    )
+    changed = client.put(f"/karaoke/songs/{song_id}", json=_update_body(), headers=ADMIN)
+    assert changed.status_code == 200, changed.text
+    song = SongOut.model_validate(client.get(f"/karaoke/songs/{song_id}", headers=ANAND).json())
+    assert song.title == "Radhe Govinda Gopala" and song.lines[0].text == "राधे गोपाला"
+    assert song.language == "hi" and song.has_audio
+    session = client.get(f"/karaoke/sessions/{upcoming['id']}", headers=ANAND).json()
+    assert session["songs"][0]["duration_s"] == 90.0
+    assert session["songs"][1]["offset_s"] == 90.0 + SONG_GAP_SECONDS
+
+
+def test_a_song_cannot_change_while_it_is_live_or_if_unknown(client) -> None:
+    song_id = _song(client)
+    _session(client, [song_id], start_in=timedelta(seconds=-5))
+    live = client.put(f"/karaoke/songs/{song_id}", json=_update_body(), headers=ADMIN)
+    assert live.status_code == 409
+    assert client.put("/karaoke/songs/nope", json=_update_body(), headers=ADMIN).status_code == 404
+
+
+def test_a_longer_song_cannot_bring_an_ended_session_back(client) -> None:
+    song_id = _song(client)
+    _session(client, [song_id], start_in=timedelta(minutes=-5))
+    path = f"/karaoke/songs/{song_id}"
+    assert client.put(path, json=_update_body(600), headers=ADMIN).status_code == 409
+    assert client.put(path, json=_update_body(200), headers=ADMIN).status_code == 200
+
+
 # --- sessions ----------------------------------------------------------------------------------
 
 
@@ -130,7 +174,8 @@ def test_the_songs_play_back_to_back_in_the_order_given(client) -> None:
     a, b = _song(client, duration=100), _song(client, duration=40)
     session = KaraokeSessionOut.model_validate(_session(client, [a, b]))
     assert [s.song_id for s in session.songs] == [a, b]
-    assert session.songs[1].offset_s == 105.0 and session.total_duration_s == 145.0
+    assert session.songs[1].offset_s == 100.0 + SONG_GAP_SECONDS
+    assert session.total_duration_s == 140.0 + SONG_GAP_SECONDS
     assert session.status is SessionStatus.SCHEDULED
 
 

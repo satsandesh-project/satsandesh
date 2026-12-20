@@ -288,39 +288,32 @@ def _suggestion(row: SuggestionRow) -> rx.Component:
 
 
 def bhajan_suggestions_section() -> rx.Component:
-    """Folded away until opened, so the moderation queue keeps its room."""
+    """The queue screen's third column. Its contents only: the page sets its width."""
     return rx.box(
-        rx.el.details(
-            rx.el.summary(
-                "Bhajan suggestions (",
-                BhajanState.suggestions.length(),
-                ")",
-                style={"cursor": "pointer", "font_weight": "700", "padding": "10px 0"},
+        rx.el.h2(
+            "Bhajan suggestions (",
+            BhajanState.suggestions.length(),
+            ")",
+            style={"font_weight": "700", "font_size": "1.05rem", "padding": "12px 0 8px"},
+        ),
+        rx.cond(
+            BhajanState.message != "",
+            rx.callout(
+                BhajanState.message,
+                color_scheme=rx.cond(BhajanState.message_is_error, "red", "green"),
+                size="1",
             ),
-            rx.cond(
-                BhajanState.message != "",
-                rx.callout(
-                    BhajanState.message,
-                    color_scheme=rx.cond(BhajanState.message_is_error, "red", "green"),
-                    size="1",
-                ),
-                rx.fragment(),
+            rx.fragment(),
+        ),
+        rx.cond(
+            BhajanState.suggestions.length() > 0,
+            rx.foreach(BhajanState.suggestions, _suggestion),
+            rx.text(
+                "No bhajan suggestions waiting.",
+                style={"color": COLOR["muted"], "padding": "6px 0"},
             ),
-            rx.cond(
-                BhajanState.suggestions.length() > 0,
-                rx.foreach(BhajanState.suggestions, _suggestion),
-                rx.text(
-                    "No bhajan suggestions waiting.",
-                    style={"color": COLOR["muted"], "padding": "6px 0"},
-                ),
-            ),
-            style={"max_height": "50vh", "overflow_y": "auto"},
         ),
         on_mount=BhajanState.load,
         width="100%",
-        style={
-            "padding": "0 20px",
-            "background": COLOR["page"],
-            "border_bottom": f"1px solid {COLOR['line']}",
-        },
+        style={"padding": "0 14px 14px"},
     )

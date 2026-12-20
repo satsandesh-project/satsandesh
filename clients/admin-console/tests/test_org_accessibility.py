@@ -83,10 +83,13 @@ def test_the_buttons_repeated_down_a_list_say_whose_they_are() -> None:
     _, members_page = _render(members.members_page)
     _, circles_page = _render(circles.circles_page)
     assert '"Role of "' in members_page
+    assert '"Sign-in QR for "' in members_page
     assert '"Open "' in circles_page
     assert '"Remove "' in circles_page
     assert '"Yes, take "' in circles_page and '"No, keep "' in circles_page
     assert '"Role of "' in circles_page
+    assert '"Copy the circle ID of "' in circles_page
+    assert '"Circle ID of "' in circles_page, "the read-only ID field has a name too"
 
 
 def test_a_choice_between_buttons_says_which_is_selected() -> None:

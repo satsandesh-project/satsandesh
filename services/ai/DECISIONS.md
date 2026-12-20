@@ -212,3 +212,68 @@ the latency of the extra pass. 0.5 is a conservative guess, not a measured value
 the default needs a labelled en/hi/te set run through both modes.
 
 **Out of scope:** `speech_indicconformer` needs a hint and cannot detect; it is unchanged.
+
+## 15. Demo console records in the browser as a 16 kHz PCM16 WAV, not MediaRecorder
+
+**Context:** the demo console needs the audience-facing laptop's own microphone, not the console PC's. `MediaRecorder` is the obvious browser API, but it produces webm/opus, and `contracts/ai/common.py` `AudioFormat` carries only `wav_pcm16`, `ogg_opus` and `mp3`. There is no `webm_opus`.
+
+**Decisions:**
+- The page captures raw samples (`getUserMedia` + AudioWorklet, ScriptProcessor fallback), downsamples to 16 kHz mono and encodes a PCM16 WAV in JavaScript. The console validates the header and writes it where the existing `/pipeline/transcribe` already reads, so the ASR contract and services are unchanged.
+- The console has its own render port (`DEMO_RENDER_PORT`, default 8006) and never imports render's `Settings` (it raises without `HF_TOKEN`). Demo ports: ASR 8002, MT 8004, console 8005, render 8006. The launcher sets `ASR_PORT=8002` because IndicConformer defaults to 8004 (MT) and render to 8005 (console).
+- Rendered audio is served only for names matching `^render-[0-9a-f]{32}-(te|hi)\.wav$` that resolve inside the render output directory.
+
+**Not decided:** adding `webm_opus` to the contract (would let the gateway accept browser recordings directly, but needs an ffmpeg decode path and is outside this change).
+
+
+## 15. Demo console: English speech goes to its own faster-whisper service; an English reply is text only
+
+**Context:** the console only handled Telugu and Hindi. English speech needs an ASR, and English is already the MT pivot.
+
+**Decisions:**
+- English notes are routed by the declared speaker language to a separate `speech.app` (faster-whisper) child on :8007, not by swapping the model behind :8002. IndicConformer and faster-whisper keep their own ports, so a failure of one leaves the other working. The console's routing is one function, `asr_upstream_for`, mirroring the gateway's per-language transcribe URLs.
+- An English note skips MT: the transcript is the pivot. `POST /pipeline/translate` with `en` returns the text with `skipped: true` and calls nothing.
+- An English reply does not call render. Render only translates into, and has voices for, Telugu and Hindi, and `RenderResult.audio` is required. The console speaks it itself with the Windows built-in voice (`demo_console/english_tts.py`, `--en-voice windows|off`, WAV in a gitignored `_audio/`, own strict name whitelist). This is a **demo-only, Windows-only** stopgap, not a product decision: the product needs a licensed Piper English voice in render, a separate task. When the voice cannot run, the reply is text only with a degraded marker `NO_ENGLISH_VOICE`, never an error.
+- With `--asr whisper` (fallback as the main ASR) that service also serves English; no second whisper is started.
+- The page language is client-only and independent of the speaker language. All page text is in `static/i18n/{en,te,hi}.json`; te/hi are unreviewed and listed in `NEEDS_NATIVE_REVIEW.md`.
+
+**Not decided:** the product English voice (licence and voice choice); whether the launcher should default to starting five processes on a machine with less than ~8 GB free (the demo measured about 5.5 GB working set).
+
+
+## 16. MT pivot: bounded output length, n-gram repeat block, and a repetition flag
+
+**Context:** on a garbled Telugu ASR transcript of 192 characters, `/v1/pivot` returned 651 characters in which one phrase repeated until the generation cap (a decoder loop). That call took 13.8 s to 22.5 s on two runs, against 6.2 s to 6.5 s for a 138-character input, which inflates the Telugu p90. The old call used `max_length=256` for generation, `num_beams=5` and no repetition control.
+
+**Decisions** (all in `services/ai/mt/`, contract unchanged):
+- Output cap: `max_new_tokens = min(MT_MAX_LENGTH, ceil(input_tokens x MT_MAX_NEW_TOKENS_RATIO) + MT_MAX_NEW_TOKENS_MARGIN)`, defaults 2.0 and 16, replacing the fixed `max_length` in `generate()`.
+- `no_repeat_ngram_size`, env `MT_NO_REPEAT_NGRAM_SIZE`, default 8 (0 = off). 4 was tried first and changed 4 of the 20 FLORES sample outputs (legitimate repeats such as "men's Standing Super-G" were blocked), so it was softened; 8 changed none of the 20 and ended the loop on the garbled input.
+- Post-check `find_repeated_phrase` (`guards.py`): a phrase of 1 to 8 words repeated back to back `MT_REPEAT_MIN_REPEATS` (default 3; a single word needs one more) times. A hit is reported through the existing `degraded` field: `active=true`, `reason=none`, `detail="repetition_detected"`. `DegradedReason` has no repetition member and adding one is a contract change, so `reason` stays `none`. The text is not altered. The gateway does not read pivot's `degraded` today.
+
+**Not verified:**
+- Translation correctness. The English before and after was compared by eye on the author's machine only, not by a bilingual reader, so "better" is not established; only "no longer loops" and "the 20 FLORES outputs did not change" are.
+- Real clip text is not in the repo; the tests use a synthetic repeated phrase and a mocked model.
+- The ratio of 2.0 is a guess for Telugu and Hindi into English, checked on three inputs and 20 sentences, not tuned on a corpus. A long, valid translation that needs more than 2x the input tokens would be cut short.
+- Speed: the one garbled input went from 22.5 s to 4.5 s (older run 13.8 s), but this is single runs on one machine, not a latency measurement.
+
+**Not decided:** whether the gateway should act on `repetition_detected` (retry, drop the pivot, or hold the message); a dedicated `DegradedReason` for it (contract change).
+
+
+## 17. `asr_compare` scoring: NFC + punctuation-strip, code-point CER, no digit conversion
+
+`tools/asr_compare.py` can score engines against a `references.csv` (`--refs`, `--audio-dir`).
+Choices that change the numbers:
+
+- **Normalisation is deliberately thin:** NFC, punctuation (Unicode `P*`, so danda included) to
+  space, apostrophes dropped, whitespace collapsed, casefold for English only. Digits are not
+  converted between scripts and nothing is spelling-normalised: converting would hide real
+  engine differences (a model that writes `123` for a spoken Telugu number is making a choice
+  we want to see), and any spelling-variant table would be our guess about Telugu/Hindi
+  orthography. The cost: reference typing style leaks into the score (see the README).
+- **CER counts Unicode code points after NFC, not grapheme clusters.** No new dependency, and
+  stable across Python versions, but a Telugu conjunct is several units, so Indic CER is not
+  comparable with Latin CER.
+- **Non-speech clips (`ns_*`) are not averaged.** An empty reference makes WER undefined, so
+  they are counted as `empty ok` / `hallucinated` per engine instead of being given a number.
+- **Averages are unweighted per clip, per language and per denoise variant**, and clips with
+  no reference are excluded and counted, so a missing row can never look like a perfect score.
+- **Models reload per language** when a folder mixes languages (the loaders take the language at
+  load time); simpler than changing the engine interface, and it only costs load time.

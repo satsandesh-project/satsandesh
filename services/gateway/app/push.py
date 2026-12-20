@@ -220,6 +220,9 @@ def post_push_subscribe(
         p256dh=body.keys.p256dh,
         auth=body.keys.auth,
     )
+    from app.thoughts import schedule_for_user  # app.thoughts imports this module
+
+    schedule_for_user(db, uuid.UUID(user.id))
     db.commit()
     return {"status": "ok"}
 

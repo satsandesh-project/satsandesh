@@ -659,3 +659,221 @@ alone; not this change.
 375px (2x, touch) and 1440px: no sideways scroll, list/review/back behave as described at each width.
 
 **Where it ran:** local.
+
+## 2026-12-02 — The date baked into test_job_due_time.py (CI fix, M2's test)
+
+**Asked for:** a fix PR for the test that has failed `gateway-tests` on every branch since
+2026-10-20 12:00 UTC (reported on #169 on 2026-10-20; no reply in six weeks).
+
+**Produced:** one line in `services/gateway/tests/test_job_due_time.py`: the frozen clock's start `T0`
+is now a day ahead of the real clock instead of the fixed 2026-10-20 12:00 UTC, with a comment saying
+why it must lie after the database's real `now()`. No production code changed.
+
+**Corrected:** nothing in the change. Locally, other job-queue tests failed at random on this Windows
+laptop, with and without the change: Python's clock here can read a few milliseconds behind Postgres'
+`now()`, so a job stamped with the database's "now" is briefly not yet due. CI runs on Linux, where they
+passed on 2026-10-17; not this PR's business.
+
+**Decided differently:** fixed T0 rather than giving the "ready" job `next_attempt_at=T0`, which would
+stop that test exercising the default (server-default) path it is about.
+
+**Verified by:** the fixed test against a real, migrated Postgres 16: 10/10 passes with the change,
+10/10 failures without it; ruff clean. CI's gateway-tests is the full-suite check.
+
+**Where it ran:** local.
+
+## 2026-12-09 — A circle's ID, to share, on the console's Circles page (follow-up to #132)
+
+**Asked for:** a way for an admin to give out a circle's ID, so elders can join it themselves with
+the app's "Join a circle" (`POST /circles/{id}/join`, PR #32). An admin-made circle has no members, so
+nobody could see its ID anywhere.
+
+**Produced:** a "Share this circle" section in the opened circle: the ID in a read-only field, a Copy ID
+button (`rx.set_clipboard`) that also says what was copied and what the person does in the app, and a
+line that anyone with the ID can join and it cannot be changed. Two tests.
+
+**Corrected:** Chrome at 375px showed the ID cut off on screen (the copy was always whole); the field's
+text now scales with the width, so all 36 characters show from 320px up.
+
+**Decided differently:** no QR here, and no expiry: the ID is a permanent, unrevocable join secret that
+works for announcement circles too, and self-joins are not audited. Expiring invite codes belong with
+the single-use sign-in claim.
+
+**Verified by:** 126 console tests (both new ones fail without the change); ruff clean; Chrome at 320,
+375, 768 and 1440px: the field shows the circle's ID, Copy ID puts exactly that ID on the clipboard, the
+message appears, no sideways scroll.
+
+**Where it ran:** local.
+
+## 2026-12-10 — The single-use sign-in claim, gateway half (contract #141, 0.8.0)
+
+**Asked for:** the gateway side of the single-use claim both #132 reviewers asked for, so a QR can hand
+a person their account without being a 30-day password on paper: `POST /admin/users/{id}/claim` and
+`POST /onboarding/claim`, to the contract and mock already on `main`.
+
+**Produced:** `app/db/claims.py` (the `member_claims` table, `issue_claim`, `redeem_claim`), migration
+`1c97d27487b6` after `8e3234dc9fc8`, the issue route in `app/admin_org.py` (audited as
+`user.issue_claim`, without the code or its hash) and the redeem route in `app/onboarding.py` (already
+routed by Caddy as `/onboarding*`, so no `main.py` or Caddyfile edit). `tests/test_claims.py`, 13 tests,
+and the claim route added to `test_admin_org.py`'s every-route list for its 401/403 cases.
+
+**Decided differently:** one row per person (`user_id` as the key) and an upsert, rather than a row per
+code with "used"/"voided" flags: a new code replaces the old one in one statement, two admins issuing at
+once cannot leave two live codes, and a redeemed code's row is simply gone (`DELETE ... RETURNING`, as
+`invites` does). Plain SHA-256 is enough because the code is 32 random bytes. Expired rows are cleared
+when any code is issued, not by a sweeper.
+
+**Verified by:** a throwaway local Postgres 16 with the migration applied, reversed and reapplied: the 13
+claim tests, including two redemptions racing on two sessions (the second waits on the row lock, then
+gets nothing); 1,288 gateway tests pass. 4 job-queue tests fail locally, the Windows clock flake: on
+unchanged `main` the same files fail 6–10 per run here. CI on Linux decides.
+
+**Where it ran:** local.
+
+## 2026-12-10 — Sign-in QR on the console's Members page (the claim's console half)
+
+**Asked for:** the console side of the single-use sign-in claim: a button per person that shows a QR an
+elder's phone can sign in with, replacing the 30-day token #132 removed.
+
+**Produced:** "Sign-in QR" beside each name on `/members`. It calls `POST /admin/users/{id}/claim`
+(`issue_claim` on both data sources) and shows a box: the QR of `<CONSOLE_ELDER_APP_URL>/#claim=<code>`,
+"works once, until <date>", the link with a Copy button, and a warning to send it only to that person.
+Done (or opening the page again) forgets the code; it is never put in a message. No app address set, or
+not an http(s) one: no code is made (it would be a live code for nobody). Docs: the settings table and
+the org README. 11 new tests (125 -> 136); my #132 guard test now also checks the QR path never asks for a session
+token.
+
+**Corrected:** Chrome showed the box appearing 1,000–1,300 px above the screen after the press (the
+button is far down the list, the box at the top), so the press looked like nothing. The page now
+scrolls to it.
+
+**Verified by:** 136 console tests (the new ones failed first); ruff clean; Chrome at 375 and 1440 px
+on the sample data: the link has the right shape, the QR is drawn at 280 px and is on screen after the
+press, Copy puts exactly the link on the clipboard, Done hides it, no sideways scroll.
+
+**Where it ran:** local.
+
+## 2026-12-11 — The console's layout: one frame for every page, and phone/desktop fixes
+
+**Asked for:** the console layout pass I planned after #132 and #181: the review queue in the same
+frame as the organisation pages, compact tabs on a desktop, tabs on one row on a phone, Release and
+Block big enough for a finger, form and list side by side on a large screen, and the small things
+(a clipped placeholder, line length, the empty queue).
+
+**Produced:** the queue now uses the shared header, palette, banner and page title; the tabs sit at
+the right on a desktop at their own width, and two by two on a phone; Release, Block and "Back to the
+queue" are 48px; Members and Circles go side by side from 1200px (a page of 1280px) and keep their
+order on a phone; reading text stops at 70 characters; the empty queue says what will appear and how
+to check. 10 tests.
+
+**Corrected:** the plan said one row of tabs on a phone. Measured, the four names need about 480px
+and a 320px phone has 288, so that would mean small text or new names; they are an even 2 x 2 instead
+(they had been wrapping 3 and 1, though the docstring promised two by two). Tightening the phone
+padding was needed too: at 320px "Review queue" wrapped inside its half and made the bar taller.
+
+**Decided differently:** two items from the audit were not problems once measured: the
+announcement placeholder is in a text area, which wraps, and the 28px tick-boxes sit in a 56px row
+that is one label, so the row is the target.
+
+**Verified by:** Chrome at 320, 375, 768, 1440 and 1920px before and after, with the sample data on
+screen: no sideways scroll anywhere; tab widths 275-474px before and 83-166px after on a desktop;
+Release/Block 32px before and 48px after; the review text 1,500px wide before and 880px after at
+1920px; a block from a phone and from a desktop shows the banner. 136 console tests; 9 of the 10 new
+ones fail on main's code (the tenth guards the phone order, which did not change); ruff clean.
+
+**Where it ran:** local.
+
+## 2026-12-11 — The admin console deployed with the stack (promised in my #150 review)
+
+**Asked for:** the console in a compose file, so it can run on the server; I promised
+`docker-compose.console.yml` and the routing in one change.
+
+**Produced:** `clients/admin-console/Dockerfile` (repo-root context, its own `.dockerignore`),
+`docker-compose.console.yml` (the console plus its own Caddy, `console-proxy`) and
+`infra/caddy/Caddyfile.console`: HTTPS only from Caddy's internal CA, a username and bcrypt-hashed
+password from `.env`, one host port (8444). The console calls the gateway inside the network, so
+`/admin*` stays off the elder app's Caddy; `infra/caddy/Caddyfile` and the TLS overlay are unchanged.
+A runbook (`DEPLOY.md`) and 11 tests that pin those properties.
+
+**Corrected:** two things only a browser showed. Reflex's frontend drops the port from a `localhost`
+backend on an HTTPS page, so the console could not connect (the runbook now says use `127.0.0.1`);
+and Granian ignores `X-Forwarded-Proto`, so `/members` redirected to `http://` on an HTTPS-only port
+(the proxy now rewrites that `Location` header).
+
+**Decided differently:** a separate Caddy, not a site in the shared Caddyfile: the TLS overlay derives
+its config from that file, and a second site there would have meant editing its entrypoint. The
+image does not switch TLS verification off as the elder app's does; the runbook says how to trust a
+network's certificate instead.
+
+**Verified by:** a real stack in Docker on this laptop (Postgres, gateway, console, proxy, built from
+this branch): 401 without or with a wrong password, 200 with it; the root certificate trusted, and
+refused without it; plain HTTP refused; Chrome through the proxy shows the queue and Members from the
+gateway, adds a person, and `admin_actions` records it as the console's admin. 137 console tests
+(11 new; each fails when its property is removed, 11 of 11).
+
+**Where it ran:** local.
+
+## 2026-10-17 — README status brought up to date (Week 9 · docs PR)
+
+**Asked for:** replace the README's "Month 1 … Nothing here is usable yet" banner, then the
+`## Status` section that still said "Month 1 — foundations".
+
+**Produced:** the banner and the Status section now list what is on `main` (messaging, the
+language bridge, stewardship and `/admin/*`, bhajan rooms and satsang, the elder app) and what
+is not done (console not deployed, appeals, single-use sign-in, the pilot). The backbone decision
+stays as one paragraph with its ADR link.
+
+**Corrected:** nothing.
+
+**Decided differently:** 22 lines in the README, over the 10-line guide; the old section described
+Month 1 only, so a shorter edit would have left it wrong.
+
+**Verified by:** claims checked against merged PRs and the code (appeals: `services/gateway/app/moderation.py`
+says not built; speech output: `services/ai/render/`). "Not yet piloted" is from the author, not the code.
+
+**Updated 2026-12-11:** after #202, #197 and #201 merged, the status says the console can be deployed but is not running anywhere, that only the console's half of single-use sign-in is in, and (Veerendra's correction) that a reminder is on `main`, English-only and reaching no phone yet.
+
+**Where it ran:** local.
+
+**2026-12-14, exemplar contract:** Claude Code wrote `contracts/chat/exemplars.py` and its mock; version 0.16.0 (0.13-0.15 are in open PRs).
+
+**2026-12-14, exemplar console:** Claude Code added the "Not a problem" button and the false-hold tile; no screen for deactivating yet; not tried in a real browser.
+
+**2026-12-14, Examples page:** Claude Code added the console page to list and switch off exemplars, with tests; tried in a browser against the chat mock at desktop and phone width.
+
+
+**2026-12-14, exemplar gateway:** Claude Code added the exemplars table, routes and one call in pipeline.py; matching is strict text lookup, not paraphrase; not run against the real model.
+
+
+**2026-12-14, first admin without SQL:** Claude Code added `python -m app.admin_org --create` with tests and updated DEPLOY.md.
+
+**2026-12-14, console QR to /claim:** Claude Code pointed the sign-in QR at `<elder app>/claim`; merge after the elder `/claim` page.
+
+**2026-12-14, elder /claim page:** Claude Code wrote `pages/claim.py` and its tests; it stores the member id (not the token), so legacy auth only; needs #196; Telugu/Hindi unread by a native reader; not tried in a real browser.
+
+**2026-12-15, exemplar matching:** after review, Claude Code removed the near match (added words were released); only the same words match now.
+
+
+**2026-12-15, elder settings contract:** Claude Code added display and notification fields to /me/settings and the mock; version 0.17.0 (0.13-0.16 are in open PRs).
+
+**2026-12-15, elder settings API:** Claude Code added the migration and the new fields on /me/settings with tests; quiet hours with equal times are refused; the notification switches are stored but push does not read them yet.
+
+**2026-12-17, thought of the day contract:** Claude Code wrote `contracts/chat/thoughts.py`, its mock and tests (drafts then publish, English source only); version 0.20.0 (0.18.0 and 0.19.0 are claimed by open PRs).
+
+**2026-12-17, thought of the day gateway:** Claude Code wrote `app/thoughts.py`, migration `7b2f9d4c1a86` and tests (render once per language, own due times, at most one push); no admin audit rows yet; not tried with the real render service or a phone.
+
+**2026-12-17, circle invite contract:** Claude Code wrote `contracts/chat/invites.py`, its mock and tests (#198); version 0.19.0 (0.18.0 is claimed by open PRs); no audit kinds yet, they come with the gateway's migration.
+
+**2026-12-16, translation eval set:** Claude Code put the 13 sentences from #150 in `services/ai/eval/translation/` with protected-term and Hindi register checks, tests and a sheet for a native reader; no native reader has checked it yet.
+
+**2026-12-16, metrics contract:** GET /admin/metrics shape (contracts/chat/metrics.py, 0.18.0) with a mock; the gateway picks each colour so clients agree.
+
+**2026-12-16, metrics API:** GET /admin/metrics reads the job queue, moderation trail and AI readiness; no new data. Job death time is not stored, so "failed jobs" counts dead jobs created in the last 24 h.
+
+**2026-12-16, health page:** `/health` shows the gateway's colours with a word on each, so colour is never the only signal; a failed check clears old figures instead of leaving them looking current.
+
+**2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
+
+**2026-12-19, voice contract:** the two-step flow is in the shape itself (confirm; choose first when two Lakshmis match), so a client cannot read "choose" as leave to send; there is no multipart upload in this API, so the recording travels as base64 JSON (1 MiB cap); the contacts travel with the request because only the phone has them; the mock matches names by substring, which proves the flow and nothing about fuzzy matching.
+
+**2026-12-19, voice command API:** names are matched by a sound-spelling shared by Latin, Telugu and Devanagari rather than a transliteration library (no new dependency; the sample names that failed first were Vijay/Vijai and Telugu names ending in a vowel, which Hindi drops); the confirm token is signed, so there is no table; the intent parser works on text, so it is tested on written sentences, and nobody has measured the speech service on 3-second recordings or on names.

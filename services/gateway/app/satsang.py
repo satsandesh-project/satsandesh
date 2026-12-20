@@ -112,7 +112,7 @@ from contracts.chat.satsang import (
 )
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -123,7 +123,14 @@ from app.config import get_settings
 from app.db.base import get_db
 from app.db.models import User as DbUser
 from app.db.satsang import SatsangSession
+from app.db.satsang_questions import end_satsang_questions
 from app.models import User
+from app.satsang_reminder import (
+    SatsangReminderOut,
+    enqueue_reminder,
+    read_reminder,
+    read_reminder_audio,
+)
 from app.tokens import looks_like_jwt
 
 logger = logging.getLogger(__name__)
@@ -289,6 +296,7 @@ def schedule_session(
             if _violated(exc) != _UQ_KEY:
                 raise
             continue  # the generator repeated itself: draw again
+        enqueue_reminder(db, row)  # in this transaction: no satsang without its reminder
         db.commit()
         # The session id only. A user id is a bearer credential in legacy auth mode, so it is
         # not written to a log that other people can read.
@@ -338,6 +346,56 @@ def list_sessions_for_console(
     return SatsangSessionAdminList(items=[_admin_view(r, names) for r in rows])
 
 
+@router.get("/{session_id}", response_model=SatsangSessionPublic)
+def get_session(
+    session_id: str, _user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> SatsangSessionPublic:
+    """One satsang as an elder sees it, in ANY status: the listing leaves out `ended`, so this is how
+    a listener's screen learns that the satsang it is playing has ended or been called off (#48).
+    The same shape, and the same view function, as the listing: no key (none is stored), no
+    speaker id, audio only while live. Declared after `/manage`, which keeps its own route. An
+    unknown or malformed id is 404."""
+    row = _row_or_none(db, session_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return _public_view(row, _names(db, {row.speaker_user_id}))
+
+
+# --- the reminder, as a member reads it -----------------------------------------------------------
+
+
+def _reader(db: Session, user: User) -> DbUser:
+    row = db.get(DbUser, uuid.UUID(user.id))
+    if row is None:
+        raise _NOT_FOUND
+    return row
+
+
+@router.get("/{session_id}/reminder", response_model=SatsangReminderOut)
+def get_reminder(
+    session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> SatsangReminderOut:
+    """The satsang's reminder in the caller's own language (or the English source, which says so).
+    404 until the reminder has been sent, and for a satsang that does not exist."""
+    reminder = read_reminder(db, session_id, _reader(db, user))
+    if reminder is None:
+        raise _NOT_FOUND
+    return reminder
+
+
+@router.get("/{session_id}/reminder/audio")
+def get_reminder_audio(
+    session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> Response:
+    """The spoken reminder in the caller's language. 404 when there is none: it was not made, the
+    caller turned speech off in their settings, or retention has swept it."""
+    audio = read_reminder_audio(db, session_id, _reader(db, user))
+    if audio is None:
+        raise _NOT_FOUND
+    data, content_type = audio
+    return Response(content=data, media_type=content_type)
+
+
 # --- status moves a person makes ------------------------------------------------------------------
 
 
@@ -374,6 +432,7 @@ def end_session(
         raise HTTPException(status_code=409, detail=f"a {row.status} satsang cannot be ended")
     row.status = "ended"
     row.ended_at = _now()
+    end_satsang_questions(db, row.id)  # same transaction: open questions become unanswered
     db.commit()
     logger.info("satsang %s ended by a moderator", row.id)
     return _admin_view(row, _names(db, {row.speaker_user_id}))
@@ -512,6 +571,7 @@ def _on_done(db: Session, name: str | None, key: str | None) -> JSONResponse:
         raise HTTPException(status_code=409, detail=f"this satsang is {row.status}")
     row.status = "ended"
     row.ended_at = _now()
+    end_satsang_questions(db, row.id)  # same transaction: open questions become unanswered
     db.commit()
     logger.info("satsang %s ended (publisher stopped)", row.id)
     return JSONResponse({"status": "ended"})
