@@ -1,0 +1,12 @@
+{
+  "choices": [],
+  "confirm_token": null,
+  "contract_version": "0.27.0",
+  "expires_at": null,
+  "intent": null,
+  "language": "en",
+  "spoken_text": "I did not hear you. Please try again.",
+  "status": "try_again",
+  "target": null,
+  "transcript": null
+}
