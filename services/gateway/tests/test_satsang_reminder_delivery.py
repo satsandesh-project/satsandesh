@@ -484,7 +484,7 @@ def test_one_dead_device_does_not_block_the_users_other_devices_or_other_users(
     attempted: list[str] = []
     dead: set[str] = set()
 
-    def fake_webpush(*, subscription_info, data, vapid_private_key, vapid_claims):
+    def fake_webpush(*, subscription_info, data, vapid_private_key, vapid_claims, timeout):
         endpoint = subscription_info["endpoint"]
         attempted.append(endpoint)
         if endpoint in dead:
@@ -509,7 +509,7 @@ def test_one_dead_device_does_not_block_the_users_other_devices_or_other_users(
 def test_a_push_that_fails_for_another_reason_is_skipped_not_raised(
     client, db_session, admin, swami, clock, fake, monkeypatch
 ):
-    def flaky(*, subscription_info, data, vapid_private_key, vapid_claims):
+    def flaky(*, subscription_info, data, vapid_private_key, vapid_claims, timeout):
         raise WebPushException("overloaded", response=SimpleNamespace(status_code=503))
 
     monkeypatch.setattr(push_module, "webpush", flaky)
