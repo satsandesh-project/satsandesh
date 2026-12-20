@@ -1,0 +1,25 @@
+{
+  "choices": [
+    {
+      "choose_token": "q7Hn3vLx9Tz2WmRc5Ypd8KaE",
+      "contact_id": "c0a80101-0000-4000-8000-000000000001",
+      "contract_version": "0.26.0",
+      "name": "Lakshmi"
+    },
+    {
+      "choose_token": "q7Hn3vLx9Tz2WmRc5Ypd8KaE2",
+      "contact_id": "c0a80101-0000-4000-8000-000000000002",
+      "contract_version": "0.26.0",
+      "name": "Lakshmi Rao"
+    }
+  ],
+  "confirm_token": null,
+  "contract_version": "0.26.0",
+  "expires_at": "2026-12-19T09:02:00Z",
+  "intent": "send_message",
+  "language": "en",
+  "spoken_text": "Which Lakshmi? Lakshmi, or Lakshmi Rao?",
+  "status": "choose",
+  "target": null,
+  "transcript": "send a message to Lakshmi"
+}
