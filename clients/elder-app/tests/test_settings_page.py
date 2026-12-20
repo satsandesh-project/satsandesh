@@ -169,7 +169,7 @@ def test_without_a_signed_in_member_nothing_is_sent():
 def test_loading_returns_the_members_settings_and_applies_the_display():
     out = run(settings.load_js(), [{"status": 200, "body": SETTINGS}])
     assert out["calls"][0]["method"] == "GET" and out["calls"][0]["auth"] == f"Bearer {ID}"
-    assert json.loads(out["result"]) == SETTINGS and out["applied"] == [SETTINGS]
+    assert json.loads(out["result"]) == {**SETTINGS, "phone": {}} and out["applied"] == [SETTINGS]
 
 
 @pytest.mark.parametrize("status", [401, 403])
@@ -237,8 +237,8 @@ def test_a_change_shows_at_once_and_marks_saving():
     assert state.high_contrast is True
     state.toggle_tts()
     assert state.tts_on is False
-    state.pick_language("hi")
-    assert state.lang == "hi"
+    state.toggle_autoplay()
+    assert state.autoplay is True
     state.toggle_notify("notify_satsang")
     assert state.notify_satsang is False
     state.clear_quiet()
@@ -298,3 +298,57 @@ def test_the_page_is_registered_linked_and_the_buttons_are_big():
     assert "href=settings_page.ROUTE" in app_py
     assert int(settings.BUTTON_MIN_HEIGHT.removesuffix("px")) >= 64
     assert settings.page() is not None
+
+
+# --- the phone's own preferences (review of #237) ------------------------------------------------
+PHONE = {"lang": "hi", "tts": True, "autoplay": False, "ui": "hi", "locked": True}
+
+
+def _phone(out) -> dict:
+    return json.loads(out["local"]["sat_prefs"])
+
+
+def _with_phone():
+    return {"satsandesh_my_id": ID, "sat_prefs": json.dumps(PHONE)}
+
+
+def test_auto_play_is_written_to_the_phone_and_the_language_lock_is_kept():
+    out = run(settings.prefs_js({"autoplay": True}), local=_with_phone())
+
+    assert _phone(out) == {**PHONE, "autoplay": True} and out["calls"] == []
+
+
+def test_read_aloud_reaches_the_phone_as_well_as_the_server():
+    reply = {"status": 200, "body": {**SETTINGS, "tts_on": False}}
+    out = run(settings.save_js({"tts_on": False}), [reply], local=_with_phone())
+
+    assert _phone(out) == {**PHONE, "tts": False}
+
+
+def test_other_changes_leave_the_phones_preferences_alone():
+    out = run(
+        settings.save_js({"font_scale": 160}),
+        [{"status": 200, "body": SETTINGS}],
+        local=_with_phone(),
+    )
+
+    assert _phone(out) == PHONE
+
+
+def test_loading_brings_the_phones_preferences_with_it():
+    out = run(settings.load_js(), [{"status": 200, "body": SETTINGS}], local=_with_phone())
+
+    assert json.loads(out["result"])["phone"] == PHONE
+
+
+def test_the_language_fixed_on_the_phone_wins_and_auto_play_is_shown():
+    state = _state()
+    state.on_loaded(json.dumps({**SETTINGS, "phone": {**PHONE, "autoplay": True}}))
+
+    assert (state.lang, state.language_name, state.autoplay) == ("hi", "हिन्दी", True)
+
+
+def test_the_page_offers_no_way_to_change_the_language():
+    assert not hasattr(settings.SettingsState, "pick_language")
+    source = Path(settings.__file__).read_text("utf-8")
+    assert '{"preferred_language"' not in source  # no save sends one

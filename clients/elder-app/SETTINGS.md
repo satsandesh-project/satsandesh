@@ -1,5 +1,5 @@
 # Settings page (`/settings`)
-Big buttons, one idea per card: text size (4 steps, 100-200%), strong colours, read aloud, language,
+Big buttons, one idea per card: text size (4 steps, 100-200%), strong colours, read aloud, auto-play, language (shown, not changed),
 quiet hours, and four notification switches. Each change saves at once with `PATCH /me/settings`.
 - `elder_app/pages/settings.py`: the page, its words (te/hi/en) and the browser scripts.
 - `elder_app/display_prefs.py`: applies text size and strong colours on every page (one head script).

@@ -1,7 +1,11 @@
 """/settings: text size, strong colours, language, read-aloud, quiet hours and notifications.
 
 One page, one idea per card, big buttons. Every change is saved at once with `PATCH /me/settings`
-(contracts/chat/users.py); there is no Save button to forget. The browser scripts send the
+(contracts/chat/users.py); there is no Save button to forget. Read-aloud and auto-play are also
+written to the phone's `sat_prefs`, where the chat screen reads them (auto-play lives only there).
+
+The language is shown and not changed: the app fixes it when it is first chosen, keeps the
+phone's copy, and sends that back over any other value on the server. The browser scripts send the
 member's id as the bearer token, the same way the app's other pages do (AUTH_MODE=legacy). After
 a save the page calls `window.satApplyDisplay` (elder_app/display_prefs.py) so a new text size or
 strong colours show at once, here and on every other page.
@@ -55,6 +59,16 @@ WORDS: dict[str, tuple[str, str, str]] = {
         "Read messages aloud",
     ),
     "language": ("భాష", "भाषा", "Language"),
+    "language_fixed": (
+        "మొదట ఎంచుకున్న భాష ఇదే. ఇది మారదు.",
+        "यह भाषा शुरू में चुनी गई थी। यह बदलती नहीं।",
+        "This language was chosen when you started. It stays.",
+    ),
+    "autoplay": (
+        "కొత్త వాయిస్ సందేశాలను ఆటోమేటిక్‌గా ప్లే చేయి",
+        "नए आवाज़ संदेश अपने आप चलाएँ",
+        "Play new voice messages automatically",
+    ),
     "quiet": ("నిశ్శబ్ద సమయం", "शांत समय", "Quiet hours"),
     "quiet_hint": (
         "ఈ సమయాల మధ్య శబ్దాలు, నోటిఫికేషన్లు ఉండవు.",
@@ -115,7 +129,9 @@ _LOAD_JS = """
         if (!resp.ok) return "";
         const settings = await resp.json();
         if (window.satApplyDisplay) window.satApplyDisplay(settings);
-        return JSON.stringify(settings);
+        let prefs = {};
+        try { prefs = JSON.parse(localStorage.getItem("sat_prefs") || "{}"); } catch (e) {}
+        return JSON.stringify({ ...settings, phone: prefs });
     } catch (e) {
         return "";
     }
@@ -147,12 +163,27 @@ _SAVE_JS = """
         if (!resp.ok) return "error:" + resp.status;
         const settings = await resp.json();
         if (window.satApplyDisplay) window.satApplyDisplay(settings);
+        if ("tts_on" in body) { __PREFS__({ tts: settings.tts_on }); }
         return JSON.stringify(settings);
     } catch (e) {
         return "error:network";
     }
 })()
 """
+
+
+# Change some of the phone's saved preferences and leave the rest (the language lock among them).
+_PREFS_FN = """((changes) => {
+    try {
+        const prefs = JSON.parse(localStorage.getItem("sat_prefs") || "{}");
+        localStorage.setItem("sat_prefs", JSON.stringify({ ...prefs, ...changes }));
+    } catch (e) {}
+    if (window.__satPrefs) Object.assign(window.__satPrefs, changes);
+})"""
+
+
+def prefs_js(changes: dict) -> str:
+    return f"{_PREFS_FN}({json.dumps(changes)})"
 
 
 def load_js() -> str:
@@ -162,6 +193,7 @@ def load_js() -> str:
 def save_js(body: dict, *, with_zone: bool = False) -> str:
     return (
         _SAVE_JS.replace("__GATEWAY__", json.dumps(GATEWAY_PUBLIC_URL))
+        .replace("__PREFS__", _PREFS_FN)
         .replace("__BODY__", json.dumps(body))
         .replace("__WITH_ZONE__", "true" if with_zone else "false")
     )
@@ -183,6 +215,7 @@ class SettingsState(rx.State):
     font_scale: int = 100
     high_contrast: bool = False
     tts_on: bool = True
+    autoplay: bool = False
     quiet_start: str = ""
     quiet_end: str = ""
     notify_direct: bool = True
@@ -195,6 +228,10 @@ class SettingsState(rx.State):
     @rx.var
     def t(self) -> dict[str, str]:
         return words_for(self.lang)
+
+    @rx.var
+    def language_name(self) -> str:
+        return dict(LANGUAGES).get(self.lang, "English")
 
     def load(self):
         return rx.call_script(load_js(), callback=SettingsState.on_loaded)
@@ -209,7 +246,12 @@ class SettingsState(rx.State):
         self._take(json.loads(result))
 
     def _take(self, settings: dict) -> None:
-        self.lang = settings.get("preferred_language") or self.lang
+        phone = settings.get("phone") or {}
+        # A language fixed on this phone wins over the server's, as in the rest of the app.
+        fixed = phone.get("lang") if phone.get("locked") else None
+        self.lang = fixed or settings.get("preferred_language") or self.lang
+        if isinstance(phone.get("autoplay"), bool):
+            self.autoplay = phone["autoplay"]
         self.font_scale = settings.get("font_scale", self.font_scale)
         self.high_contrast = settings.get("high_contrast", self.high_contrast)
         self.tts_on = settings.get("tts_on", self.tts_on)
@@ -245,9 +287,11 @@ class SettingsState(rx.State):
         self.tts_on = not self.tts_on
         return self._save({"tts_on": self.tts_on})
 
-    def pick_language(self, code: str):
-        self.lang = code
-        return self._save({"preferred_language": code})
+    def toggle_autoplay(self):
+        """Kept on the phone only, as the app keeps it: the server has no such setting."""
+        self.autoplay = not self.autoplay
+        self.status = "saved"
+        return rx.call_script(prefs_js({"autoplay": self.autoplay}))
 
     def toggle_notify(self, field: str):
         if field not in dict(NOTIFY_FIELDS):
@@ -409,16 +453,13 @@ def page() -> rx.Component:
             _card(
                 _heading("read_aloud"),
                 _switch("read_aloud", SettingsState.tts_on, SettingsState.toggle_tts),
+                _switch("autoplay", SettingsState.autoplay, SettingsState.toggle_autoplay),
             ),
             _card(
                 _heading("language"),
-                rx.flex(
-                    *[
-                        _choice(name, SettingsState.lang == code, SettingsState.pick_language(code))
-                        for code, name in LANGUAGES
-                    ],
-                    gap="12px",
-                    wrap="wrap",
+                rx.text(SettingsState.language_name, style={"font_size": "1.6rem", "color": INK}),
+                rx.text(
+                    SettingsState.t["language_fixed"], style={"font_size": "1.1rem", "color": MUTED}
                 ),
             ),
             _card(
