@@ -98,17 +98,19 @@
     node.onaudioprocess = function (e) { rec.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
     source.connect(node);
     node.connect(ctx.destination);
-    recorder = rec;
     return rec;
+  }
+  function shut(rec) {  // microphone off
+    try { rec.source.disconnect(); rec.node.disconnect(); } catch (e) {}
+    try { rec.stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) {}
+    try { rec.ctx.close(); } catch (e) {}
   }
   function stopRecording() {
     var rec = recorder;
     recorder = null;
     if (!rec) return null;
-    try { rec.source.disconnect(); rec.node.disconnect(); } catch (e) {}
-    try { rec.stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) {}
     var rate = rec.ctx.sampleRate;
-    try { rec.ctx.close(); } catch (e) {}
+    shut(rec);
     var total = rec.chunks.reduce(function (n, c) { return n + c.length; }, 0);
     var merged = new Float32Array(total), at = 0;
     rec.chunks.forEach(function (c) { merged.set(c, at); at += c.length; });
@@ -177,7 +179,7 @@
 
   // ---- the screen: a round button, and a panel above it ------------------------------------
   var GREEN = "#2F5D50", SAFFRON = "#B4531A", CREAM = "#FFFCF6", INK = "#2A2118";
-  var ui = { mode: "idle", target: null, holdTimer: null, autoStop: null };
+  var ui = { mode: "idle", target: null, holdTimer: null, autoStop: null, ticket: 0 };
 
   function el(tag, style, text) {
     var node = document.createElement(tag);
@@ -207,7 +209,7 @@
     ui.target = null;
     ui.panel.innerHTML = "";
     ui.panel.style.display = "none";
-    ui.button.style.background = SAFFRON;
+    cancelRecording();
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
   }
   function closeButton() { return bigButton(t("close"), false, closePanel); }
@@ -218,20 +220,31 @@
     speak(t(key));
   }
 
+  // Each start takes a ticket. The browser may grant the microphone long after it was asked (the
+  // first time, while the permission box is up); if the finger has lifted or the panel was closed
+  // by then, the ticket is old and the microphone is switched off again at once.
   async function beginRecording(limitMs, onLimit) {
+    var ticket = ++ui.ticket;
+    var rec;
     try {
-      await startRecording();
+      rec = await startRecording();
     } catch (e) {
-      return false;
+      return ticket === ui.ticket ? "denied" : "cancelled";
     }
+    if (ticket !== ui.ticket) { shut(rec); return "cancelled"; }
+    recorder = rec;
     ui.button.style.background = "#8A3E0F";
     ui.autoStop = setTimeout(onLimit, limitMs);
-    return true;
+    return "ok";
   }
-  function endRecording() {
+  function cancelRecording() {
+    ui.ticket++;
     clearTimeout(ui.autoStop);
     ui.button.style.background = SAFFRON;
-    var wav = stopRecording();
+    return stopRecording();
+  }
+  function endRecording() {
+    var wav = cancelRecording();
     return wav && wav.durationMs >= 500 ? wav : null;
   }
 
@@ -240,7 +253,7 @@
     if (ui.mode !== "idle") return;
     ui.mode = "recording-command";
     setPanel(t("listening"));
-    if (!(await beginRecording(MAX_COMMAND_MS, finishCommand))) fail(null);
+    if ((await beginRecording(MAX_COMMAND_MS, finishCommand)) === "denied") fail(null);
   }
   async function finishCommand() {
     if (ui.mode !== "recording-command") return;
@@ -298,7 +311,8 @@
     if (ui.mode !== "await-message") return;
     ui.mode = "recording-message";
     hold.textContent = t("message_recording");
-    if (!(await beginRecording(MAX_MESSAGE_MS, function () { finishMessage(hold); }))) fail(null);
+    var started = await beginRecording(MAX_MESSAGE_MS, function () { finishMessage(hold); });
+    if (started === "denied") fail(null);
   }
   async function finishMessage(hold) {
     if (ui.mode !== "recording-message") return;

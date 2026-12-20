@@ -290,3 +290,54 @@ def test_the_wav_header_and_downsampling_are_right():
 
     header, length, down = out["result"]
     assert bytes(header) == b"RIFF" and length == 44 + 8 and down == 16
+
+
+# --- the microphone is never left on (review of #240) --------------------------------------------
+def test_a_finger_lifted_before_permission_is_given_leaves_the_microphone_off():
+    out = run(
+        "h.ctx.satVoiceUi.press(); h.fire(400); await h.tick(); h.ctx.satVoiceUi.release();"
+        " await h.tick(); h.grant(); await h.tick();"
+        " return [h.stopped(), h.ctx.satVoiceUi.ui.mode, h.timers.length];",
+        slowMic=True,
+    )
+
+    assert out["result"] == [1, "idle", 0] and out["calls"] == []
+
+
+def test_the_message_button_let_go_before_permission_leaves_the_microphone_off():
+    out = run(
+        ASK.replace(
+            "h.fire(400); await h.tick();",
+            "h.fire(400); await h.tick(); h.grant(); await h.tick();",
+        )
+        + """
+  h.button('అవును').fire('click'); await h.tick();
+  const hold = h.button('నొక్కి ఉంచి మీ సందేశం');
+  const before = h.stopped();
+  hold.fire('pointerdown'); await h.tick(); hold.fire('pointerup'); await h.tick();
+  h.grant(); await h.tick();
+  return [h.stopped() - before, h.ctx.satVoiceUi.ui.mode];
+""",
+        [CONFIRM, READY],
+        slowMic=True,
+    )
+
+    assert out["result"] == [1, "await-message"]
+    assert [c["url"].rsplit("/", 1)[-1] for c in out["calls"]] == ["voice-command", "confirm"]
+
+
+def test_pressing_no_while_recording_a_message_switches_the_microphone_off():
+    out = run(
+        ASK
+        + """
+  h.button('అవును').fire('click'); await h.tick();
+  const hold = h.button('నొక్కి ఉంచి మీ సందేశం');
+  const before = h.stopped();
+  hold.fire('pointerdown'); await h.tick(); h.feed(1.0);
+  h.button('కాదు').fire('click'); await h.tick();
+  return [h.stopped() - before, h.timers.length];
+""",
+        [CONFIRM, READY],
+    )
+
+    assert out["result"] == [1, 0]

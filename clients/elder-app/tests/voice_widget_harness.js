@@ -62,9 +62,13 @@ const ctx = {
 };
 ctx.window = ctx;
 ctx.speechSynthesis = { cancel() {}, speak: (u) => spoken.push(u) };
+let stopped = 0, grantMic = null;
+const stream = () => ({ getTracks: () => [{ stop() { stopped++; } }] });
 ctx.navigator = { mediaDevices: { getUserMedia: async () => {
   if (input.micDenied) throw new Error("denied");
-  return { getTracks: () => [{ stop() {} }] };
+  // slowMic: the permission box is up until the scenario calls h.grant()
+  if (input.slowMic) return new Promise((resolve) => { grantMic = () => resolve(stream()); });
+  return stream();
 } } };
 ctx.AudioContext = function () {
   this.sampleRate = 48000;
@@ -85,6 +89,8 @@ const helpers = {
   tick: async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); },
   fire: (ms) => { timers.filter((t) => t.ms === ms).forEach((t) => { timers.splice(timers.indexOf(t), 1); t.fn(); }); },
   advance: (ms) => { clock += ms; },
+  grant: () => grantMic(),
+  stopped: () => stopped,
   feed: (seconds) => {  // the microphone hears `seconds` of sound
     const node = audioChunks[audioChunks.length - 1];
     node.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(Math.floor(48000 * seconds)).fill(0.1) } });
