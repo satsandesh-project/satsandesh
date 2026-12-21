@@ -874,6 +874,7 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
 
+**2026-12-19, settings page:** `/settings` saves each change at once and a head script applies text size and strong colours on every page; the notification switches save but push does not read them yet, and the page says so.
 **2026-12-18, digest PDF writer:** `app/digest_pdf.py` makes the large-type PDF with fpdf2 and uharfbuzz and three bundled Noto fonts (Telugu and Hindi shaped correctly, checked by rendering pages to images); the Telugu and Hindi headings in it are mine and need a native reader.
 
 **2026-12-18, digest contract:** GET /admin/digest (contracts/chat/digest.py, 0.24.0) answers with a PDF per week and language; the mock returns a tiny valid PDF; weeks are ISO Monday to Sunday in the admin's own time zone.
@@ -886,6 +887,7 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-19, voice command API:** names are matched by a sound-spelling shared by Latin, Telugu and Devanagari rather than a transliteration library (no new dependency; the sample names that failed first were Vijay/Vijai and Telugu names ending in a vowel, which Hindi drops); the confirm token is signed, so there is no table; the intent parser works on text, so it is tested on written sentences, and nobody has measured the speech service on 3-second recordings or on names.
 
 **2026-12-20, review of the voice button (#240):** a finger lifted while the permission box was up, or No pressed while recording, left the microphone on; each start now takes a ticket and a late or cancelled one is switched off.
+**2026-12-20, review of the settings page (#237):** the app fixes the language at first choice and re-sends the phone's copy, so the page now shows it instead of changing it; auto-play lives only on the phone and the old screen was its only switch, so the page has one, and read-aloud is written to the phone too.
 **2026-12-20, load tests:** scripts in `services/gateway/tools/load/` drive the real code against fake AI and push services and a throwaway Postgres; they found the delivery, sign-in and certificate-store faults. They measure the gateway, not the models or a server.
 **2026-12-20, load test, Thought delivery:** 300 readers against a fake push and render service found three faults: a push service that never answers stopped the one job worker (no time limit), a refused push was never retried (50 of 300 lost at a 15% refusal rate), and a render outage was retried once per Telugu or Hindi reader; a 10 s limit, three delayed retries for 429/5xx/unreachable only (not read timeouts, which could show it twice) and a 10 minute render cooldown.
 **2026-12-20, load test, AI calls:** a message job took 890 ms with a 50 ms classifier; 750 ms was reading the certificate bundle for each new httpx client, so the gateway now reads it once.
