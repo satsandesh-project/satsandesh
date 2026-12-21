@@ -1,0 +1,60 @@
+# The Week 11 gate with REAL models: speech recognition, translation and moderation. An override for a
+# THROWAWAY compose project (use `-p gate12`, never staging's name), on top of the base, AI and satsang files:
+#
+#   docker compose -p gate12 --env-file _gate12.env \
+#     -f docker-compose.yml -f docker-compose.ai.yml -f docker-compose.satsang.yml \
+#     -f infra/satsang/docker-compose.gate.yml \
+#     up -d --build postgres gateway speech mt moderation satsang elder-app caddy
+#
+# What it changes, and why:
+#   - NOTHING is published on the network: Caddy and the RTMP port bind 127.0.0.1 only (the driver reaches
+#     Caddy through an SSH tunnel, which also gives Chrome the secure context a microphone needs), and the
+#     database publishes no port at all.
+#   - moderation is the REAL classifier (llama.cpp + the Qwen GGUF), not the keyword stub. The GGUF is mounted
+#     from GATE_GGUF_DIR, never baked in or committed.
+#   - speech and mt run offline from a weights volume seeded beforehand (HF_HUB_OFFLINE), so a start-up
+#     cannot download anything or need a token to reach the network.
+#   - The browser's WebM voice note is accepted as Ogg/Opus (AI_ACCEPT_WEBM_AS_OGG_OPUS): a mislabel in the
+#     request that decodes correctly (OPEN_QUESTIONS #2). Anything this run shows carries that qualifier.
+#   - CPU and memory are capped, because the host is shared.
+# `render` is not started: an English-speaking speaker reads the English translation, no rendering is needed.
+
+services:
+  postgres:
+    ports: !reset []
+
+  caddy:
+    ports: !override
+      - "127.0.0.1:${CADDY_HOST_PORT:-18080}:80"
+
+  satsang:
+    ports: !override
+      - "127.0.0.1:${SATSANG_RTMP_HOST_PORT:-11935}:1935"
+
+  gateway:
+    environment:
+      AI_ACCEPT_WEBM_AS_OGG_OPUS: "true"
+
+  moderation:
+    build:
+      context: .
+      dockerfile: infra/satsang/Dockerfile.moderation-llama
+    environment:
+      MOD_BACKEND: llama_cpp
+      MOD_MODEL_PATH: /gguf/qwen2.5-3b-instruct-q4_k_m.gguf
+    volumes:
+      - ${GATE_GGUF_DIR:?set GATE_GGUF_DIR to the folder holding the GGUF}:/gguf:ro
+    cpus: 4
+    mem_limit: 6g
+
+  speech:
+    environment:
+      HF_HUB_OFFLINE: "1"
+    cpus: 4
+    mem_limit: 3g
+
+  mt:
+    environment:
+      HF_HUB_OFFLINE: "1"
+    cpus: 4
+    mem_limit: 3g
