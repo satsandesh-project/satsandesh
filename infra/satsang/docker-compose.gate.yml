@@ -62,6 +62,13 @@ services:
     mem_limit: 3g
 
   mt:
+    # Code from main over the already-built image (infra/satsang/Dockerfile.mt-code): this host cannot always
+    # reach the PyTorch wheel index, so the real build (infra/ai/Dockerfile.mt) is not repeatable here.
+    build:
+      context: .
+      dockerfile: infra/satsang/Dockerfile.mt-code
+      args:
+        BASE_MT_IMAGE: ${GATE_MT_BASE_IMAGE:-gate-mt:latest}
     environment:
       HF_HUB_OFFLINE: "1"
     cpus: 4

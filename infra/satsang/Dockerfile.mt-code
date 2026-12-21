@@ -1,0 +1,10 @@
+# main's translation-service code (services/ai/mt) laid over an mt image that is already built, so its Python
+# dependencies stay as they were. For a host that cannot reach the PyTorch index at build time (the Week 11
+# gate on the shared server). NOT for release: infra/ai/Dockerfile.mt is the real build. Repo root as context.
+ARG BASE_MT_IMAGE=gate-mt:latest
+FROM ${BASE_MT_IMAGE}
+
+WORKDIR /app
+COPY contracts/ai ./contracts/ai
+COPY services/ai/__init__.py ./services/ai/__init__.py
+COPY services/ai/mt ./services/ai/mt
