@@ -1065,6 +1065,12 @@ token, which no real speaker will do comfortably. (c) A Hindi asker's words are 
 screen is English. (d) A phone that records only MP4 (iPhone below iOS 18.4, expected, not tested) cannot ask aloud,
 and there is no typed-question box on the screen although the route takes text. (e) The ask-to-appears time D7 asks
 for is still unmeasured. **Owner:** M2, Week 11; (b) to (d) need the user's call before a pilot.
+**Update 2026-12-21 (e):** measured on a test stack with the real models (`infra/satsang/GATE_WEEK11.md`): a spoken
+question of 3 to 4 s reached the speaker's page 12 to 14 s after the button was released (45 s for a 6 s clip, stage
+split not logged), a typed one 6 s after it was asked; a lightly loaded shared host, synthetic speech, headless
+Chrome. Not a phone, not a person, not under load. Two things it found: the question job calls the render service
+even when the speaker's language is `en` (so a render outage fails every question; skipping it for `en` is a small
+change in `satsang_questions.py`, not made), and the per-asker limit of five counts failed, blocked and held questions.
 48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
     `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
     listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
