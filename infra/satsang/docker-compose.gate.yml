@@ -26,6 +26,14 @@ services:
   caddy:
     ports: !override
       - "127.0.0.1:${CADDY_HOST_PORT:-18080}:80"
+    # The elder app is NOT started here (its image needs the npm registry and GitHub at build time, which
+    # this host cannot always reach): the pages run on the driver's laptop and call this gateway through the
+    # SSH tunnel. So Caddy does not wait for it; its default route simply answers 502.
+    depends_on: !override
+      gateway:
+        condition: service_healthy
+      ai-services:
+        condition: service_healthy
 
   satsang:
     ports: !override
