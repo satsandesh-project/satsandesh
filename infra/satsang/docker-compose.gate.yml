@@ -73,3 +73,17 @@ services:
       HF_HUB_OFFLINE: "1"
     cpus: 4
     mem_limit: 3g
+
+  # Not started by the gate itself (an English-speaking speaker needs no render). Start it to measure what a
+  # speaker's card costs to translate and voice: `up -d --no-build render`, with the weights volume seeded
+  # with the en->indic model and the Piper voices first.
+  render:
+    build:
+      context: .
+      dockerfile: infra/satsang/Dockerfile.render-code
+      args:
+        BASE_RENDER_IMAGE: ${GATE_RENDER_BASE_IMAGE:-gate-render:latest}
+    environment:
+      HF_HUB_OFFLINE: "1"
+    cpus: 4
+    mem_limit: 4g
