@@ -45,6 +45,7 @@ register_handler(satsang_reminder.JOB_TYPE, satsang_reminder.handle_satsang_remi
 register_handler(satsang_questions.JOB_TYPE, satsang_questions.handle_process_question)
 register_handler(thoughts.RENDER_JOB, thoughts.handle_thought_render)
 register_handler(thoughts.DELIVERY_JOB, thoughts.handle_thought_delivery)
+register_handler(thoughts.PUSH_RETRY_JOB, thoughts.handle_thought_push_retry)
 
 
 @asynccontextmanager
