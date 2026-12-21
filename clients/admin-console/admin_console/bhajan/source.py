@@ -120,6 +120,11 @@ def prepare_song(title: str, files: list[tuple[str, bytes]]) -> PreparedSong:
     return PreparedSong(song=song, audio=audio_bytes, audio_type=AUDIO_TYPES_BY_EXTENSION[ext])
 
 
+class SongSavedError(SourceError):
+    """A later step failed after step 1 had already saved the song. Pressing Add again would save
+    it a second time, so the page must not offer that again."""
+
+
 class BhajanSource(Protocol):
     label: str
 
@@ -216,29 +221,34 @@ class GatewayBhajanSource:
                 json=prepared.song.model_dump(mode="json"),
             ).json()
         )
-        self._send(
-            "Step 2 of 4, uploading the recording (the song is saved; add the recording on "
-            "/sing-admin if this keeps failing)",
-            "PUT",
-            f"/karaoke/songs/{made.id}/audio",
-            content=prepared.audio,
-            headers={"Content-Type": prepared.audio_type},
-        )
-        session = KaraokeSessionOut.model_validate(
+        try:
             self._send(
-                "Step 3 of 4, putting it in the session (the song and its recording are saved)",
+                "Step 2 of 4, uploading the recording (the song is saved; add the recording on "
+                "/sing-admin if this keeps failing)",
+                "PUT",
+                f"/karaoke/songs/{made.id}/audio",
+                content=prepared.audio,
+                headers={"Content-Type": prepared.audio_type},
+            )
+            session = KaraokeSessionOut.model_validate(
+                self._send(
+                    "Step 3 of 4, putting it in the session (the song and its recording are saved)",
+                    "POST",
+                    f"/karaoke/sessions/{session_id}/songs",
+                    json=SessionSongAdd(song_id=made.id).model_dump(mode="json"),
+                ).json()
+            )
+            body = SuggestionDecision(status=SuggestionStatus.ACCEPTED).model_dump(mode="json")
+            self._send(
+                "Step 4 of 4, marking the suggestion accepted (the song is already in the session)",
                 "POST",
-                f"/karaoke/sessions/{session_id}/songs",
-                json=SessionSongAdd(song_id=made.id).model_dump(mode="json"),
-            ).json()
-        )
-        body = SuggestionDecision(status=SuggestionStatus.ACCEPTED).model_dump(mode="json")
-        self._send(
-            "Step 4 of 4, marking the suggestion accepted (the song is already in the session)",
-            "POST",
-            f"/karaoke/suggestions/{suggestion_id}/decide",
-            json=body,
-        )
+                f"/karaoke/suggestions/{suggestion_id}/decide",
+                json=body,
+            )
+        except SongSavedError:
+            raise
+        except SourceError as exc:
+            raise SongSavedError(str(exc)) from exc
         return session
 
 
@@ -302,7 +312,7 @@ class FixtureBhajanSource:
         self, suggestion_id: str, session_id: str, prepared: PreparedSong
     ) -> KaraokeSessionOut:
         if session_id not in self.sessions:
-            raise SourceError("Step 3 of 4, putting it in the session: Session not found")
+            raise SongSavedError("Step 3 of 4, putting it in the session: Session not found")
         self._decide(suggestion_id, SuggestionStatus.ACCEPTED)
         self.added.append((prepared.song.title, session_id))
         return self.sessions[session_id]

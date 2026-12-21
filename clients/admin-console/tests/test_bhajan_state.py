@@ -111,3 +111,17 @@ def test_a_missing_session_or_name_is_said_before_reading_files(state, source) -
     state.set_song_title("   ")
     _run(state.add_selected(_files()))
     assert state.message == "The song needs a name." and source.added == []
+
+
+def test_after_the_song_is_saved_a_failure_closes_the_panel_so_add_cannot_save_it_twice(
+    state, source
+) -> None:
+    suggestion = state.suggestions[0].id
+    state.open_add(suggestion)
+    source.sessions.pop(state.session_ids[0])  # the session went away after the page loaded
+
+    _run(state.add_selected(_files()))
+
+    assert state.open_id == "" and state.busy is False
+    assert state.message_is_error is True
+    assert "Do not press Add again" in state.message and "/sing-admin" in state.message

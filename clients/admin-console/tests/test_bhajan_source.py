@@ -19,6 +19,7 @@ from admin_console.bhajan.source import (
     BhajanFileError,
     FixtureBhajanSource,
     GatewayBhajanSource,
+    SongSavedError,
     build_bhajan_source_from_env,
     note_parts,
     prepare_song,
@@ -173,7 +174,7 @@ def test_a_session_that_has_already_started_says_which_step_failed(mock) -> None
     session = _session(mock, "Sunday", timedelta(days=1))
     mock.post(f"/karaoke/sessions/{session}/cancel", headers=ADMIN)
 
-    with pytest.raises(SourceError, match="^Step 3 of 4"):
+    with pytest.raises(SongSavedError, match="^Step 3 of 4"):
         _gateway(mock).add_to_session(suggestion, session, _pair())
     assert [s.id for s in _gateway(mock).pending_suggestions()] == [suggestion], "still pending"
 

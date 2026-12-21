@@ -14,7 +14,13 @@ from datetime import timedelta, timezone
 
 import reflex as rx
 
-from admin_console.bhajan.source import BhajanFileError, get_source, note_parts, prepare_song
+from admin_console.bhajan.source import (
+    BhajanFileError,
+    SongSavedError,
+    get_source,
+    note_parts,
+    prepare_song,
+)
 from admin_console.source import SourceError
 from contracts.chat.karaoke import MAX_TITLE_LENGTH
 
@@ -150,6 +156,19 @@ class BhajanState(rx.State):
             await asyncio.to_thread(
                 get_source().add_to_session, suggestion_id, session_id, prepared
             )
+        except SongSavedError as exc:
+            # Step 1 worked, so pressing Add again would save the song a second time: close the
+            # panel and clear the files, and say where to finish by hand.
+            self.busy = False
+            self.open_id = ""
+            self._say(
+                f"{exc} Do not press Add again: the song is already saved. "
+                "Finish it on /sing-admin.",
+                error=True,
+            )
+            self.load()
+            yield rx.clear_selected_files(UPLOAD_ID)
+            return
         except SourceError as exc:
             self.busy = False
             self._say(str(exc), error=True)
