@@ -95,6 +95,7 @@ import elder_app.pages.settings as settings_page
 from elder_app.display_prefs import display_script
 from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_queue, satsang_upcoming
 from elder_app.ui_texts_hi import TEXTS_HI
+from elder_app.voice_command import voice_script
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
 
@@ -4669,6 +4670,7 @@ app = rx.App(
         rx.script(src="/ripple.js"),
         rx.script(src="/intro.js"),
         rx.script(display_script()),  # text size and strong colours (display_prefs.py)
+        rx.script(voice_script()),  # the voice-command button (voice_command.py)
     ],
 )
 app.add_page(index, title=f"{config.app_name}")
