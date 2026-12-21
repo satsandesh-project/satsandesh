@@ -24,6 +24,9 @@ Unlike the real gateway this mock keeps the key in memory in the clear: there is
 hash it into, and nothing here is a credential store. In-memory, resets on restart.
 """
 
+import hashlib
+import json
+import math
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -33,6 +36,14 @@ from fastapi import APIRouter, Body, Header, HTTPException, Response
 from contracts.chat.satsang import (
     SPEAKER_VISIBLE_STATUSES,
     STREAM_KEY_BYTES,
+    CaptionCardCreate,
+    CaptionCardOut,
+    CaptionCardPosterList,
+    CaptionCardPosterOut,
+    CaptionCardStatus,
+    CaptionCurrentOut,
+    CaptionRenderingOut,
+    CaptionRenderingStatus,
     QuestionAskerList,
     QuestionAskerOut,
     QuestionCreate,
@@ -75,6 +86,9 @@ def reset() -> None:
     _sessions.clear()
     _questions.clear()
     _next_ticket = 0
+    _cards.clear()
+    _last_card_made.clear()
+    _last_card_shown.clear()
 
 
 def _name(user_id: str) -> str:
@@ -242,6 +256,7 @@ def end_session(
     row["status"] = SatsangStatus.ENDED
     row["ended_at"] = datetime.now(timezone.utc)
     _leave_questions_unanswered(session_id)
+    _clear_cards(session_id)
     # Only a person ending it is audited; the RTMP server's own end-of-stream hook below is not.
     _audit(x_mock_user_id, "session.end", row)
     return _admin_view(row)
@@ -318,6 +333,7 @@ def on_publish_done(name: str = Body(...), key: str = Body(...)) -> SatsangSessi
     row["status"] = SatsangStatus.ENDED
     row["ended_at"] = datetime.now(timezone.utc)
     _leave_questions_unanswered(row["id"])
+    _clear_cards(row["id"])
     return _admin_view(row)
 
 
@@ -597,3 +613,331 @@ def withdraw_question(
         )
     question["status"] = QuestionStatus.WITHDRAWN
     return _asker_view(session_id, question)
+
+
+# --- the speaker's translated cards (OPEN_QUESTIONS, Week 12, W12-1 to W12-9)
+# -----------------------
+#
+# The same rules the real routes will have, in memory. There are no models, so they are stood in
+# deterministically: the English of a non-English card is `[en] <text>`, a translation is
+# `[hi] <text>` (made from the English when the card is not English), `[slow]` in the text makes the
+# renderings arrive one poll late, and `[render down]` makes them degraded. The clock is `_now`,
+# which
+# tests move. The numbers are the design's settings (judgment for a pilot, not measured).
+
+CARD_DELAY_S = 15
+CARD_LIFETIME_S = 120
+SHOW_INTERVAL_S = 10
+CREATE_INTERVAL_S = 5
+MAX_WAITING_CARDS = 20
+_CARD_LANGUAGES = ("hi", "te")  # what the pipeline can render; `en` is the pivot, never rendered
+_MOCK_CARD_AUDIO = b"mock audio of a card"
+
+# session id -> card id -> row
+_cards: dict[str, dict[str, dict]] = {}
+_last_card_made: dict[tuple[str, str], datetime] = {}
+_last_card_shown: dict[str, datetime] = {}
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _cards_of(session_id: str) -> dict[str, dict]:
+    return _cards.setdefault(session_id, {})
+
+
+def _require_card_poster(session_id: str, user_id: str, role: str | None) -> dict:
+    """The satsang's speaker or an admin (not a moderator: a card is the speaker's own words,
+    W12-1).
+    An unknown satsang is a 404; anyone else a 403."""
+    row = _row(session_id)
+    if (role or "").lower() != "admin" and row["speaker_user_id"] != user_id:
+        raise HTTPException(status_code=403, detail="Insufficient role")
+    return row
+
+
+def _card_pivot(card: dict) -> str | None:
+    """The English of a card: none for an English card or one the pipeline cannot read."""
+    return f"[en] {card['text']}" if card["source"] in _CARD_LANGUAGES else None
+
+
+def _translatable(card: dict) -> bool:
+    return card["source"] == "en" or card["source"] in _CARD_LANGUAGES
+
+
+def _rendered_languages(card: dict) -> list[str]:
+    if not _translatable(card):
+        return []
+    return [lang for lang in _CARD_LANGUAGES if lang != card["source"]]
+
+
+def _rendering_state(card: dict) -> str:
+    """`pending` until the mock's pipeline has settled the card enough times; `[slow]` takes two."""
+    needed = 2 if "[slow]" in card["text"].lower() else 1
+    return "done" if card["settled"] >= needed else "pending"
+
+
+def _settle_cards(session_id: str) -> None:
+    """The pipeline finishing, between two reads: every card that is not yet cleared moves on."""
+    now = _now()
+    for card in _cards_of(session_id).values():
+        if card["status"] is CaptionCardStatus.CLEARED:
+            continue
+        card["settled"] += 1
+        if card["status"] is CaptionCardStatus.SHOWN and now >= card["expires_at"]:
+            card["status"] = CaptionCardStatus.CLEARED
+            card["cleared_at"] = card["expires_at"]
+        elif card["status"] is CaptionCardStatus.PREPARING and _rendering_state(card) == "done":
+            card["status"] = CaptionCardStatus.READY
+
+
+def _rendering_text(card: dict, language: str) -> str:
+    if "[render down]" in card["text"].lower():
+        return card["text"]  # render is down: the card's own words
+    return f"[{language}] {_card_pivot(card) or card['text']}"
+
+
+def _poster_view(card: dict) -> CaptionCardPosterOut:
+    done = _rendering_state(card) == "done"
+    down = "[render down]" in card["text"].lower()
+    renderings = [
+        CaptionRenderingOut(
+            language=lang,
+            status=CaptionRenderingStatus.DONE if done else CaptionRenderingStatus.PENDING,
+            text=_rendering_text(card, lang) if done else None,
+            degraded=down and done,
+            has_audio=done and not down,
+        )
+        for lang in _rendered_languages(card)
+    ]
+    return CaptionCardPosterOut(
+        id=card["id"],
+        status=card["status"],
+        text=card["text"],
+        source_language=card["source"],
+        translatable=_translatable(card),
+        pivot_text_en=_card_pivot(card),
+        renderings=renderings,
+        created_at=card["created_at"],
+        shown_at=card["shown_at"],
+        visible_at=card["visible_at"],
+        expires_at=card["expires_at"],
+        cleared_at=card["cleared_at"],
+    )
+
+
+def _current_card(session_id: str) -> dict | None:
+    live = [c for c in _cards_of(session_id).values() if c["status"] is CaptionCardStatus.SHOWN]
+    return max(live, key=lambda c: c["shown_at"]) if live else None
+
+
+def _seconds_until(moment: datetime) -> int:
+    return max(0, math.ceil((moment - _now()).total_seconds()))
+
+
+def _listener_view(session_id: str, card: dict, lang: str) -> CaptionCardOut:
+    """The card in the language this listener reads, and honestly in another when that one is not
+    ready, is down, or cannot be made (W12-3)."""
+    source = card["source"]
+    base = dict(
+        id=card["id"],
+        posted_at=card["shown_at"],
+        visible_in_s=_seconds_until(card["visible_at"]),
+        expires_in_s=_seconds_until(card["expires_at"]),
+    )
+    original = dict(text=card["text"], language=source, in_your_language=False)
+    if lang == source:
+        return CaptionCardOut(**base, text=card["text"], language=source, in_your_language=True)
+    if not _translatable(card):
+        return CaptionCardOut(**base, **original)
+    if lang == "en":
+        return CaptionCardOut(**base, text=_card_pivot(card), language="en", in_your_language=True)
+    if lang in _rendered_languages(card):
+        if _rendering_state(card) == "pending":
+            return CaptionCardOut(**base, **original, translation_pending=True)
+        if "[render down]" in card["text"].lower():
+            return CaptionCardOut(**base, **original, degraded=True)
+        return CaptionCardOut(
+            **base,
+            text=_rendering_text(card, lang),
+            language=lang,
+            in_your_language=True,
+            audio_url=f"/sessions/{session_id}/captions/{card['id']}/audio/{lang}",
+        )
+    return CaptionCardOut(**base, **original)
+
+
+def _clear_cards(session_id: str) -> None:
+    """The satsang is over: whatever card is up comes down, in the same breath (W12-1)."""
+    now = _now()
+    for card in _cards_of(session_id).values():
+        if card["status"] is CaptionCardStatus.SHOWN:
+            card["status"] = CaptionCardStatus.CLEARED
+            card["cleared_at"] = now
+
+
+@router.post("/{session_id}/captions", response_model=CaptionCardPosterOut, status_code=201)
+def make_card(
+    session_id: str,
+    body: CaptionCardCreate,
+    x_mock_user_id: str = Header(default="mock-user-1"),
+    x_mock_role: str | None = Header(default=None),
+) -> CaptionCardPosterOut:
+    """Prepared while the satsang is scheduled or live; nothing once it is over (W12-1)."""
+    session = _require_card_poster(session_id, x_mock_user_id, x_mock_role)
+    if session["status"] in (SatsangStatus.ENDED, SatsangStatus.CANCELLED):
+        raise HTTPException(status_code=409, detail="this satsang is over")
+    _settle_cards(session_id)
+    now = _now()
+    last = _last_card_made.get((session_id, x_mock_user_id))
+    if last is not None and (now - last).total_seconds() < CREATE_INTERVAL_S:
+        raise HTTPException(status_code=429, detail="a card was made a moment ago")
+    waiting = [
+        c
+        for c in _cards_of(session_id).values()
+        if c["status"] in (CaptionCardStatus.PREPARING, CaptionCardStatus.READY)
+    ]
+    if len(waiting) >= MAX_WAITING_CARDS:
+        raise HTTPException(status_code=409, detail="too many cards are waiting")
+    card = {
+        "id": f"cap-{uuid.uuid4()}",
+        "text": body.text,
+        "source": body.source_language or "en",
+        "status": CaptionCardStatus.PREPARING,
+        "created_at": now,
+        "shown_at": None,
+        "visible_at": None,
+        "expires_at": None,
+        "cleared_at": None,
+        "settled": 0,
+    }
+    _cards_of(session_id)[card["id"]] = card
+    _last_card_made[(session_id, x_mock_user_id)] = now
+    return _poster_view(card)
+
+
+@router.get("/{session_id}/captions", response_model=CaptionCardPosterList)
+def list_cards(
+    session_id: str,
+    x_mock_user_id: str = Header(default="mock-user-1"),
+    x_mock_role: str | None = Header(default=None),
+) -> CaptionCardPosterList:
+    session = _require_card_poster(session_id, x_mock_user_id, x_mock_role)
+    _settle_cards(session_id)
+    cards = sorted(_cards_of(session_id).values(), key=lambda c: c["created_at"], reverse=True)
+    return CaptionCardPosterList(
+        session_status=session["status"], items=[_poster_view(c) for c in cards]
+    )
+
+
+def _card_or_404(session_id: str, card_id: str) -> dict:
+    card = _cards_of(session_id).get(card_id)
+    if card is None:
+        raise HTTPException(status_code=404, detail="Card not found")
+    return card
+
+
+@router.post("/{session_id}/captions/{card_id}/show", response_model=CaptionCardPosterOut)
+def show_card(
+    session_id: str,
+    card_id: str,
+    x_mock_user_id: str = Header(default="mock-user-1"),
+    x_mock_role: str | None = Header(default=None),
+) -> CaptionCardPosterOut:
+    """Only while the satsang is live. The card that was up comes down. Visible to listeners after
+    the
+    stream's delay, and up for its lifetime from then."""
+    session = _require_card_poster(session_id, x_mock_user_id, x_mock_role)
+    card = _card_or_404(session_id, card_id)
+    if session["status"] is not SatsangStatus.LIVE:
+        raise HTTPException(
+            status_code=409,
+            detail="this satsang is not yet live"
+            if session["status"] is SatsangStatus.SCHEDULED
+            else "this satsang is over",
+        )
+    if card["status"] is CaptionCardStatus.SHOWN:
+        return _poster_view(card)
+    if card["status"] is CaptionCardStatus.CLEARED:
+        raise HTTPException(status_code=409, detail="a cleared card cannot be shown again")
+    now = _now()
+    last = _last_card_shown.get(session_id)
+    if last is not None and (now - last).total_seconds() < SHOW_INTERVAL_S:
+        raise HTTPException(status_code=429, detail="a card was shown a moment ago")
+    for other in _cards_of(session_id).values():
+        if other["status"] is CaptionCardStatus.SHOWN:
+            other["status"] = CaptionCardStatus.CLEARED
+            other["cleared_at"] = now
+    card["status"] = CaptionCardStatus.SHOWN
+    card["shown_at"] = now
+    card["visible_at"] = now + timedelta(seconds=CARD_DELAY_S)
+    card["expires_at"] = card["visible_at"] + timedelta(seconds=CARD_LIFETIME_S)
+    _last_card_shown[session_id] = now
+    return _poster_view(card)
+
+
+@router.post("/{session_id}/captions/{card_id}/clear", response_model=CaptionCardPosterOut)
+def clear_card(
+    session_id: str,
+    card_id: str,
+    x_mock_user_id: str = Header(default="mock-user-1"),
+    x_mock_role: str | None = Header(default=None),
+) -> CaptionCardPosterOut:
+    """Takes a card down at once, or discards one that was never shown. Repeating it changes
+    nothing."""
+    _require_card_poster(session_id, x_mock_user_id, x_mock_role)
+    card = _card_or_404(session_id, card_id)
+    if card["status"] is not CaptionCardStatus.CLEARED:
+        card["status"] = CaptionCardStatus.CLEARED
+        card["cleared_at"] = _now()
+    return _poster_view(card)
+
+
+@router.get("/{session_id}/captions/current", response_model=CaptionCurrentOut)
+def current_card(
+    session_id: str,
+    response: Response,
+    lang: str = "en",
+    if_none_match: str | None = Header(default=None),
+) -> CaptionCurrentOut | Response:
+    """What a listener's poll gets (W12-5): the current card in their language, or none, with an
+    ETag
+    that changes when what they should show changes (the countdown fields do not count, so a poll
+    that finds nothing new is a 304 and the page keeps counting)."""
+    session = _row(session_id)
+    _settle_cards(session_id)
+    card = _current_card(session_id) if session["status"] is SatsangStatus.LIVE else None
+    view = _listener_view(session_id, card, lang) if card is not None else None
+    phase = "none" if view is None else ("waiting" if view.visible_in_s > 0 else "visible")
+    fingerprint = json.dumps(
+        [session["status"].value, phase]
+        + (
+            []
+            if view is None
+            else [view.model_dump(mode="json", exclude={"visible_in_s", "expires_in_s"})]
+        ),
+        sort_keys=True,
+    )
+    etag = '"' + hashlib.sha256(fingerprint.encode()).hexdigest()[:16] + '"'
+    if if_none_match == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    response.headers["ETag"] = etag
+    return CaptionCurrentOut(session_status=session["status"], card=view)
+
+
+@router.get("/{session_id}/captions/{card_id}/audio/{lang}")
+def card_audio(session_id: str, card_id: str, lang: str) -> Response:
+    """The quote's voice, for any signed-in listener, once the card has been shown and only for a
+    language that was really rendered."""
+    _row(session_id)
+    _settle_cards(session_id)
+    card = _card_or_404(session_id, card_id)
+    if (
+        card["shown_at"] is None
+        or lang not in _rendered_languages(card)
+        or _rendering_state(card) != "done"
+        or "[render down]" in card["text"].lower()
+    ):
+        raise HTTPException(status_code=404, detail="Audio not found")
+    return Response(content=_MOCK_CARD_AUDIO, media_type="audio/wav")
