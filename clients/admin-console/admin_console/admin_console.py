@@ -177,12 +177,14 @@ class State(rx.State):
             return
         if tile.rate is None:
             self.false_hold = "—"
-            self.false_hold_detail = f"No holds reviewed in the last {tile.window_days} days."
+            self.false_hold_detail = (
+                f"No held message was reviewed in the last {tile.window_days} days."
+            )
             return
         self.false_hold = f"{round(100 * tile.rate)}%"
         self.false_hold_detail = (
-            f"{tile.released} of {tile.reviewed} reviewed holds were released, "
-            f"last {tile.window_days} days."
+            f"{tile.released} of {tile.reviewed} messages a moderator reviewed in the last "
+            f"{tile.window_days} days were let through."
         )
 
     def not_a_problem(self) -> None:
@@ -198,7 +200,7 @@ class State(rx.State):
             self._say(f"Not applied — {exc}", error=True)
             return
         self._review(release=True)
-        self._say("Saved as an example the filter will not hold again.", error=False)
+        self._say("Saved. The filter will not hold this sentence again.", error=False)
 
     def select(self, message_id: str) -> None:
         self.selected_id = message_id
@@ -296,6 +298,28 @@ OPEN = rx.cond(State.selected_id != "", "true", "false")
 TOUCH = {"min_height": "48px", "padding": "0 22px", "font_weight": "700"}
 
 
+# What the filter's codes mean, in the words a volunteer would use (docs/policy-taxonomy.md).
+LABEL_WORDS = {
+    "A_DEVOTIONAL": "Devotional",
+    "B_ORGANIZATIONAL": "Information (schedules, seva)",
+    "C_PERSONAL": "Personal or off-topic",
+    "D_DISPUTATIONAL": "Disagreement or criticism",
+    "E_HARMFUL": "Harmful or unsafe",
+}
+ACTION_WORDS = {
+    "ALLOW": "Let through",
+    "NUDGE": "Held, with a kind note to the sender",
+    "HOLD": "Held for a person to decide",
+    "BLOCK": "Blocked",
+}
+ACTOR_WORDS = {"classifier": "The filter", "moderator": "A moderator", "system": "The system"}
+
+
+def _words(value: rx.Var, table: dict[str, str]) -> rx.Var:
+    """The plain words for a code; a code this table does not know is shown as it is."""
+    return rx.match(value, *table.items(), value)
+
+
 def _pill(text: rx.Var | str, color: str) -> rx.Component:
     return rx.text(
         text,
@@ -313,13 +337,17 @@ def _pill(text: rx.Var | str, color: str) -> rx.Component:
 def queue_row(row: Row) -> rx.Component:
     return rx.box(
         rx.hstack(
-            _pill(row.label, COLOR["hold"]),
-            rx.cond(row.degraded, _pill("no model verdict", COLOR["degraded"]), rx.fragment()),
+            _pill(_words(row.label, LABEL_WORDS), COLOR["hold"]),
+            rx.cond(
+                row.degraded,
+                _pill("The filter could not read it", COLOR["degraded"]),
+                rx.fragment(),
+            ),
             rx.spacer(),
             rx.cond(
                 row.event_count > 1,
                 rx.text(
-                    f"{row.event_count} events",
+                    f"{row.event_count} updates",
                     style={"font_size": "0.75rem", "color": COLOR["muted"]},
                 ),
                 rx.fragment(),
@@ -366,15 +394,15 @@ def side_by_side(row: Row) -> rx.Component:
         ),
         rx.vstack(
             rx.text(
-                "English pivot (what the classifier read)",
+                "In English (what the filter read)",
                 style={"font_size": "0.75rem", "color": COLOR["muted"], "font_weight": "700"},
             ),
             rx.cond(
                 row.has_pivot,
                 rx.text(row.pivot_text, style={"color": COLOR["ink"]}),
                 rx.text(
-                    "No pivot — the pipeline failed before producing one. "
-                    "You are reviewing the original alone.",
+                    "No English version could be made, so only the original is shown. "
+                    "Please read it carefully yourself.",
                     style={"color": COLOR["degraded"], "font_style": "italic"},
                 ),
             ),
@@ -406,16 +434,24 @@ def detail(row: Row) -> rx.Component:
         rx.cond(
             row.degraded,
             rx.callout(
-                "The classifier failed closed on this message — there is no model "
-                "verdict to weigh. Decide on the text alone.",
+                "The filter could not read this message, so it was held for a person. "
+                "Please read it and decide for yourself.",
                 color_scheme="purple",
             ),
             rx.text(
-                f"Classifier: {row.label} · {row.action} · confidence {row.confidence}",
+                "The filter saw: ",
+                _words(row.label, LABEL_WORDS),
+                ". It chose: ",
+                _words(row.action, ACTION_WORDS),
+                f". How sure it was: {row.confidence} (1.00 is certain).",
                 style={"font_size": "0.85rem", "color": COLOR["muted"]},
             ),
         ),
-        rx.text(row.rationale, style={"font_size": "0.9rem", "color": COLOR["ink"]}),
+        rx.text(
+            rx.text.strong("Its reason: "),
+            row.rationale,
+            style={"font_size": "0.9rem", "color": COLOR["ink"]},
+        ),
         rx.cond(
             row.notice_text != "",
             rx.box(
@@ -437,7 +473,10 @@ def detail(row: Row) -> rx.Component:
         rx.text_area(
             value=State.note,
             on_change=State.set_note,
-            placeholder="Note for the record (what the appeal will be answered against)",
+            placeholder=(
+                "Add a note if you like (optional). It is kept with your decision, "
+                "in case the sender asks why."
+            ),
             style={"width": "100%", "min_height": "70px"},
         ),
         rx.hstack(
@@ -447,11 +486,15 @@ def detail(row: Row) -> rx.Component:
             rx.button("Block", on_click=State.block, color_scheme="red", size="3", style=TOUCH),
             spacing="4",
         ),
+        rx.text(
+            "Release lets the message through. Block does not deliver it, and the sender is told.",
+            style={"font_size": "0.85rem", "color": COLOR["muted"]},
+        ),
         rx.cond(
             # Never for a failure hold, a harmful verdict, or a message with no English text.
             ~row.degraded & (row.label != "E_HARMFUL") & row.has_pivot,
             rx.button(
-                "Not a problem: add as exemplar",
+                "Release, and allow this sentence from now on",
                 on_click=State.not_a_problem,
                 variant="outline",
                 color_scheme="green",
@@ -461,13 +504,21 @@ def detail(row: Row) -> rx.Component:
             rx.fragment(),
         ),
         rx.divider(),
-        rx.text("Audit trail", style={"font_weight": "700", "color": COLOR["ink"]}),
+        rx.text(
+            "What has happened to this message",
+            style={"font_weight": "700", "color": COLOR["ink"]},
+        ),
         rx.foreach(
             State.trail,
             lambda t: rx.box(
                 rx.hstack(
-                    _pill(t.actor, COLOR["muted"]),
-                    rx.text(f"{t.label} · {t.action}", style={"font_size": "0.85rem"}),
+                    _pill(_words(t.actor, ACTOR_WORDS), COLOR["muted"]),
+                    rx.text(
+                        _words(t.label, LABEL_WORDS),
+                        " — ",
+                        _words(t.action, ACTION_WORDS),
+                        style={"font_size": "0.85rem"},
+                    ),
                     rx.spacer(),
                     rx.text(t.created_at, style={"font_size": "0.75rem", "color": COLOR["muted"]}),
                     width="100%",
@@ -492,8 +543,8 @@ def _empty_queue() -> rx.Component:
     return rx.box(
         rx.text("Nothing is waiting for review.", style={"font_weight": "700"}),
         rx.text(
-            "Messages the classifier holds appear here. Open this page again to check for "
-            "new ones.",
+            "Messages the filter holds for a person appear here. Open this page again to "
+            "look for new ones.",
             style={"color": COLOR["muted"], "margin_top": "4px"},
         ),
         style={"padding": "20px"},
@@ -502,7 +553,7 @@ def _empty_queue() -> rx.Component:
 
 def false_hold_tile() -> rx.Component:
     return rx.box(
-        rx.text("False-hold rate", style={"font_size": "0.85rem", "color": COLOR["muted"]}),
+        rx.text("Held by mistake", style={"font_size": "0.85rem", "color": COLOR["muted"]}),
         rx.text(State.false_hold, style={"font_size": "1.6rem", "font_weight": "700"}),
         rx.text(State.false_hold_detail, style={"font_size": "0.85rem", "color": COLOR["muted"]}),
         style={

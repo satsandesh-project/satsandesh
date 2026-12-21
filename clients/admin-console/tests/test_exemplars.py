@@ -45,7 +45,7 @@ def test_the_button_saves_an_exemplar_releases_and_updates_the_tile():
         state.select(state.rows[0].message_id)
         state.not_a_problem()
 
-        assert state.rows == [] and "will not hold again" in state.banner
+        assert state.rows == [] and "will not hold this sentence again" in state.banner
         assert state.false_hold == "100%" and "1 of 1" in state.false_hold_detail
         assert len(mock_exemplars._exemplars) == 1
 
