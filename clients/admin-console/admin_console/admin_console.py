@@ -34,6 +34,7 @@ import uuid
 
 import reflex as rx
 
+from admin_console.digest import DIGEST_ROUTE, digest_page
 from admin_console.exemplars import ROUTE as EXAMPLES_ROUTE
 from admin_console.exemplars import TITLE as EXAMPLES_TITLE
 from admin_console.exemplars import examples_page
@@ -592,3 +593,4 @@ app.add_page(index, title="SatSandesh — Review queue")
 app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)
+app.add_page(digest_page, route=DIGEST_ROUTE, title="SatSandesh — Print the week")

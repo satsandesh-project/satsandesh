@@ -1,12 +1,12 @@
 {
-  "contract_version": "0.26.0",
+  "contract_version": "0.27.0",
   "intent": "send_message",
   "language": "en",
   "spoken_text": "Say your message for Lakshmi.",
   "status": "ready",
   "target": {
     "contact_id": "c0a80101-0000-4000-8000-000000000001",
-    "contract_version": "0.26.0",
+    "contract_version": "0.27.0",
     "name": "Lakshmi"
   }
 }
