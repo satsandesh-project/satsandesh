@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.26.0"
+CONTRACTS_VERSION = "0.27.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -88,6 +88,9 @@ changed. 0.27.0 is taken by the weekly digest (#233), 0.26.0 by voice commands (
 0.25.0 -> 0.26.0: new payloads for voice commands (contracts/chat/voice.py, `/voice-command*`).
 No existing payload changed. 0.27.0 is taken
 by the weekly digest (#233); a version never goes back.
+
+0.26.0 -> 0.27.0: GET /admin/digest, a PDF (contracts/chat/digest.py). No existing payload
+changed; its models are a query and the content the PDF is built from, not JSON responses.
 """
 
 

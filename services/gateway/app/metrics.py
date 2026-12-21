@@ -27,6 +27,7 @@ from app.config import get_settings
 from app.db.base import get_db
 from app.db.models import Job, Message, ModerationEvent, User
 from app.exemplars import false_hold_rate
+from app.tls import ssl_context
 
 router = APIRouter(prefix="/admin", tags=["metrics"])
 
@@ -59,7 +60,12 @@ def ai_urls() -> list[str]:
 
 def is_ready(url: str) -> bool:
     try:
-        response = httpx.get(f"{url}/health/ready", timeout=READY_TIMEOUT_S, trust_env=False)
+        response = httpx.get(
+            f"{url}/health/ready",
+            timeout=READY_TIMEOUT_S,
+            trust_env=False,
+            verify=ssl_context(),
+        )
     except (httpx.HTTPError, httpx.InvalidURL):
         return False
     return response.status_code == 200
