@@ -874,8 +874,16 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
 
+**2026-12-18, digest PDF writer:** `app/digest_pdf.py` makes the large-type PDF with fpdf2 and uharfbuzz and three bundled Noto fonts (Telugu and Hindi shaped correctly, checked by rendering pages to images); the Telugu and Hindi headings in it are mine and need a native reader.
+
+**2026-12-18, digest contract:** GET /admin/digest (contracts/chat/digest.py, 0.24.0) answers with a PDF per week and language; the mock returns a tiny valid PDF; weeks are ISO Monday to Sunday in the admin's own time zone.
+
+**2026-12-18, print page:** `/digest` picks a language and a week and downloads the gateway's PDF; weeks back are named in India time with a fixed offset because the console image may have no time zone database.
+**2026-12-18, digest API:** `GET /admin/digest` builds the week from announcement messages and thoughts in the admin's time zone and prints it; 2026 has an ISO week 53 (I assumed not, a test caught it); no delivery step, so "idempotent" means the same file and no data change.
 **2026-12-19, voice contract:** the two-step flow is in the shape itself (confirm; choose first when two Lakshmis match), so a client cannot read "choose" as leave to send; there is no multipart upload in this API, so the recording travels as base64 JSON (1 MiB cap); the contacts travel with the request because only the phone has them; the mock matches names by substring, which proves the flow and nothing about fuzzy matching.
 
 **2026-12-19, voice command API:** names are matched by a sound-spelling shared by Latin, Telugu and Devanagari rather than a transliteration library (no new dependency; the sample names that failed first were Vijay/Vijai and Telugu names ending in a vowel, which Hindi drops); the confirm token is signed, so there is no table; the intent parser works on text, so it is tested on written sentences, and nobody has measured the speech service on 3-second recordings or on names.
 
 **2026-12-20, load test, Thought delivery:** 300 readers against a fake push and render service found three faults: a push service that never answers stopped the one job worker (no time limit), a refused push was never retried (50 of 300 lost at a 15% refusal rate), and a render outage was retried once per Telugu or Hindi reader; a 10 s limit, three delayed retries for 429/5xx/unreachable only (not read timeouts, which could show it twice) and a 10 minute render cooldown.
+**2026-12-20, load test, AI calls:** a message job took 890 ms with a 50 ms classifier; 750 ms was reading the certificate bundle for each new httpx client, so the gateway now reads it once.
+**2026-12-20, load test, sign-in:** `get_current_user` was `async` but queried the database, so with 50 requests at once the event loop blocked on a full pool and only /health was answered; it is a plain function now and commits to hand its connection back (600 of 600 settings requests then succeeded).
