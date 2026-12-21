@@ -34,6 +34,11 @@ services:
         condition: service_healthy
       ai-services:
         condition: service_healthy
+    # With the pages on another origin (the laptop), the stream needs a CORS header that the real layout never
+    # does (page and stream share one origin there). GATE_CADDYFILE is a private copy of the Caddyfile with that
+    # one header on /hls*; unset, the real Caddyfile is used.
+    volumes: !override
+      - ${GATE_CADDYFILE:-./infra/caddy/Caddyfile}:/etc/caddy/Caddyfile:ro
 
   satsang:
     ports: !override
