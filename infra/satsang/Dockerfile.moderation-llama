@@ -1,0 +1,21 @@
+# The REAL moderation classifier (services/ai/moderation, MOD_BACKEND=llama_cpp), for the Week 11 gate.
+# Repo root as build context. infra/ai/Dockerfile.moderation is the keyword stub and stays as it is.
+#
+# llama-cpp-python is only published as an sdist on PyPI, so it comes from the project's own prebuilt
+# CPU wheels (the index named in services/ai/moderation/README.md, same pinned version): no compiler.
+# The ~2 GB Qwen GGUF is NOT baked in or committed: mount it and set MOD_MODEL_PATH (docker-compose.gate.yml).
+FROM python:3.11-slim
+
+WORKDIR /app
+RUN pip install --no-cache-dir --retries 10 "fastapi>=0.110" "uvicorn>=0.29" "pydantic>=2.6" \
+ && pip install --no-cache-dir --retries 10 "llama-cpp-python==0.3.35" \
+      --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+
+COPY contracts/ai ./contracts/ai
+COPY services/ai/__init__.py ./services/ai/__init__.py
+COPY services/ai/moderation ./services/ai/moderation
+COPY docs/policy-taxonomy.md ./docs/policy-taxonomy.md
+
+ENV PYTHONPATH=/app MOD_PORT=8003 MOD_BACKEND=llama_cpp
+EXPOSE 8003
+CMD ["uvicorn", "services.ai.moderation.app:app", "--host", "0.0.0.0", "--port", "8003"]
