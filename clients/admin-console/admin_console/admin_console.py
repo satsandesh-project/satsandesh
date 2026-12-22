@@ -34,6 +34,7 @@ import uuid
 
 import reflex as rx
 
+from admin_console.bhajan.ui import bhajan_suggestions_section
 from admin_console.digest import DIGEST_ROUTE, digest_page
 from admin_console.exemplars import ROUTE as EXAMPLES_ROUTE
 from admin_console.exemplars import TITLE as EXAMPLES_TITLE
@@ -548,7 +549,11 @@ def index() -> rx.Component:
                     "height": "100%",
                     "overflow_y": "auto",
                     "background": COLOR["card"],
-                    PHONE: {"&[data-open='true']": {"display": "none"}},
+                    PHONE: {
+                        "height": "auto",
+                        "overflow_y": "visible",
+                        "&[data-open='true']": {"display": "none"},
+                    },
                     WIDE: {"width": "380px", "border_right": f"1px solid {COLOR['line']}"},
                 },
             ),
@@ -580,9 +585,34 @@ def index() -> rx.Component:
                     PHONE: {"&[data-open='false']": {"display": "none"}},
                 },
             ),
+            # Bhajan suggestions: a column of their own; on a phone, under the queue.
+            rx.box(
+                bhajan_suggestions_section(),
+                custom_attrs={"data-open": OPEN},
+                style={
+                    "width": "100%",
+                    "flex_shrink": "0",
+                    "overflow_y": "auto",
+                    "background": COLOR["card"],
+                    PHONE: {
+                        "border_top": f"1px solid {COLOR['line']}",
+                        "overflow_y": "visible",
+                        "&[data-open='true']": {"display": "none"},
+                    },
+                    WIDE: {
+                        "width": "320px",
+                        "height": "100%",
+                        "border_left": f"1px solid {COLOR['line']}",
+                    },
+                },
+            ),
             align_items="stretch",
             width="100%",
-            style={"flex": "1", "min_height": "0"},
+            style={
+                "flex": "1",
+                "min_height": "0",
+                PHONE: {"flex_direction": "column", "overflow_y": "auto"},
+            },
         ),
         on_mount=State.load_queue,
     )
