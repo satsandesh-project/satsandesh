@@ -199,8 +199,10 @@ def create_card(
     source_language: str,
     languages: tuple[str, ...] | list[str] = (),
     translatable: bool = True,
+    created_at: datetime | None = None,
 ) -> CaptionCard:
-    """A card as `preparing`, with a `pending` row for each language it is to be rendered into."""
+    """A card as `preparing`, with a `pending` row for each language it is to be rendered into.
+    `created_at` is the caller's clock; absent, the database's `now()` applies."""
     card = CaptionCard(
         session_id=session_id,
         author_id=author_id,
@@ -208,6 +210,8 @@ def create_card(
         source_language=source_language,
         translatable=translatable,
     )
+    if created_at is not None:
+        card.created_at = created_at
     db.add(card)
     db.flush()
     for language in languages:
