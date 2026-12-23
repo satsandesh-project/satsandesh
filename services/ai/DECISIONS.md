@@ -337,6 +337,66 @@ not chosen. Whether CTC can run in the same service process as RNNT is not verif
 - Measure the empty-result rate.
 - Get native readers to confirm the accuracy comparison.
 
+### Follow-up measurements (23 Dec 2026)
+
+The text above is unchanged. These measurements partly answer its **Not verified** list (the
+empty-result rate, WER/CER against references, noisy audio); they do not settle it, and the
+status stays **Proposed**.
+
+**What was run:** `services/ai/tools/asr_compare.py` (the empty-transcript counts were added in
+#259), `indic-ctc` vs `indic-rnnt`, on:
+- FLEURS test clips: 20 Telugu and 20 Hindi (CC BY 4.0), read studio speech;
+- the author's 6 phone-quality recordings (3 Telugu, 3 Hindi);
+- the 1 old noisy Telugu clip from the known issue above.
+
+**Empty results:**
+- RNNT: 1 of 24 Telugu clips (the old noisy recording), 0 of 23 Hindi clips.
+- CTC: 0 empty on every clip.
+- Noisy runs: 0 of 80 noisy clips per decoder came back empty, at 10, 5, 0 and -5 dB. Added
+  white noise does not trigger it.
+- Cause on the one recording: unknown. How often it happens on real voice notes: unknown.
+
+**Clean read speech** (20 clips per language), mean WER / CER:
+
+| Language | CTC | RNNT |
+|---|---|---|
+| hi | 9.3% / 2.7% | 8.3% / 2.7% |
+| te | 19.1% / 7.8% | 18.9% / 7.6% |
+
+On clean speech the two decoders are about equal.
+
+**Noisy speech** (the first 10 clips per language; seeded white noise, one noise draw per clip),
+mean WER, CTC -> RNNT:
+
+| Noise level | hi | te |
+|---|---|---|
+| 10 dB | 14.2 -> 12.3 | 14.7 -> 13.1 |
+| 5 dB | 19.0 -> 17.2 | 19.8 -> 17.3 |
+| 0 dB | 25.1 -> 24.1 | 27.5 -> 24.5 |
+| -5 dB | 39.8 -> 32.7 | 50.5 -> 44.2 |
+
+RNNT has the lower mean WER in all eight cells. On characters the picture is mixed in Telugu: at
+0 dB CER is 8.2% for RNNT and 8.0% for CTC, and at -5 dB it is 26.0% for RNNT and 24.5% for CTC,
+so RNNT is slightly worse on characters there. In Hindi RNNT is equal or better on characters at
+every level.
+
+**Limits, in plain words:**
+- This is read studio speech, not elders and not real voice notes.
+- The noise is artificial white noise, not the noise of a home or a street.
+- There are only 10 clips per noise cell, so a difference in a single cell may be chance.
+- The noisy set (10 clips) is easier than the 20-clip clean set, so the noisy and clean
+  numbers must not be compared with each other.
+- The references are the dataset's normalized text, so the absolute Telugu WER is probably
+  inflated by spelling conventions (see entry 17). Compare the decoders with each other, not
+  the number with any target.
+- No native Telugu or Hindi reader has judged any of this.
+
+**Conclusion:** RNNT is no worse than CTC on clean speech and has the lower word error in noise.
+The cost is about 1 s more ASR per voice note (see the latency report above). This data does
+not justify the CTC fallback proposed above for empty RNNT results: one empty result in 47
+clips, on a recording that was already known. Add a counter for empty transcripts in the
+service during the pilot instead, so the real rate is measured before building a fallback.
+
 ## 19. `webm_opus` added to `AudioFormat`; contract 0.1.0 -> 0.2.0
 
 Resolves the **Not decided** line of entry 15 (the demo console one): `contracts/ai/common.py`
