@@ -91,8 +91,11 @@ import time
 import reflex as rx
 from rxconfig import config
 
+import elder_app.pages.settings as settings_page
+from elder_app.display_prefs import display_script
 from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_queue, satsang_upcoming
 from elder_app.ui_texts_hi import TEXTS_HI
+from elder_app.voice_command import voice_script
 
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
 
@@ -4222,7 +4225,11 @@ def side_menu() -> rx.Component:
                 href=KARAOKE_ROUTE,
                 style={"width": "100%", "text_decoration": "none"},
             ),
-            menu_item(State.t["menu_settings"], lambda: State.go_page("settings")),
+            rx.link(
+                menu_item(State.t["menu_settings"], State.close_menu),
+                href=settings_page.ROUTE,
+                style={"width": "100%", "text_decoration": "none"},
+            ),
             menu_item(State.t["menu_help"], lambda: State.go_page("help")),
             style={
                 "position": "absolute",
@@ -4659,7 +4666,12 @@ def index() -> rx.Component:
 
 app = rx.App(
     stylesheets=STYLESHEETS,
-    head_components=[rx.script(src="/ripple.js"), rx.script(src="/intro.js")],
+    head_components=[
+        rx.script(src="/ripple.js"),
+        rx.script(src="/intro.js"),
+        rx.script(display_script()),  # text size and strong colours (display_prefs.py)
+        rx.script(voice_script()),  # the voice-command button (voice_command.py)
+    ],
 )
 app.add_page(index, title=f"{config.app_name}")
 app.add_page(satsang_admin.page, route=satsang_admin.ROUTE, title=satsang_admin.TITLE)
@@ -4667,6 +4679,7 @@ app.add_page(satsang_upcoming.page, route=satsang_upcoming.ROUTE, title=satsang_
 app.add_page(satsang_listen.page, route=satsang_listen.ROUTE, title=satsang_listen.TITLE)
 app.add_page(satsang_queue.page, route=satsang_queue.ROUTE, title=satsang_queue.TITLE)
 app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
+app.add_page(settings_page.page, route=settings_page.ROUTE, title=settings_page.TITLE)
 
 # Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
 from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402

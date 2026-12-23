@@ -279,6 +279,64 @@ Choices that change the numbers:
   load time); simpler than changing the engine interface, and it only costs load time.
 
 
+## 18. Default IndicConformer decoder for te/hi: RNNT
+
+**Status: Proposed (needs team review).** Not implemented: no setting, compose file or code
+changes in this entry. (Note: this file already has two entries numbered 15; this is the next
+number after the highest, 17.)
+
+**Proposal:** run IndicConformer in RNNT mode, not CTC, as the default for Telugu and Hindi.
+Today the default is CTC (`DECODE_MODE`, `services/ai/speech_indicconformer/settings.py`),
+chosen for speed only.
+
+**Latency (from `docs/AI_LATENCY_REPORT.md`):**
+- ASR p50: about 1.6 s (CTC) vs about 2.7 s (RNNT).
+- End-to-end p90: te 12.50 s (CTC) vs 12.98 s (RNNT); hi 11.74 s (CTC) vs 12.63 s (RNNT).
+- The 10 s end-to-end target is already missed with either decoder, so this choice does not
+  decide whether the target is met.
+
+**Accuracy evidence (weak, read with the caveats):**
+- Both decoders transcribed the same 9 clips: 6 Telugu and 3 Hindi, one speaker, 8 kHz source
+  audio upsampled to 16 kHz.
+- The A/B text was generated blind, but the key was visible to the author when judging, so the
+  judgement is not independent.
+- The comparison was made by the author only. It has NOT been reviewed by native Telugu or
+  Hindi readers.
+- Observed: in several clips (Telugu and Hindi) CTC had spurious or doubled vowel marks,
+  dropped characters and some garbled words. RNNT was cleaner on those clips and about the
+  same on the rest.
+- This is a small sample and a non-native judgement. No WER/CER was measured.
+
+**Cost accepted:** about 1 s more ASR time per voice note.
+
+**Known issue, not understood:** on one older noisy Telugu clip RNNT returned an empty
+transcript. It is repeatable. The response was HTTP 200 and inference ran, so it is not the
+no-speech guard (see entry 13). CTC returned a garbled sentence for the same clip. The cause is
+inside the remote model code (`trust_remote_code`), which is not in this repo. The response does
+not mark the empty result (`degraded` is always `ok`). The gateway holds an empty transcript
+for a person ("No speech was recognised in the voice note."), so the note is not delivered
+automatically. Entry 13 already records the opposite behaviour on silence and white noise:
+CTC returns stray tokens where RNNT returns empty.
+
+**Proposed, NOT implemented:** when RNNT returns empty text, fall back to CTC, but only if the
+CTC text is long enough to look like speech, and report it as `DegradedReason.model_fallback`.
+Risk: CTC emits stray tokens on true silence, so the length check has to hold; its threshold is
+not chosen. Whether CTC can run in the same service process as RNNT is not verified (today
+`DECODE_MODE` is per process, so it may need two processes).
+
+**Not verified:**
+- How often RNNT returns empty on real notes.
+- Other speakers, noisy audio, elder speech.
+- Any WER/CER measurement against references.
+- Native Telugu/Hindi reader judgement.
+- Whether CTC can run in the same service process.
+
+**Follow-ups (not in this PR):**
+- Set the default decode mode where it is configured (service settings, infra compose).
+- M2 to confirm gateway routing.
+- Measure the empty-result rate.
+- Get native readers to confirm the accuracy comparison.
+
 ## 19. `webm_opus` added to `AudioFormat`; contract 0.1.0 -> 0.2.0
 
 Resolves the **Not decided** line of entry 15 (the demo console one): `contracts/ai/common.py`
