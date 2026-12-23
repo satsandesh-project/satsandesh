@@ -12,7 +12,7 @@ not finish processing in the order they were asked, and a cursor would skip a sl
 
 The words are in English, Telugu and Hindi, chosen like the elder screens' (`sat_prefs`). **No
 native reader has read the Telugu or the Hindi.** There is no link to this page from the elder
-screens."""
+screens. The speaker's box for cards (`satsang_speaker_cards.py`) sits under the questions."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from typing import Any
 
 import reflex as rx
 
+from elder_app.pages import satsang_speaker_cards
 from elder_app.pages.satsang_common import COLOR, GATEWAY_PUBLIC_URL
 
 ROUTE = "/satsang-queue"
@@ -563,6 +564,7 @@ def page() -> rx.Component:
                 ),
                 rx.fragment(),
             ),
+            satsang_speaker_cards.mount(satsang_speaker_cards.SPEAKER_TOKEN_KEY),
             rx.cond(
                 S.signed_in,
                 _button(S.words["sign_out"], S.sign_out, COLOR["card"], COLOR["ink"]),
