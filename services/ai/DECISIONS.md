@@ -336,3 +336,25 @@ not chosen. Whether CTC can run in the same service process as RNNT is not verif
 - M2 to confirm gateway routing.
 - Measure the empty-result rate.
 - Get native readers to confirm the accuracy comparison.
+
+## 19. `webm_opus` added to `AudioFormat`; contract 0.1.0 -> 0.2.0
+
+Resolves the **Not decided** line of entry 15 (the demo console one): `contracts/ai/common.py`
+`AudioFormat` now has `webm_opus`, which is what a browser `MediaRecorder` produces
+(`audio/webm;codecs=opus`). Entry 15 is left as written; it was true when written.
+
+- **Decode path:** both ASR services (`speech/`, `speech_indicconformer/`) send everything that
+  is not `wav_pcm16` to `decode_via_ffmpeg`, so `webm_opus` uses the same path as `ogg_opus` and
+  `mp3`. That function passes no input-format flag to ffmpeg, so ffmpeg probes the bytes: the
+  declared format is not trusted. WebM sent under an old `ogg_opus` label still decodes.
+- **Why a version bump:** the rule in `contracts/ai/common.py` is "bump when any field is added,
+  renamed, retyped or removed". An enum member is a new allowed value, so it is bumped as well.
+  Additive: every 0.1.0 payload still parses. `OPEN_QUESTIONS.md` #8 (semver or flat string) is
+  still open; this does not answer it.
+- **`contract_version` is not checked by anything:** it is a plain `str` on `VersionedModel`,
+  with no exact-match or major-version comparison in the AI services, the mock or the gateway
+  client. Callers that still send `0.1.0` keep working.
+- **Not changed here:** the gateway stopgap `AI_ACCEPT_WEBM_AS_OGG_OPUS` stays until this
+  merges; turning it off is a separate gateway change.
+- **Not verified:** real browser recordings (tests remux a small Opus file into WebM), other
+  speakers, and Safari/Firefox container variants.
