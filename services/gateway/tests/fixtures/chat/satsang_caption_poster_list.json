@@ -1,0 +1,54 @@
+{
+  "contract_version": "0.28.0",
+  "items": [
+    {
+      "cleared_at": null,
+      "contract_version": "0.28.0",
+      "created_at": "2026-12-21T09:30:00Z",
+      "expires_at": "2026-12-21T09:33:15Z",
+      "id": "cap-0192b3a1-5c2e-7d40-8a11-3e9f4b7c6d10",
+      "pivot_text_en": "Truth alone triumphs.",
+      "renderings": [
+        {
+          "contract_version": "0.28.0",
+          "degraded": false,
+          "has_audio": true,
+          "language": "hi",
+          "status": "done",
+          "text": "सत्य की ही जीत होती है।"
+        }
+      ],
+      "shown_at": "2026-12-21T09:31:00Z",
+      "source_language": "te",
+      "status": "shown",
+      "text": "సత్యమే జయిస్తుంది.",
+      "translatable": true,
+      "visible_at": "2026-12-21T09:31:15Z"
+    },
+    {
+      "cleared_at": null,
+      "contract_version": "0.28.0",
+      "created_at": "2026-12-21T09:30:00Z",
+      "expires_at": null,
+      "id": "cap-0192b3a1-9f01-7b22-9c33-1d5e8a2b4f66",
+      "pivot_text_en": "Truth alone triumphs.",
+      "renderings": [
+        {
+          "contract_version": "0.28.0",
+          "degraded": false,
+          "has_audio": true,
+          "language": "hi",
+          "status": "done",
+          "text": "सत्य की ही जीत होती है।"
+        }
+      ],
+      "shown_at": null,
+      "source_language": "te",
+      "status": "ready",
+      "text": "సత్యమే జయిస్తుంది.",
+      "translatable": true,
+      "visible_at": null
+    }
+  ],
+  "session_status": "live"
+}
