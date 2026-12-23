@@ -26,6 +26,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from contracts.ai.language import LanguageCode
+from contracts.ai.pivot import PivotRequest, PivotResponse
+from pydantic import ValidationError
 from services.ai.mt.settings import Settings
 
 _BAKEOFF_DIR = Path(__file__).resolve().parent
@@ -83,8 +86,12 @@ def load_community_entries() -> list[dict]:
     return entries
 
 
-def call_pivot(base_url: str, text: str, source_language: str) -> tuple[dict, float]:
-    body = json.dumps({"text": text, "source_language": source_language}).encode("utf-8")
+def call_pivot(base_url: str, text: str, source_language: str) -> tuple[PivotResponse, float]:
+    """POST /v1/pivot. The request is built from, and the response parsed with, the
+    contract models in contracts/ai/pivot.py, so contract drift fails here loudly
+    (ValidationError) rather than being recorded as a rating-ready translation."""
+    request = PivotRequest(text=text, source_language=LanguageCode(source_language))
+    body = request.model_dump_json().encode("utf-8")
     req = urllib.request.Request(
         f"{base_url}/v1/pivot",
         data=body,
@@ -93,7 +100,7 @@ def call_pivot(base_url: str, text: str, source_language: str) -> tuple[dict, fl
     )
     start = time.perf_counter()
     with urllib.request.urlopen(req, timeout=60) as resp:
-        response_body = json.loads(resp.read().decode("utf-8"))
+        response_body = PivotResponse.model_validate_json(resp.read())
     latency_ms = (time.perf_counter() - start) * 1000
     return response_body, latency_ms
 
@@ -127,6 +134,12 @@ def main() -> None:
                 "Is the MT service running (see docstring for the uvicorn command)?"
             )
             raise SystemExit(1) from exc
+        except ValidationError as exc:
+            print(
+                f"ERROR: the response for {entry['id']} does not match contracts/ai/pivot.py "
+                f"PivotResponse ({exc.error_count()} problem(s)); is this really the MT service?"
+            )
+            raise SystemExit(1) from exc
 
         results.append(
             {
@@ -135,8 +148,9 @@ def main() -> None:
                 "source_language": entry["source_language"],
                 "source_text": entry["source_text"],
                 "reference_text": entry["reference_text"],
-                "translation": response_body.get("pivot_text"),
-                "model_version": response_body.get("model_version"),
+                "translation": response_body.pivot_text,
+                "model_version": response_body.model_version,
+                "degraded": response_body.degraded.model_dump(mode="json"),
                 "latency_ms": round(latency_ms, 2),
             }
         )
