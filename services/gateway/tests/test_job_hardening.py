@@ -267,7 +267,12 @@ def _transcribe_job_for(db_session, *, fmt):
     return {"media_id": str(media.id)}
 
 
-def test_transcribe_media_for_a_format_the_ai_contract_lacks_is_permanent(db_session):
+def test_transcribe_media_for_a_format_the_ai_contract_lacks_is_permanent(db_session, monkeypatch):
+    # Every format the gateway can store has an AI counterpart since contracts/ai 0.2.0 (webm_opus), so
+    # a gap is simulated: if a future format has none, the job fails for good, not on every retry.
+    from app import ai_audio
+
+    monkeypatch.delitem(ai_audio._AI_FORMAT_BY_CHAT_FORMAT, "webm_opus")
     payload = _transcribe_job_for(db_session, fmt="webm_opus")
 
     with pytest.raises(jobs_module.PermanentJobError, match="webm_opus"):
@@ -360,6 +365,15 @@ def test_transcribe_media_keeps_the_media_uri_when_no_mount_is_configured(db_ses
     monkeypatch.setattr(get_settings(), "AI_AUDIO_MOUNT_ROOT", None)
     sent = _capture_transcribe_request(db_session, monkeypatch, fmt="wav_pcm16")
     assert sent["audio"]["uri"].startswith("media:")
+
+
+def test_transcribe_media_sends_a_browsers_webm_note_as_webm_opus_by_default(
+    db_session, monkeypatch
+):
+    # contracts/ai 0.2.0 has webm_opus: the honest label, with the old stopgap off.
+    monkeypatch.setattr(get_settings(), "AI_ACCEPT_WEBM_AS_OGG_OPUS", False)
+    sent = _capture_transcribe_request(db_session, monkeypatch, fmt="webm_opus")
+    assert sent["audio"]["format"] == "webm_opus"
 
 
 def test_transcribe_media_sends_webm_as_ogg_opus_only_when_opted_in(db_session, monkeypatch):

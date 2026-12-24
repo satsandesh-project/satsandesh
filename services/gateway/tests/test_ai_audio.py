@@ -87,16 +87,20 @@ def test_formats_both_contracts_know_map_one_to_one(chat_format, expected) -> No
     assert ai_audio_format(chat_format, webm_as_ogg_opus=False) is expected
 
 
-def test_webm_opus_is_refused_by_default() -> None:
-    # contracts/ai has no webm_opus; labelling it ogg_opus would be a lie in
-    # the request. Which resolution to use is M3's decision (OPEN_QUESTIONS #2).
-    with pytest.raises(UnsupportedAudioFormatError, match="webm_opus"):
-        ai_audio_format("webm_opus", webm_as_ogg_opus=False)
+def test_webm_opus_is_sent_as_webm_opus_now_the_ai_contract_has_it() -> None:
+    # contracts/ai 0.2.0 added webm_opus (what a browser records), so the honest label is used by
+    # default. Before it, this was refused: there was no honest label to send.
+    assert ai_audio_format("webm_opus", webm_as_ogg_opus=False) is AudioFormat.WEBM_OPUS
 
 
-def test_webm_opus_can_be_explicitly_opted_in_as_ogg_opus() -> None:
-    # ffmpeg sniffs the container from the bytes (checked against a real
-    # WebM/Opus file), so the stopgap decodes -- but it is an opt-in label lie.
+def test_the_reference_carries_the_webm_label_too() -> None:
+    ref = ai_audio_ref(_Media("webm_opus", 3000), mount_root="/ai-media", webm_as_ogg_opus=False)
+    assert ref.format is AudioFormat.WEBM_OPUS and ref.duration_ms == 3000
+
+
+def test_the_old_stopgap_still_labels_webm_opus_as_ogg_opus_when_asked() -> None:
+    # For an AI service that has not been updated to 0.2.0 yet: ffmpeg sniffs the container from the
+    # bytes (checked against a real WebM/Opus file), so it decodes, but it is an opt-in label lie.
     assert ai_audio_format("webm_opus", webm_as_ogg_opus=True) is AudioFormat.OGG_OPUS
 
 
