@@ -32,18 +32,24 @@
 
 # ---------------------------------------------------------------------
 # Backend platform -- authored by Veerendra (M2), currently in main
+#
+# TWO owners on a lane (here and the elder client below): with branch protection's "Require review from
+# Code Owners", 2 approvals and no admin bypass, a PR that touches a path whose ONLY owner is its author
+# has nobody who can satisfy the owner review (an author cannot approve their own PR), so it can never
+# merge. Each of M1 and M2 now co-owns the other's lane, so each can review the other's PRs. Found
+# 2026-12-24: GitHub requested no reviewer at all on M2's PRs that touch services/gateway.
 # ---------------------------------------------------------------------
-/backbone/                      @veerendrakosuri
-/infra/                         @veerendrakosuri
-/db/                            @veerendrakosuri
-/services/gateway/              @veerendrakosuri
-/docker-compose.yml             @veerendrakosuri
-/.env.example                   @veerendrakosuri
+/backbone/                      @veerendrakosuri @kpspyolo024
+/infra/                         @veerendrakosuri @kpspyolo024
+/db/                            @veerendrakosuri @kpspyolo024
+/services/gateway/              @veerendrakosuri @kpspyolo024
+/docker-compose.yml             @veerendrakosuri @kpspyolo024
+/.env.example                   @veerendrakosuri @kpspyolo024
 
 # ---------------------------------------------------------------------
 # Elder client -- authored by Kshitiz (M1)
 # ---------------------------------------------------------------------
-/clients/elder-app/             @kpspyolo024
+/clients/elder-app/             @kpspyolo024 @veerendrakosuri
 
 # ---------------------------------------------------------------------
 # CONTESTED -- see docs/OWNERSHIP.md. Both the README ownership table and
