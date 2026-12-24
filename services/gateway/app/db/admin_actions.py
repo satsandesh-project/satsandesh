@@ -43,6 +43,8 @@ ADMIN_ACTIONS = (
     "session.cancel",
     "session.rotate_key",
     "session.end",
+    "erasure.approve",
+    "erasure.decline",
 )
 TARGET_TYPES = ("user", "circle", "all_circles", "session")
 

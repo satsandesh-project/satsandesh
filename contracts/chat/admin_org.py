@@ -68,6 +68,11 @@ class AdminActionKind(str, Enum):
     SESSION_CANCEL = "session.cancel"
     SESSION_ROTATE_KEY = "session.rotate_key"
     SESSION_END = "session.end"
+    # Week 15 (contracts/chat/mydata.py): an admin decided a person's request to be erased. Written
+    # in the same transaction as the erasure, with counts in `details` and never any content; the
+    # erased person's id stays (a pseudonym once the name is gone).
+    ERASURE_APPROVE = "erasure.approve"
+    ERASURE_DECLINE = "erasure.decline"
 
 
 def _clean_name(value: str) -> str:
