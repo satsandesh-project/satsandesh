@@ -16,7 +16,10 @@ services:
       # this stack reaches Postgres via the host port; every other
       # service talks to it over the compose-internal network by service
       # name, so remapping this is always safe.
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      # Loopback only: on the shared campus host an all-interfaces mapping is Postgres on the whole
+      # network (docs/security-checklist.md B1). `psql` from the host still works; from another
+      # machine, use an SSH tunnel.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s

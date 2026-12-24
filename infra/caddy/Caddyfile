@@ -2,10 +2,10 @@
 	# Most specific matches first -- a catch-all further down would
 	# otherwise swallow everything ahead of it.
 
-	# AI services.
-	handle_path /ai/* {
-		reverse_proxy ai-services:8001
-	}
+	# No public route to the AI services. There used to be `handle_path /ai/*` here, pointing at the
+	# Week-1 health-check stub; nothing calls it (the gateway reaches the AI services over the
+	# compose network), and the real ASR opens whatever local path a request names with no auth, so
+	# the only safe public route to any of them is none (docs/security-checklist.md B1).
 
 	# Gateway's own routes -- services/gateway/'s real route set (Week 1
 	# correction, 2026-09-01: the skeleton now boots services/gateway/,
