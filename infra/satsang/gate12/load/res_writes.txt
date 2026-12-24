@@ -1,0 +1,8 @@
+8 writers: 45.2 msg/s p50 174.9 p95 266.8 p99 299.4 max 332.7 errors 0 {'200': 459}
+16 writers: 46.9 msg/s p50 333.3 p95 508.5 p99 566.8 max 651.6 errors 0 {'200': 483}
+32 writers: 44.3 msg/s p50 716.9 p95 925.3 p99 1050.4 max 1142.0 errors 0 {'200': 475}
+59 writers: 44.7 msg/s p50 1301.6 p95 1558.7 p99 1725.4 max 1832.9 errors 0 {'200': 503}
+-- realistic: 60 people each send a message about every 10 s, for 60 s
+59 writers: 5.0 msg/s p50 28.2 p95 64.4 p99 138.2 max 221.1 errors 0 {'200': 355}
+0
+0

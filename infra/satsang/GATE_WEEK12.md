@@ -165,9 +165,9 @@ cleared and 1 shown (the late-joiner card, taken down by the satsang's end at te
 - **A speaker using the box while speaking.** Is writing, previewing and showing a card quick enough
   mid-discourse? The box was driven by a script.
 - **The sound over a real voice**, tapped while the speaker is talking.
-- **Many listeners.** One poll per listener every 4 s is 15 reads a second for 60 listeners; I did
-  not run that. The gateway is known to stall above about 15 concurrent reads (OPEN_QUESTIONS, Week
-  11), so this should be tried before the pilot.
+- **Many listeners, beyond the cards.** The card poll at 60 listeners was measured afterwards (`LOAD_WEEK12.md`: 14 requests a
+  second, median 14 ms, no errors). Still open: the same with chat, WebSockets, voice uploads and the AI pipeline on
+  one gateway, and a bhajan room.
 - **The admin page's box.** `/satsang-admin` carries the same box and its tests pass, but I drove only
   `/satsang-queue` in the browser.
 - **A moderator.** Moderators cannot make cards (W12-1); that is untested in a browser.
