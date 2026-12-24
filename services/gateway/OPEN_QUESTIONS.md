@@ -1086,8 +1086,10 @@ speaker's box shows the English the translation was made from, but the listener 
 warning in the box when a card looks like scripture; or marking "another language" (shown as typed) the habit for
 verses. Needs a Telugu and a Hindi reader's view of how often this happens. (c) **Who showed or cleared a card is
 not recorded** (W12-8 asked for it): it needs admin-action kinds that M4 owns, so it is not made. (d) **The poll
-is every 4 s**, so a card reaches a listener 2.6 to 7.5 s after the 15 s delay; faster costs reads on a gateway
-that stalls above about 15 at once, and the 60-listener load was not run. (e) **Moderators cannot make cards**
+is every 4 s**, so a card reaches a listener 2.6 to 7.5 s after the 15 s delay; faster costs reads: measured
+afterwards (`infra/satsang/LOAD_WEEK12.md`), 60 listeners polling every 4 s are 14 requests a second on one gateway
+(median 14 ms, no errors, about 13% of its capacity), so a faster poll is affordable; the earlier "stalls above about
+15 at once" was not reproduced there, and WebSockets, uploads and the AI pipeline were not in that test. (e) **Moderators cannot make cards**
 (W12-1, decided); not tried in a browser. (f) **The 120 s lifetime and the rate limits** (one show per 10 s,
 one new card per 5 s, 20 waiting) are judgement, not measured. **Owner:** M2, Week 12; (a), (b), (c) and (e)
 are the user's call.
