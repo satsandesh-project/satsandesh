@@ -34,6 +34,8 @@ import uuid
 
 import reflex as rx
 
+from admin_console.appeals.source import time_left
+from admin_console.appeals.ui import APPEALS_ROUTE, appeals_page
 from admin_console.bhajan.ui import bhajan_suggestions_section
 from admin_console.digest import DIGEST_ROUTE, digest_page
 from admin_console.exemplars import ROUTE as EXAMPLES_ROUTE
@@ -48,6 +50,7 @@ from admin_console.source import (
     SourceError,
     build_source_from_env,
 )
+from contracts.chat.appeals import QUARANTINE
 from contracts.chat.moderation import ModerationReviewIn
 
 # The organisation pages' palette for everything neutral, so the queue looks like the rest of
@@ -98,6 +101,8 @@ class Row:
     degraded: bool
     event_count: int
     latest_event_id: str
+    time_left: str
+    time_urgent: bool
 
 
 @dataclasses.dataclass
@@ -113,6 +118,9 @@ class TrailRow:
 
 def _to_row(item) -> Row:
     e = item.latest_event
+    # A held message's original is kept 72 hours from the hold, which is its latest event here, so
+    # a moderator can see what is about to be deleted (contracts/chat/appeals.py).
+    left, urgent = time_left(e.created_at + QUARANTINE)
     return Row(
         message_id=str(item.message_id),
         author=item.author_display_name,
@@ -130,6 +138,8 @@ def _to_row(item) -> Row:
         degraded=e.degraded,
         event_count=item.event_count,
         latest_event_id=str(e.id),
+        time_left=left,
+        time_urgent=urgent,
     )
 
 
@@ -316,6 +326,7 @@ def queue_row(row: Row) -> rx.Component:
         rx.hstack(
             _pill(row.label, COLOR["hold"]),
             rx.cond(row.degraded, _pill("no model verdict", COLOR["degraded"]), rx.fragment()),
+            _pill(row.time_left, rx.cond(row.time_urgent, COLOR["degraded"], COLOR["muted"])),
             rx.spacer(),
             rx.cond(
                 row.event_count > 1,
@@ -620,6 +631,7 @@ def index() -> rx.Component:
 
 app = rx.App(theme=rx.theme(appearance="light"))
 app.add_page(index, title="SatSandesh — Review queue")
+app.add_page(appeals_page, route=APPEALS_ROUTE, title="SatSandesh — Appeals")
 app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)

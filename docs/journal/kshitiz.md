@@ -433,3 +433,15 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** the full gateway suite (only the job-queue tests this laptop always fails), lint, the migration up, down and up. **Not verified:** the console and elder screens (not built yet), a real WebSocket, real storage over 72 hours.
 
 **Where it ran:** local
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the console screen (Week 13)
+
+**Asked for:** the console's appeals screen, on top of the gateway PR.
+
+**Produced:** the Appeals page (`/appeals`, `clients/admin-console/admin_console/appeals/`): open appeals least-time-left first, each with the message as sent and in English, why it was held or blocked, the sender's reason, a note box, and two big buttons (send the message / keep it held or blocked). A new "Appeals" link in the nav. The review queue's items now say how long their original is kept ("about 9 hours left", in a warning colour under 12 hours), because a hold nobody reviews is deleted at 72 hours. It uses the review queue's own connection and token; sample data when no gateway is set. 24 new tests, including the real mock routes end to end.
+
+**Corrected:** two of my first tests asserted things the code does not do (an exact request body, a helper that did not exist); the run caught both.
+
+**Verified by:** all 226 console tests, lint, and the page opened in a browser (desktop and a 360px phone): chose an appeal, typed a note, pressed Send, saw the confirmation and the card leave. **Not verified:** against the real gateway (the gateway PR is not merged yet), a screen reader.
+
+**Where it ran:** local, sample data
