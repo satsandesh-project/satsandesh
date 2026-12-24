@@ -1,0 +1,9 @@
+### baseline-default-pool (uuid)
+-- closed loop: as fast as it will go
+{"mode": "uuid", "clients": 1, "interval_s": 0.0, "seconds": 10.0, "requests": 814, "per_second": 81.4, "errors": 0, "statuses": {"200": 1, "304": 813}, "p50_ms": 12.2, "p95_ms": 13.6, "p99_ms": 15.2, "max_ms": 52.1, "mean_ms": 12.2}
+{"mode": "uuid", "clients": 8, "interval_s": 0.0, "seconds": 10.1, "requests": 1071, "per_second": 106.5, "errors": 0, "statuses": {"200": 8, "304": 1063}, "p50_ms": 72.6, "p95_ms": 99.8, "p99_ms": 115.2, "max_ms": 190.9, "mean_ms": 74.8}
+{"mode": "uuid", "clients": 16, "interval_s": 0.0, "seconds": 10.1, "requests": 1160, "per_second": 114.9, "errors": 0, "statuses": {"200": 16, "304": 1144}, "p50_ms": 137.7, "p95_ms": 181.4, "p99_ms": 207.7, "max_ms": 263.9, "mean_ms": 138.5}
+{"mode": "uuid", "clients": 32, "interval_s": 0.0, "seconds": 10.2, "requests": 1097, "per_second": 107.8, "errors": 0, "statuses": {"200": 32, "304": 1065}, "p50_ms": 291.6, "p95_ms": 375.6, "p99_ms": 432.0, "max_ms": 488.5, "mean_ms": 293.4}
+{"mode": "uuid", "clients": 60, "interval_s": 0.0, "seconds": 10.5, "requests": 1045, "per_second": 99.9, "errors": 0, "statuses": {"200": 60, "304": 985}, "p50_ms": 589.9, "p95_ms": 705.9, "p99_ms": 762.1, "max_ms": 920.8, "mean_ms": 587.5}
+-- realistic: 60 listeners, one poll about every 4 s, for 60 s
+{"mode": "uuid", "clients": 60, "interval_s": 4.0, "seconds": 64.8, "requests": 901, "per_second": 13.9, "errors": 0, "statuses": {"200": 60, "304": 841}, "p50_ms": 14.3, "p95_ms": 23.0, "p99_ms": 29.7, "max_ms": 96.4, "mean_ms": 15.6}

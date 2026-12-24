@@ -1,0 +1,9 @@
+### jwt-default-pool (jwt)
+-- closed loop: as fast as it will go
+{"mode": "jwt", "clients": 1, "interval_s": 0.0, "seconds": 10.0, "requests": 805, "per_second": 80.5, "errors": 0, "statuses": {"200": 1, "304": 804}, "p50_ms": 12.3, "p95_ms": 13.8, "p99_ms": 15.1, "max_ms": 56.0, "mean_ms": 12.4}
+{"mode": "jwt", "clients": 8, "interval_s": 0.0, "seconds": 10.1, "requests": 1041, "per_second": 103.5, "errors": 0, "statuses": {"200": 8, "304": 1033}, "p50_ms": 74.4, "p95_ms": 106.1, "p99_ms": 125.3, "max_ms": 178.0, "mean_ms": 76.8}
+{"mode": "jwt", "clients": 16, "interval_s": 0.0, "seconds": 10.1, "requests": 1140, "per_second": 113.0, "errors": 0, "statuses": {"200": 16, "304": 1124}, "p50_ms": 139.8, "p95_ms": 179.8, "p99_ms": 211.9, "max_ms": 280.9, "mean_ms": 140.7}
+{"mode": "jwt", "clients": 32, "interval_s": 0.0, "seconds": 10.2, "requests": 1083, "per_second": 105.8, "errors": 0, "statuses": {"200": 32, "304": 1051}, "p50_ms": 295.6, "p95_ms": 373.8, "p99_ms": 408.6, "max_ms": 468.7, "mean_ms": 298.8}
+{"mode": "jwt", "clients": 60, "interval_s": 0.0, "seconds": 10.5, "requests": 1036, "per_second": 99.1, "errors": 0, "statuses": {"200": 60, "304": 976}, "p50_ms": 597.4, "p95_ms": 713.4, "p99_ms": 771.8, "max_ms": 891.1, "mean_ms": 593.1}
+-- realistic: 60 listeners, one poll about every 4 s, for 60 s
+{"mode": "jwt", "clients": 60, "interval_s": 4.0, "seconds": 64.7, "requests": 899, "per_second": 13.9, "errors": 0, "statuses": {"200": 60, "304": 839}, "p50_ms": 14.5, "p95_ms": 23.4, "p99_ms": 36.6, "max_ms": 126.7, "mean_ms": 16.2}
