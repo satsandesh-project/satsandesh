@@ -23,6 +23,8 @@ Three pull requests came out of the pass (all test-first where there is code):
   interface of the shared host; Caddy still proxying `/ai/*`.
 - **This document and a secrets-rotation runbook** (`docs/m2-w12-security-pass`).
 
+**Done since the first version of this document:** branch protection read from the saved settings page (B1-15, B1-16); the full-history secret scan (below).
+
 **Open, and the user's decision** (each is a behaviour change somebody relies on):
 
 1. **The default sign-in is `AUTH_MODE=legacy`: any UUID is that user.** (B2-1, B2-4.) Combined
@@ -83,6 +85,26 @@ logging) and a one-function ASGI app:
     INFO:  127.0.0.1:65320 - "GET /onboarding/qr/SECRET-INVITE-456 HTTP/1.1" 200 OK
 
 The fix is tested by running the same thing with the filter installed and reading what it printed.
+
+## The full-history secret scan (the repository is public, so this matters now)
+
+CI's `security-scans` job only scans the commits a pull request adds (shown in its log as
+`<head>^..<head>`), never the old history. On 2026-12-24 I ran gitleaks (its default rules, in Docker on the
+server, read-only, output redacted) over the complete history of my checkout: **774 non-merge commits, every
+branch fetched from the team repository (258) plus my own**.
+
+- **19 findings, all of one rule (`generic-api-key`), none a real secret.** I read each matched line (long
+  tokens masked in my own output): a made-up fixture token for the voice-command confirmation (7 lines), metric
+  names called `p90_latency_seconds` (5), a push-subscription `auth` in a test that points at
+  `http://127.0.0.1:<port>/never` (2), `SECRET=abcdefgh...` in a shell test, a fixture LiveKit token whose payload
+  decodes to `{"video":{}}` and whose signature is the word "signature", a `stream_key=key` assignment, a tuple of
+  route names, and an import line.
+- **Not covered:** merge commits (gitleaks skips them by default; a secret introduced only while resolving a
+  conflict would be missed), secret kinds the default rules do not know, the personal fork's history, files that
+  were never committed, and **personal data that is not a secret**: commit author names and e-mail addresses are
+  in the public history, which the ethics approval request (`docs/research/ethics-approval-request.md`) says
+  nothing personal should be.
+- This says nothing about **staging's `.env`** or anyone's laptop; the rotation runbook is for that.
 
 ## The backup drill
 
