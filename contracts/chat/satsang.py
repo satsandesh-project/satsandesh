@@ -34,10 +34,16 @@ is deliberately no `type` column: the distinction is which table a row is in.
 **Questions** (the last section): an elder asks the speaker something during a live satsang. The
 speaker's shapes, the asker's shapes and the stored statuses are separate types on purpose; see
 the section's own comment and OPEN_QUESTIONS (Week 11, D1-D8).
+
+**Cards** (the very last section): a short text the speaker sends while the satsang is on, which
+each
+listener sees in their own language (OPEN_QUESTIONS, Week 12, W12-1 to W12-9). Again, the poster's
+shapes and the listener's are separate types.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import datetime
 from enum import Enum
 
@@ -411,3 +417,206 @@ class QuestionAskerList(VersionedModel):
     this satsang, oldest first. Typed to the asker's shape."""
 
     items: list[QuestionAskerOut] = Field(default_factory=list)
+
+
+# --- the speaker's translated cards --------------------------------------------------------------
+#
+# Designed in OPEN_QUESTIONS (Week 12, W12-1 to W12-9). A CARD is a short text the satsang's speaker
+# (or an admin) sends while the satsang is on; each listener sees it in THEIR language, held back by
+# the stream's delay. The shapes are split by WHO reads them, as the questions' are: the poster's
+# shapes hold the card's whole story (its status, the English pivot, every language), the listener's
+# hold only the text in the language they read and when it is visible. No shape names a person by
+# id.
+# Delivery is polling (W12-5): `CaptionCurrentOut` is what a poll returns, and the shape a pushed
+# frame
+# would carry if one were ever added.
+
+MAX_CAPTION_TEXT_LENGTH = 200
+"""The longest card, counted after cleaning (W12-9): the longest card measured (254 characters) took
+3.8 to 4.2 s per language to render; 200 is about 3 s, inside the stream's 15 s hold-back."""
+
+
+def _clean_caption_text(value: object) -> object:
+    """Tabs and line breaks become spaces; other control and invisible characters are dropped; the
+    ends are trimmed. A card is plain text and is never rendered as HTML (W12-9)."""
+    if not isinstance(value, str):
+        return value
+    spaced = value.replace("\n", " ").replace("\r", " ").replace("\t", " ")
+    kept = "".join(c for c in spaced if unicodedata.category(c) not in ("Cc", "Cf"))
+    return kept.strip()
+
+
+class CaptionCardStatus(str, Enum):
+    """The poster's states for a card (W12-1). `preparing`: the pivot and the renderings are being
+    made
+    (a card may be shown from here: a language still pending reads as "translating..."). `ready`:
+    every language is settled, done or degraded. `shown`: the speaker pressed show, and it is
+    visible
+    to listeners from `visible_at` until `expires_at`, the next card, a clear or the end. `cleared`:
+    taken down, by the speaker, an admin, the next card, its lifetime or the end of the satsang.
+
+    **Not a wire status for listeners.** A listener is never told a status; `CaptionCardOut` exists
+    only for a card that may be read."""
+
+    PREPARING = "preparing"
+    READY = "ready"
+    SHOWN = "shown"
+    CLEARED = "cleared"
+
+
+class CaptionRenderingStatus(str, Enum):
+    """One language of one card, as the poster sees it. `pending`: not made yet. `done`: made, or
+    settled as degraded (render down: `text` is then the card's own text and `degraded` is true)."""
+
+    PENDING = "pending"
+    DONE = "done"
+
+
+class CaptionCardCreate(VersionedModel):
+    """Request body for `POST /sessions/{id}/captions`: the satsang's speaker or an admin, while it
+    is
+    `scheduled` or `live` (W12-1).
+
+    `source_language` is what the text is written in; absent, the gateway uses the speaker's stored
+    language. It may be a language the pipeline cannot translate (Sanskrit, say): the card is then
+    shown as typed to everyone (W12-2). The text is cleaned (see `_clean_caption_text`) before its
+    length is counted."""
+
+    text: str = Field(min_length=1, max_length=MAX_CAPTION_TEXT_LENGTH)
+    source_language: str | None = Field(default=None, pattern=LANGUAGE_PATTERN)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _clean(cls, value: object) -> object:
+        return _clean_caption_text(value)
+
+
+class CaptionRenderingOut(VersionedModel):
+    """One language of a card, for the poster's preview. `text` is what listeners in `language` will
+    read once it is `done`; `has_audio` says a play button will be offered (never for a degraded
+    rendering, W12-3)."""
+
+    language: str = Field(pattern=LANGUAGE_PATTERN)
+    status: CaptionRenderingStatus
+    text: str | None = Field(default=None, min_length=1)
+    degraded: bool = False
+    has_audio: bool = False
+
+    @model_validator(mode="after")
+    def _text_exactly_when_done(self) -> CaptionRenderingOut:
+        if (self.status is CaptionRenderingStatus.DONE) != (self.text is not None):
+            raise ValueError("text is set exactly when the rendering is done")
+        if self.degraded and self.has_audio:
+            raise ValueError("a degraded rendering has no audio")
+        return self
+
+
+class CaptionCardPosterOut(VersionedModel):
+    """One card as the speaker or an admin sees it: for the preview before show, and the reply to
+    create, show and clear.
+
+    `translatable` is false for a source language the pipeline cannot pivot: the card then goes to
+    everyone as typed, with a note, and has no renderings (W12-2). `pivot_text_en` is the English
+    the
+    renderings were made from, the one check a speaker who cannot read Telugu has on them; it is
+    null
+    until it exists and for an English card. `visible_at` is `shown_at` plus the stream's delay
+    (W12-6): when listeners will see it. `expires_at` is when it comes down by itself (W12-7)."""
+
+    id: str
+    status: CaptionCardStatus
+    text: str = Field(min_length=1)
+    source_language: str = Field(pattern=LANGUAGE_PATTERN)
+    translatable: bool = True
+    pivot_text_en: str | None = None
+    renderings: list[CaptionRenderingOut] = Field(default_factory=list)
+    created_at: datetime
+    shown_at: datetime | None = None
+    visible_at: datetime | None = None
+    expires_at: datetime | None = None
+    cleared_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _times_agree_with_status(self) -> CaptionCardPosterOut:
+        shown_times = (self.shown_at, self.visible_at, self.expires_at)
+        if self.status in (CaptionCardStatus.PREPARING, CaptionCardStatus.READY):
+            if any(t is not None for t in shown_times) or self.cleared_at is not None:
+                raise ValueError(
+                    "a card that has not been shown has no shown, visible, expiry or clear time"
+                )
+        if self.status is CaptionCardStatus.SHOWN:
+            if any(t is None for t in shown_times):
+                raise ValueError("a shown card has shown_at, visible_at and expires_at")
+            if self.cleared_at is not None:
+                raise ValueError("a shown card has not been cleared")
+        if self.status is CaptionCardStatus.CLEARED:
+            if self.cleared_at is None:
+                raise ValueError("a cleared card says when")
+            if self.shown_at is not None and (self.visible_at is None or self.expires_at is None):
+                raise ValueError("a card that was shown has visible_at and expires_at")
+        if self.shown_at is not None and self.visible_at is not None:
+            if self.visible_at < self.shown_at:
+                raise ValueError("a card is never visible before it was shown")
+        return self
+
+
+class CaptionCardPosterList(VersionedModel):
+    """Response for `GET /sessions/{id}/captions`: the poster's cards, newest first.
+    `session_status`
+    tells the screen whether the satsang is still on."""
+
+    session_status: SatsangStatus
+    items: list[CaptionCardPosterOut] = Field(default_factory=list)
+
+
+class CaptionCardOut(VersionedModel):
+    """The card as a LISTENER reads it (W12-5 to W12-7): the text in the language they read, and how
+    long until it is visible and until it comes down. Nothing of the poster's side: no status, no
+    English pivot, no other language, no author.
+
+    `language` is the language `text` is actually in. `in_your_language` is true when that is the
+    language the listener asked for (translated, or typed in it by the speaker). When it is false
+    they
+    are reading the speaker's own words, for one of three reasons: the translation is still being
+    made
+    (`translation_pending`, the screen says "translating..." and a later poll brings it), the
+    translation service failed (`degraded`: the card stays in the speaker's language), or the
+    pipeline
+    cannot translate that language at all (neither flag: shown as typed). `audio_url` is only for a
+    finished translation: a quote on a tap, never played by itself (W12-3).
+
+    `visible_in_s` is how many seconds until the card is to be shown (0: now), counted by the
+    server so
+    no clock has to agree with it (W12-6); `expires_in_s` how many until it comes down."""
+
+    id: str
+    text: str = Field(min_length=1)
+    language: str = Field(pattern=LANGUAGE_PATTERN)
+    in_your_language: bool
+    translation_pending: bool = False
+    degraded: bool = False
+    audio_url: str | None = None
+    posted_at: AwareDatetime
+    visible_in_s: int = Field(ge=0)
+    expires_in_s: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _audio_only_for_a_finished_translation(self) -> CaptionCardOut:
+        if self.translation_pending and self.degraded:
+            raise ValueError("a card is waiting for its translation or it failed, not both")
+        if self.audio_url is not None and (
+            self.translation_pending or self.degraded or not self.in_your_language
+        ):
+            raise ValueError("audio is only for a finished translation in the listener's language")
+        return self
+
+
+class CaptionCurrentOut(VersionedModel):
+    """What a poll returns: `GET /sessions/{id}/captions/current` (W12-5). `card` is the one card
+    that is current for this listener, in their language, or null. `session_status` lets the same
+    poll
+    tell a listener the satsang has ended. The shape a pushed frame would carry, if one were
+    added."""
+
+    session_status: SatsangStatus
+    card: CaptionCardOut | None = None
