@@ -202,13 +202,28 @@ def test_the_card_comes_down_after_its_lifetime(client, clock) -> None:
     assert _poll(client, made).json()["card"] is None
 
 
-def test_a_clear_takes_it_down_at_once_and_can_be_repeated(client, clock) -> None:
+def test_a_clear_takes_it_down_after_the_stream_delay_and_can_be_repeated(client, clock) -> None:
     made = _live(client)
     card = _shown(client, clock, made)
     clock.advance(mock_satsang.CARD_DELAY_S)
     assert _clear(client, made, card["id"]).status_code == 200
+    assert _poll(client, made).json()["card"]["expires_in_s"] == mock_satsang.CARD_DELAY_S
+    clock.advance(mock_satsang.CARD_DELAY_S + 1)
     assert _poll(client, made).json()["card"] is None
     assert _clear(client, made, card["id"]).status_code == 200
+
+
+def test_a_replaced_card_stays_up_until_the_new_one_appears(client, clock) -> None:
+    made = _live(client)
+    first = _shown(client, clock, made, text="one")
+    clock.advance(20)
+    second = _post(client, made, text="two")
+    assert second.status_code == 201
+    assert _show(client, made, second.json()["id"]).status_code == 200
+    now = _poll(client, made).json()["card"]
+    assert now["id"] == first["id"] and now["expires_in_s"] == mock_satsang.CARD_DELAY_S
+    clock.advance(mock_satsang.CARD_DELAY_S)
+    assert _poll(client, made).json()["card"]["id"] == second.json()["id"]
 
 
 def test_the_end_of_the_satsang_clears_the_card(client, clock) -> None:

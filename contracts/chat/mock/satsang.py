@@ -727,9 +727,21 @@ def _poster_view(card: dict) -> CaptionCardPosterOut:
     )
 
 
+def _ends(card: dict) -> datetime:
+    """When the card comes off listeners' screens: its lifetime, or the moment its take-down (or its
+    replacement) reaches the stream, whichever is first."""
+    cleared = card["cleared_at"]
+    return card["expires_at"] if cleared is None else min(card["expires_at"], cleared)
+
+
 def _current_card(session_id: str) -> dict | None:
-    live = [c for c in _cards_of(session_id).values() if c["status"] is CaptionCardStatus.SHOWN]
-    return max(live, key=lambda c: c["shown_at"]) if live else None
+    """The card on listeners' screens now, or the next to be. A card the speaker took down or
+    replaced stays until its end (the stream's delay), and while it is leaving it comes first."""
+    now = _now()
+    live = [
+        c for c in _cards_of(session_id).values() if c["shown_at"] is not None and _ends(c) > now
+    ]
+    return min(live, key=lambda c: c["visible_at"]) if live else None
 
 
 def _seconds_until(moment: datetime) -> int:
@@ -744,7 +756,7 @@ def _listener_view(session_id: str, card: dict, lang: str) -> CaptionCardOut:
         id=card["id"],
         posted_at=card["shown_at"],
         visible_in_s=_seconds_until(card["visible_at"]),
-        expires_in_s=_seconds_until(card["expires_at"]),
+        expires_in_s=_seconds_until(_ends(card)),
     )
     original = dict(text=card["text"], language=source, in_your_language=False)
     if lang == source:
@@ -865,13 +877,14 @@ def show_card(
     last = _last_card_shown.get(session_id)
     if last is not None and (now - last).total_seconds() < SHOW_INTERVAL_S:
         raise HTTPException(status_code=429, detail="a card was shown a moment ago")
+    visible = now + timedelta(seconds=CARD_DELAY_S)
     for other in _cards_of(session_id).values():
         if other["status"] is CaptionCardStatus.SHOWN:
             other["status"] = CaptionCardStatus.CLEARED
-            other["cleared_at"] = now
+            other["cleared_at"] = min(other["expires_at"], visible)  # when the new one appears
     card["status"] = CaptionCardStatus.SHOWN
     card["shown_at"] = now
-    card["visible_at"] = now + timedelta(seconds=CARD_DELAY_S)
+    card["visible_at"] = visible
     card["expires_at"] = card["visible_at"] + timedelta(seconds=CARD_LIFETIME_S)
     _last_card_shown[session_id] = now
     return _poster_view(card)
@@ -884,13 +897,17 @@ def clear_card(
     x_mock_user_id: str = Header(default="mock-user-1"),
     x_mock_role: str | None = Header(default=None),
 ) -> CaptionCardPosterOut:
-    """Takes a card down at once, or discards one that was never shown. Repeating it changes
-    nothing."""
+    """Takes a card down (off listeners' screens a stream's delay later, like the show), or discards
+    one that was never shown. Repeating it changes nothing."""
     _require_card_poster(session_id, x_mock_user_id, x_mock_role)
     card = _card_or_404(session_id, card_id)
     if card["status"] is not CaptionCardStatus.CLEARED:
+        now = _now()
+        leaves = now
+        if card["status"] is CaptionCardStatus.SHOWN:
+            leaves = min(now + timedelta(seconds=CARD_DELAY_S), card["expires_at"])
         card["status"] = CaptionCardStatus.CLEARED
-        card["cleared_at"] = _now()
+        card["cleared_at"] = leaves
     return _poster_view(card)
 
 
@@ -915,7 +932,10 @@ def current_card(
         + (
             []
             if view is None
-            else [view.model_dump(mode="json", exclude={"visible_in_s", "expires_in_s"})]
+            else [
+                card["status"].value,
+                view.model_dump(mode="json", exclude={"visible_in_s", "expires_in_s"}),
+            ]
         ),
         sort_keys=True,
     )
