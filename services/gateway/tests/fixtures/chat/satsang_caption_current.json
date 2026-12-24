@@ -1,0 +1,17 @@
+{
+  "card": {
+    "audio_url": "/sessions/satsang-thursday-1/captions/cap-0192b3a1-5c2e-7d40-8a11-3e9f4b7c6d10/audio/hi",
+    "contract_version": "0.28.0",
+    "degraded": false,
+    "expires_in_s": 96,
+    "id": "cap-0192b3a1-5c2e-7d40-8a11-3e9f4b7c6d10",
+    "in_your_language": true,
+    "language": "hi",
+    "posted_at": "2026-12-21T09:31:00Z",
+    "text": "सत्य की ही जीत होती है।",
+    "translation_pending": false,
+    "visible_in_s": 0
+  },
+  "contract_version": "0.28.0",
+  "session_status": "live"
+}
