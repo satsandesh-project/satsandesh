@@ -115,6 +115,18 @@ gateway; the note you type stays here. Same source and token as the review queue
 (`appeals/source.py`; sample data when `CONSOLE_SOURCE` is the default). Each item in the review
 queue also shows how long its original is kept: after 72 hours it is deleted, reviewed or not.
 
+## Erasure requests (`/erasure`)
+
+A person can ask, from their phone, for what they wrote and said to be deleted and their account
+closed (`contracts/chat/mydata.py`). The page lists the waiting requests, oldest first: who, in
+which language, when, their own reason if they gave one, and what erasing them would delete, as
+counts only (it never shows what they wrote). **Erase their data…** does nothing by itself: it opens
+a box that says it cannot be undone and what goes, and only **Yes, erase it all** erases.
+**Decline…** needs a note, which the person reads in their own app. It uses the same connection as
+the organisation pages (`erasure/source.py`), so the console's token must be an **admin's**. The
+gateway refuses an admin deciding their own request, and erasing someone who is still an admin or
+a moderator until that role is taken away; the page shows its words and changes nothing.
+
 ## The queue is paged
 
 The real `GET /moderation/queue` returns 25 items by default (100 at most)
