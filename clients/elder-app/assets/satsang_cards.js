@@ -2,7 +2,8 @@
 // Plain JavaScript on purpose, so tests/test_satsang_cards.py can run this very file under Node.
 //
 //   status()  Called by the page once a second. Returns what to show now, and, as a side effect,
-//             reads the gateway when it is time: GET /sessions/{id}/captions/current, about every
+//             reads the gateway when it is time (about every 4 s, and once more at the moment a card
+//             runs out, to learn at once what replaces it): GET /sessions/{id}/captions/current, about every
 //             4 s (plus or minus 1 s), with the last ETag so an unchanged card costs a 304 and no
 //             work (W12-5). Only while the satsang is live (#satsang-cards-config data-live=1).
 //             { card, wait_s, ended, note, lang }
@@ -37,6 +38,7 @@
       etag: "",
       card: null,
       receivedAt: 0,
+      askedAfter: -1,
       ended: false,
       note: "",
       nextAt: 0,
@@ -96,7 +98,8 @@
       return;
     }
     var now = root.Date.now();
-    if (now < current.nextAt) return;
+    if (now < current.nextAt && !ended(current, now)) return;
+    if (current.card) current.askedAfter = current.receivedAt; // once for this card, not every turn
     current.looking = true;
     var url = (config().gateway || "") + "/sessions/" + current.session + "/captions/current";
     // Declared only once the person has chosen: before that the gateway uses what it knows.
@@ -127,6 +130,16 @@
     } finally {
       current.looking = false;
     }
+  }
+
+  // The card on the screen has just run out. When the speaker replaces a card the gateway keeps the
+  // old one up until the new one is due, so the poll that finds the new one should not wait for its
+  // turn: ask once, at once. (Once per card: a card that is still there after the ask is not asked
+  // about again until the normal turn.)
+  function ended(current, now) {
+    var c = current.card;
+    if (!c || current.askedAfter === current.receivedAt) return false;
+    return now >= current.receivedAt + c.expires_in_s * 1000;
   }
 
   function take(current, body) {

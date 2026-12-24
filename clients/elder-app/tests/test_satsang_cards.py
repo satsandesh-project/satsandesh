@@ -218,6 +218,31 @@ def test_a_session_change_throws_the_old_card_away():
     assert out["calls"][1]["url"] == "http://gw/sessions/s-2/captions/current"
 
 
+def test_when_a_card_runs_out_it_asks_at_once_what_comes_next_not_at_the_next_turn():
+    """The speaker replaced it (or took it down): the gateway keeps it on listeners' screens until
+    the new one is due and the poll is the only way to hear that, so the poll is not left waiting
+    for its turn at the moment the card ends."""
+    out = run(
+        [STATUS, wait(3600), STATUS, wait(100), STATUS],
+        fetches=[current(card("One", expires=3), etag='"a"'), current(card("Two"), etag='"b"')],
+        random=0.5,
+    )
+    # the first read is at 0 s, the next scheduled one would be at 4 s; the card ended at 3 s
+    assert len(out["calls"]) == 2
+    assert shown(out, 4)["text"] == "Two"
+
+
+def test_that_early_ask_is_made_once_per_card_not_every_second():
+    out = run(
+        [STATUS, wait(3600), STATUS, wait(1000), STATUS, wait(1000), STATUS],
+        fetches=[current(card("One", expires=3)), NOT_MODIFIED, NOT_MODIFIED],
+        random=0.5,
+    )
+    # 0 s: first read; 3.6 s: the card has ended, one early ask (a 304: nothing new);
+    # 4.6 s and 5.6 s: back to the normal turn, which is 4 s after the early ask
+    assert len(out["calls"]) == 2
+
+
 # --- the sound -----------------------------------------------------------------------------
 
 
