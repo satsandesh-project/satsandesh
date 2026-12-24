@@ -307,6 +307,7 @@ TEXTS = {
         "recv_original_voice": "Original voice",
         "recv_no_audio": "No audio for this message",
         "recv_approximate": "Approximate translation",
+        "recv_tap_to_play": "Tap to load and play",
         "appeal_button": "Ask a moderator to review",
         "appeal_prompt": "Tell the moderator why this message should be sent.",
         "appeal_placeholder": "Write here",
@@ -438,6 +439,7 @@ TEXTS = {
         "recv_original_voice": "అసలు గొంతు",
         "recv_no_audio": "ఈ సందేశానికి ఆడియో లేదు",
         "recv_approximate": "సుమారు అనువాదం",
+        "recv_tap_to_play": "లోడ్ చేసి ప్లే చేయడానికి నొక్కండి",
         "appeal_button": "సమీక్షించమని మోడరేటర్‌ను అడగండి",
         "appeal_prompt": "ఈ సందేశం ఎందుకు పంపాలో మోడరేటర్‌కు చెప్పండి.",
         "appeal_placeholder": "ఇక్కడ రాయండి",
@@ -833,12 +835,20 @@ window.__satsandeshWsInit = true;
   // `resume` is what was playing before this re-render (renderCurrentThread
   // rebuilds the whole thread on every update): without it a status tick or a
   // new message would cut off a voice note the receiver is listening to.
+  // Data saver (Week 14, low-bandwidth mode): nothing is downloaded ahead. The player waits for a
+  // tap and only then fetches the audio (a few tens of KB; see app/transcode.py on the gateway). A
+  // note already fetched this visit is shown ready, and a note that was playing keeps playing.
+  function dataSaverOn() {
+    return !!(window.satDataSaver && window.satDataSaver());
+  }
+
   function audioPlayer(ref, key, resume) {
     const t = recvText();
+    const saver = dataSaverOn() && !window.__satAudioUrls[mediaIdOf(ref)] && !resume;
     const wrap = document.createElement("div");
     const audio = document.createElement("audio");
     audio.controls = true;
-    audio.preload = "auto";
+    audio.preload = saver ? "none" : "auto";
     audio.dataset.key = key;
     audio.style.width = "100%%";
     audio.style.maxWidth = "260px";
@@ -860,14 +870,15 @@ window.__satsandeshWsInit = true;
     failed.style.textAlign = "left";
     wrap.appendChild(failed);
 
-    function attach() {
+    function attach(playWhenReady) {
       failed.style.display = "none";
       loadAudioUrl(ref).then((url) => {
         audio.src = url;
         audio.playbackRate = currentSpeed();
         const wantsAutoplay =
-          window.__satAutoplayKey && key.indexOf(window.__satAutoplayKey + ":") === 0;
-        if (wantsAutoplay) window.__satAutoplayKey = null;
+          playWhenReady ||
+          (window.__satAutoplayKey && key.indexOf(window.__satAutoplayKey + ":") === 0);
+        if (wantsAutoplay && !playWhenReady) window.__satAutoplayKey = null;
         if (resume && resume.key === key) {
           audio.addEventListener("loadedmetadata", () => {
             audio.currentTime = resume.time;
@@ -879,8 +890,26 @@ window.__satsandeshWsInit = true;
         }
       }).catch(() => { failed.style.display = "block"; });
     }
-    failed.onclick = attach;
-    attach();
+    failed.onclick = () => attach(saver);
+    if (saver) {
+      // The controls are hidden until the audio is here: a play button on an empty player would
+      // start nothing and look broken.
+      audio.controls = false;
+      audio.style.display = "none";
+      const load = makeButton(t.recv_tap_to_play, () => {
+        load.disabled = true;
+        load.style.display = "none";
+        audio.controls = true;
+        audio.style.display = "";
+        attach(true);
+      });
+      load.setAttribute("data-load-audio", key);
+      load.style.minHeight = "56px";
+      load.style.fontSize = "18px";
+      wrap.insertBefore(load, wrap.firstChild);
+    } else {
+      attach(false);
+    }
 
     const speedRow = document.createElement("div");
     speedRow.style.display = "flex";
@@ -1513,6 +1542,7 @@ window.__satsandeshWsInit = true;
         data.kind === "voice" &&
         window.__satPrefs &&
         window.__satPrefs.autoplay &&
+        !dataSaverOn() &&
         !inQuietHours()
       ) {
         window.__satAutoplayKey = data.id;
@@ -1796,8 +1826,19 @@ JOIN_CIRCLE_JS_TEMPLATE = """
 START_RECORDING_JS = """
 (async () => {
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const recorder = new MediaRecorder(stream);
+        // Week 14: Opus at 24 kbps, one channel. The browser's default is several times larger, and
+        // the gateway compresses again on arrival (app/transcode.py), so this mostly saves the
+        // upload on a weak network. A browser that cannot do it records its own way.
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        });
+        const wanted = "audio/webm;codecs=opus";
+        const recorder =
+            window.MediaRecorder &&
+            MediaRecorder.isTypeSupported &&
+            MediaRecorder.isTypeSupported(wanted)
+                ? new MediaRecorder(stream, { mimeType: wanted, audioBitsPerSecond: 24000 })
+                : new MediaRecorder(stream);
         window.__satChunks = [];
         recorder.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) window.__satChunks.push(e.data);
@@ -2049,6 +2090,7 @@ RECEIVER_TEXT_KEYS = (
     "recv_original_voice",
     "recv_no_audio",
     "recv_approximate",
+    "recv_tap_to_play",
 )
 
 LOAD_SETTINGS_JS_TEMPLATE = """

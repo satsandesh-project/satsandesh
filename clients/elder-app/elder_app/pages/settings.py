@@ -58,6 +58,13 @@ WORDS: dict[str, tuple[str, str, str]] = {
         "संदेश पढ़कर सुनाएँ",
         "Read messages aloud",
     ),
+    "data_saver": ("డేటా ఆదా", "डेटा बचत", "Data saver"),
+    "data_saver_hint": (
+        "వాయిస్ సందేశాలు మీరు ప్లే చేసినప్పుడే డౌన్‌లోడ్ అవుతాయి. ముందుగా ఏదీ లోడ్ కాదు. తక్కువ మొబైల్ డేటా వాడుతుంది.",
+        "आवाज़ संदेश तभी डाउनलोड होंगे जब आप उन्हें चलाएँगे। पहले से कुछ लोड नहीं होगा। मोबाइल डेटा कम लगेगा।",
+        "Voice messages are downloaded only when you play them, and nothing is loaded ahead. "
+        "It uses less mobile data.",
+    ),
     "language": ("భాష", "भाषा", "Language"),
     "language_fixed": (
         "మొదట ఎంచుకున్న భాష ఇదే. ఇది మారదు.",
@@ -214,6 +221,7 @@ class SettingsState(rx.State):
     lang: str = "en"
     font_scale: int = 100
     high_contrast: bool = False
+    data_saver: bool = False
     tts_on: bool = True
     autoplay: bool = False
     quiet_start: str = ""
@@ -254,6 +262,7 @@ class SettingsState(rx.State):
             self.autoplay = phone["autoplay"]
         self.font_scale = settings.get("font_scale", self.font_scale)
         self.high_contrast = settings.get("high_contrast", self.high_contrast)
+        self.data_saver = settings.get("data_saver", self.data_saver)
         self.tts_on = settings.get("tts_on", self.tts_on)
         self.quiet_start = _hhmm(settings.get("quiet_hours_start"))
         self.quiet_end = _hhmm(settings.get("quiet_hours_end"))
@@ -282,6 +291,10 @@ class SettingsState(rx.State):
     def toggle_contrast(self):
         self.high_contrast = not self.high_contrast
         return self._save({"high_contrast": self.high_contrast})
+
+    def toggle_data_saver(self):
+        self.data_saver = not self.data_saver
+        return self._save({"data_saver": self.data_saver})
 
     def toggle_tts(self):
         self.tts_on = not self.tts_on
@@ -454,6 +467,14 @@ def page() -> rx.Component:
                 _heading("read_aloud"),
                 _switch("read_aloud", SettingsState.tts_on, SettingsState.toggle_tts),
                 _switch("autoplay", SettingsState.autoplay, SettingsState.toggle_autoplay),
+            ),
+            _card(
+                _heading("data_saver"),
+                rx.text(
+                    SettingsState.t["data_saver_hint"],
+                    style={"font_size": "1.2rem", "color": MUTED},
+                ),
+                _switch("data_saver", SettingsState.data_saver, SettingsState.toggle_data_saver),
             ),
             _card(
                 _heading("language"),

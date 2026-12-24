@@ -127,6 +127,7 @@ TEXTS_HI = {
     "recv_original_voice": "असली आवाज़",
     "recv_no_audio": "इस संदेश की आवाज़ नहीं है",
     "recv_approximate": "लगभग सही अनुवाद",
+    "recv_tap_to_play": "लोड करके चलाने के लिए दबाएँ",
     "appeal_button": "मॉडरेटर से दोबारा देखने को कहें",
     "appeal_prompt": "मॉडरेटर को बताएँ कि यह संदेश क्यों भेजा जाना चाहिए।",
     "appeal_placeholder": "यहाँ लिखें",
