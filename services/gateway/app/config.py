@@ -83,6 +83,15 @@ class Settings(BaseSettings):
     # treatment.
     MEDIA_MAX_UPLOAD_BYTES: int = 2 * 1024 * 1024
 
+    # Week 14, low-bandwidth mode: voice is compressed to Opus before it is stored (app/transcode.py),
+    # for everyone, so a 30-second note is about 75 KB instead of 100 to 500. 20 kbps mono is clear
+    # speech and about as low as the plan allows (16 to 24). If ffmpeg is missing, or cannot read the
+    # bytes, the upload is stored as it came: compressing must never lose a voice note.
+    VOICE_COMPRESS_ENABLED: bool = True
+    VOICE_BITRATE_KBPS: int = 20
+    FFMPEG_BIN: str = "ffmpeg"
+    VOICE_COMPRESS_TIMEOUT_SECONDS: float = 30.0
+
     # Week 6: durable job queue (app/jobs.py, app/db/models.py's Job). All
     # have sane defaults, unlike MEDIA_STORAGE_ROOT above -- getting one of
     # these wrong doesn't corrupt data or point at nowhere, it just makes

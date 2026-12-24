@@ -51,6 +51,7 @@ _PATCHABLE = (
     "timezone",
     "high_contrast",
     "font_scale",
+    "data_saver",
     "notify_direct",
     "notify_circle",
     "notify_announcements",

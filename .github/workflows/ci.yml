@@ -85,6 +85,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install ffmpeg
+        # Week 14: the gateway stores voice as small Opus (app/transcode.py) and tests that with the
+        # real binary. The ubuntu-latest image does not include it (see the ai-tests job).
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Install gateway dependencies
         working-directory: services/gateway
         run: pip install -r requirements.txt

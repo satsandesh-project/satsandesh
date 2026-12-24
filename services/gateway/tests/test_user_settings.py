@@ -48,7 +48,7 @@ def test_a_brand_new_user_gets_the_defaults(client):
 
     assert resp.status_code == 200
     body = resp.json()
-    assert body["contract_version"] == "0.28.0"
+    assert body["contract_version"] == "0.29.0"
     assert body["preferred_language"] == "te"  # what the stub auth provisions today
     assert body["tts_on"] is True
     assert body["quiet_hours_start"] is None and body["quiet_hours_end"] is None
@@ -449,3 +449,31 @@ def test_changing_only_one_quiet_time_is_checked_against_the_other(client):
 
     assert same.status_code == 422
     assert fine.status_code == 200 and fine.json()["quiet_hours_end"] == "06:30:00"
+
+
+# --- Week 14: the low-bandwidth switch -----------------------------------------------------
+
+
+def test_the_data_saver_is_off_for_everyone_until_they_turn_it_on(client):
+    token = _new_token()
+    assert client.get("/me/settings", headers=_bearer(token)).json()["data_saver"] is False
+
+
+def test_turning_the_data_saver_on_is_kept_and_touches_nothing_else(client, db_session):
+    token = _new_token()
+    client.patch("/me/settings", headers=_bearer(token), json={"font_scale": 150})
+
+    resp = client.patch("/me/settings", headers=_bearer(token), json={"data_saver": True})
+
+    assert resp.status_code == 200
+    assert resp.json()["data_saver"] is True and resp.json()["font_scale"] == 150
+    assert _row(db_session, token).data_saver is True
+    assert client.get("/me/settings", headers=_bearer(token)).json()["data_saver"] is True
+    off = client.patch("/me/settings", headers=_bearer(token), json={"data_saver": False})
+    assert off.json()["data_saver"] is False
+
+
+@pytest.mark.parametrize("value", [None, "yes", 1])
+def test_the_data_saver_must_be_a_real_true_or_false(client, value):
+    resp = client.patch("/me/settings", headers=_bearer(_new_token()), json={"data_saver": value})
+    assert resp.status_code == 422
