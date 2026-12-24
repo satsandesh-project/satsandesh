@@ -11,6 +11,14 @@ services/ai/tools/generate_fixtures.py.
 import json
 from pathlib import Path
 
+from contracts.chat.appeals import (
+    AppealCreate,
+    AppealOut,
+    AppealRecord,
+    AppealResolveIn,
+    AppealResolveOut,
+    AppealStatus,
+)
 from contracts.chat.circles import (
     Circle,
     CircleCreate,
@@ -306,6 +314,46 @@ def main() -> None:
             uri="media:7c1e6e2a-9b0e-4c4a-8f2e-4a2e6b1c9d3a",
             format=AudioFormat.WEBM_OPUS,
             duration_ms=4200,
+        ),
+    )
+
+    _appeal_id = "5b0c9d2e-3f41-4a6b-9c7d-8e1f2a3b4c5d"
+    _appeal_message = "a1b2c3d4-0000-4000-8000-000000000042"
+    _write(
+        "appeal_create.json",
+        AppealCreate(reason="నేను ఎవరినీ బాధపెట్టాలని అనుకోలేదు. దయచేసి మళ్ళీ చూడండి."),
+    )
+    _write(
+        "appeal_out.json",
+        AppealOut(
+            id=_appeal_id,
+            message_id=_appeal_message,
+            status=AppealStatus.OVERTURNED,
+            reason="నేను ఎవరినీ బాధపెట్టాలని అనుకోలేదు. దయచేసి మళ్ళీ చూడండి.",
+            created_at="2026-12-24T09:00:00Z",
+            resolved_at="2026-12-24T11:30:00Z",
+            outcome_notice="సమీక్ష తర్వాత మీ సందేశం పంపబడింది.",
+            outcome_notice_language="te",
+        ),
+    )
+    _write("appeal_resolve_in.json", AppealResolveIn(outcome="overturned", note="A kind reply."))
+    _write(
+        "appeal_resolve_out.json",
+        AppealResolveOut(
+            appeal=AppealRecord(
+                id=_appeal_id,
+                message_id=_appeal_message,
+                appellant_id="7d1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                appellant_display_name="Lakshmi",
+                status=AppealStatus.OVERTURNED,
+                reason="నేను ఎవరినీ బాధపెట్టాలని అనుకోలేదు. దయచేసి మళ్ళీ చూడండి.",
+                created_at="2026-12-24T09:00:00Z",
+                resolved_at="2026-12-24T11:30:00Z",
+                resolved_by="2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+                resolution_note="A kind reply.",
+            ),
+            message_status="sent",
+            notice_sent=True,
         ),
     )
 
