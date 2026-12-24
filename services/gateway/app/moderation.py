@@ -46,9 +46,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
+from app.appeal_notices import outcome_notice
 from app.auth import bearer, get_current_user
 from app.cursors import decode_cursor as _decode_cursor
 from app.cursors import encode_cursor as _encode_cursor
+from app.db.appeals import get_appeal_for_message, resolve_appeal
 from app.db.base import get_db
 from app.db.models import User as DbUser
 from app.db.moderation import (
@@ -90,6 +92,42 @@ def require_moderator(
     return row
 
 
+def to_queue_item(message, author, latest, count) -> ModerationQueueItem:
+    """One message awaiting review, as the console reads it. Shared by the review queue and the
+    appeals queue (app/appeals.py), which show the same thing about the message."""
+    return ModerationQueueItem(
+        message_id=message.id,
+        author_id=message.author_id,
+        author_display_name=author.name,
+        target_type=message.target_type,
+        target_id=message.target_circle_id
+        if message.target_type == "circle"
+        else message.target_user_id,
+        # What the SENDER typed: null for a voice note. What a machine HEARD is `transcript`
+        # below (M4's contract 0.6.0 keeps the two apart on purpose, so ASR errors stay
+        # visible to the moderator at the moment they matter).
+        original_text=message.text,
+        transcript=message.transcript,
+        transcript_language=message.transcript_language,
+        original_language=(
+            message.transcript_language if message.kind == "voice" else message.source_lang
+        ),
+        original_media_ref=(
+            MediaRef(
+                uri=message.original_media_ref,
+                format=message.media_format,
+                duration_ms=message.media_duration_ms,
+            )
+            if message.media_object_id is not None
+            else None
+        ),
+        pivot_text_en=message.pivot_text_en,
+        latest_event=moderation_event_to_out(latest),
+        event_count=count,
+        created_at=message.created_at,
+    )
+
+
 @router.get("/queue", response_model=ModerationQueueOut)
 def get_queue(
     cursor: str | None = None,
@@ -101,40 +139,7 @@ def get_queue(
     # One extra row tells us whether another page exists, without a COUNT.
     rows = list_moderation_queue(db, after_message_id=after, limit=limit + 1)
     page = rows[:limit]
-    items = [
-        ModerationQueueItem(
-            message_id=message.id,
-            author_id=message.author_id,
-            author_display_name=author.name,
-            target_type=message.target_type,
-            target_id=message.target_circle_id
-            if message.target_type == "circle"
-            else message.target_user_id,
-            # What the SENDER typed: null for a voice note. What a machine HEARD is `transcript`
-            # below (M4's contract 0.6.0 keeps the two apart on purpose, so ASR errors stay
-            # visible to the moderator at the moment they matter).
-            original_text=message.text,
-            transcript=message.transcript,
-            transcript_language=message.transcript_language,
-            original_language=(
-                message.transcript_language if message.kind == "voice" else message.source_lang
-            ),
-            original_media_ref=(
-                MediaRef(
-                    uri=message.original_media_ref,
-                    format=message.media_format,
-                    duration_ms=message.media_duration_ms,
-                )
-                if message.media_object_id is not None
-                else None
-            ),
-            pivot_text_en=message.pivot_text_en,
-            latest_event=moderation_event_to_out(latest),
-            event_count=count,
-            created_at=message.created_at,
-        )
-        for message, author, latest, count in page
-    ]
+    items = [to_queue_item(*row) for row in page]
     next_cursor = _encode_cursor(page[-1][0].id) if len(rows) > limit else None
     return ModerationQueueOut(items=items, next_cursor=next_cursor)
 
@@ -172,6 +177,24 @@ async def block(
     db: Session = Depends(get_db),
 ) -> ModerationReviewOut:
     return await _decide(db, moderator, message_id, body, action="BLOCK")
+
+
+async def announce_release(db: Session, message) -> None:
+    """A released message actually goes out: `message.new` to everyone who should have it, and a
+    push to anyone offline. Shared by a release and by an appeal that is overturned
+    (app/appeals.py), so the two cannot drift apart."""
+    from app.ws import manager
+
+    frame = {
+        "type": FrameType.MESSAGE_NEW.value,
+        "data": message_to_out(
+            message, renderings_for_wire(db, [message]).get(str(message.id))
+        ).model_dump(mode="json"),
+    }
+    await manager.broadcast(_fan_out_recipients(db, message), frame)
+    maybe_push_for_message(
+        db, message=message, sender_id=message.author_id, connection_manager=manager
+    )
 
 
 async def _decide(
@@ -227,22 +250,29 @@ async def _decide(
         note=body.note,
         policy_version=latest.policy_version,
     )
+    if action == "ALLOW":
+        # Releasing a message that is under appeal answers the appeal: the sender asked for exactly
+        # this, and an appeal left open would wait for a moderator who has nothing left to decide.
+        appeal = get_appeal_for_message(db, message_uuid)
+        if appeal is not None and appeal.status == "open":
+            appellant = db.get(DbUser, appeal.appellant_id)
+            text, language = outcome_notice("overturned", appellant.preferred_language)
+            resolve_appeal(
+                db,
+                appeal.id,
+                status="overturned",
+                resolved_by=moderator.id,
+                note=body.note,
+                outcome_notice=text,
+                outcome_notice_language=language,
+            )
     db.commit()
     db.refresh(message)
 
     from app.ws import manager
 
     if action == "ALLOW":
-        frame = {
-            "type": FrameType.MESSAGE_NEW.value,
-            "data": message_to_out(
-                message, renderings_for_wire(db, [message]).get(str(message.id))
-            ).model_dump(mode="json"),
-        }
-        await manager.broadcast(_fan_out_recipients(db, message), frame)
-        maybe_push_for_message(
-            db, message=message, sender_id=message.author_id, connection_manager=manager
-        )
+        await announce_release(db, message)
     else:
         await manager.broadcast(
             [str(message.author_id)],

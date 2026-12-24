@@ -8,11 +8,13 @@ owns the transaction boundary and this module stays testable without HTTP.
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from contracts.chat.appeals import QUARANTINE
 from sqlalchemy import and_, delete, func, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import (
+    Appeal,
     Circle,
     Conversation,
     Job,
@@ -370,11 +372,16 @@ def set_message_status(
     DELETE /messages/{id} undo racing each other) can't have both sides
     read the old status and both believe they won. Returns True if this
     call performed the transition, False if the row was already in some
-    other state."""
+    other state.
+
+    The one place a message becomes held or blocked, so also the one place the 72-hour quarantine
+    (contracts/chat/appeals.py) starts: `quarantine_until` is set when the new status is `held` or
+    `blocked`, and cleared for any other status (a release, a delivery)."""
+    quarantine = func.now() + QUARANTINE if new_status in ("held", "blocked") else None
     result = session.execute(
         update(Message)
         .where(Message.id == message_id, Message.status == expected)
-        .values(status=new_status)
+        .values(status=new_status, quarantine_until=quarantine)
     )
     session.flush()
     return result.rowcount > 0
@@ -1011,6 +1018,12 @@ def find_expired_media(session: Session, *, older_than: datetime) -> list[MediaO
     itself, same split as create_media_object/app/media.py (DB-only here, the
     actual file I/O stays with the caller)."""
     awaiting = (Message.status.in_(_UNRESOLVED_STATUSES), Message.deleted_at.is_(None))
+    # A message under an OPEN appeal keeps its audio too (blocked ones are not in `awaiting`): the
+    # moderator who answers the appeal needs to hear it, however old it is.
+    under_appeal = (
+        Message.id.in_(select(Appeal.message_id).where(Appeal.status == "open")),
+        Message.deleted_at.is_(None),
+    )
     original_audio = select(Message.media_object_id).where(
         *awaiting, Message.media_object_id.is_not(None)
     )
@@ -1019,12 +1032,22 @@ def find_expired_media(session: Session, *, older_than: datetime) -> list[MediaO
         .join(Message, Message.id == MessageRendering.message_id)
         .where(*awaiting, MessageRendering.audio_media_object_id.is_not(None))
     )
+    appealed_original = select(Message.media_object_id).where(
+        *under_appeal, Message.media_object_id.is_not(None)
+    )
+    appealed_rendering = (
+        select(MessageRendering.audio_media_object_id)
+        .join(Message, Message.id == MessageRendering.message_id)
+        .where(*under_appeal, MessageRendering.audio_media_object_id.is_not(None))
+    )
     return list(
         session.execute(
             select(MediaObject).where(
                 MediaObject.created_at < older_than,
                 MediaObject.id.not_in(original_audio),
                 MediaObject.id.not_in(rendering_audio),
+                MediaObject.id.not_in(appealed_original),
+                MediaObject.id.not_in(appealed_rendering),
             )
         ).scalars()
     )

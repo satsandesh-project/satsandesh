@@ -419,3 +419,17 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** contract and mock tests, lint. **Not verified:** the real gateway (next PR), a browser.
 
 **Where it ran:** local
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the gateway (Week 13)
+
+**Asked for:** build the gateway side of the appeals contract on top of #264.
+
+**Produced:** migration `9c4e7a1b3d52` (`appeals` table, `messages.quarantine_until`, `messages.purged_at`, the text/voice check relaxed for a purged row), the sender's and the console's routes (`app/appeals.py`), the clock started in the one place a message becomes held or blocked (`set_message_status`), author-only `quarantine_until` and `appeal_status` on reads and the sync frame, the purge (`app/quarantine.py`, run on the retention timer), and the 30-day media sweep sparing the audio of a message under an open appeal. Releasing a message that is under appeal answers the appeal as overturned. 26 new tests.
+
+**Corrected:** my first test run used a stale edit (a variable I had renamed away); the full suite caught it.
+
+**Decided differently:** a held message is purged after 72 hours like a blocked one (the project owner's choice); the sender's outcome wording is a placeholder for M4 and a native reader to replace (`app/appeal_notices.py`).
+
+**Verified by:** the full gateway suite (only the job-queue tests this laptop always fails), lint, the migration up, down and up. **Not verified:** the console and elder screens (not built yet), a real WebSocket, real storage over 72 hours.
+
+**Where it ran:** local
