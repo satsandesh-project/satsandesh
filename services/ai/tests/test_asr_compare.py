@@ -483,9 +483,12 @@ def test_summary_averages_per_engine_bucket_and_condition_and_excludes_no_ref() 
     ]
     md = ac.render_summary(results)
     rows = _table_rows(md)
-    # per engine: lang | engine | scored | no ref | non-speech ok | hallucinated | WER | CER
-    assert ("te", "e1", "3", "1", "1", "1", "60.0%", "30.0%") in rows
-    assert ("te", "e2", "1", "0", "0", "0", "0.0%", "0.0%") in rows
+    # per engine: lang | engine | scored | no ref | non-speech ok | hallucinated
+    #             | empty (speech) | empty (non-speech) | flaky-empty | WER | CER
+    e1 = next(r for r in rows if r[:2] == ("te", "e1") and len(r) == 11)
+    assert e1[2:6] == ("3", "1", "1", "1") and e1[9:] == ("60.0%", "30.0%")
+    e2 = next(r for r in rows if r[:2] == ("te", "e2") and len(r) == 11)
+    assert e2[2:6] == ("1", "0", "0", "0") and e2[9:] == ("0.0%", "0.0%")
     # per length bucket: lang | engine | bucket | scored | WER | CER
     assert ("te", "e1", "short", "2", "40.0%", "20.0%") in rows
     assert ("te", "e1", "long", "1", "100.0%", "50.0%") in rows
@@ -607,3 +610,72 @@ def test_cli_needs_some_audio(tmp_path: Path) -> None:
         ac.main(["--lang", "te"])
     with pytest.raises(SystemExit):
         ac.main(["--audio-dir", str(tmp_path / "missing")])
+
+
+# ---- empty-transcript counts -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("", True),
+        ("   \t\n ", True),  # whitespace only
+        (" ,.!? ", True),  # punctuation only
+        (" ,\u0964\u0965 ", True),  # danda / double danda only
+        (TE, False),  # a normal Telugu sentence is text
+        (HI, False),  # a normal Hindi sentence is text
+        ("\u0c15", False),  # a single Telugu letter
+        ("hello", False),
+        ("42", False),  # digits are content
+    ],
+)
+def test_is_empty(text: str, expected: bool) -> None:
+    assert ac.is_empty(text) is expected
+
+
+def _tr(file: str, engine: str, texts: list[str], lang: str = "te", denoise=False) -> ac.Result:
+    runs = [0.1] * len(texts)
+    return ac.Result(file, engine, "-", denoise, 1.0, runs, False, texts, "v", lang=lang)
+
+
+def test_empty_counts_speech_is_a_miss_nonspeech_is_correct_and_flaky_is_counted() -> None:
+    results = [
+        _tr("te_short_1.wav", "e1", [TE]),  # speech, text
+        _tr("te_short_2.wav", "e1", [""]),  # speech, empty: a miss
+        _tr("te_short_3.wav", "e1", [" , "]),  # speech, punctuation only: a miss
+        _tr("ns_a.wav", "e1", [""]),  # non-speech, empty: correct
+        _tr("ns_b.wav", "e1", [HI]),  # non-speech, text: not counted as empty
+        _tr("te_long_4.wav", "e1", [TE, "", TE]),  # flaky (first run is text, so not a miss)
+        _tr("te_short_1.wav", "e2", [TE]),
+        _tr("te_short_1.wav", "e2", [""], denoise=True),
+    ]
+    rows = _table_rows(ac.render_empty_counts(results))
+    assert ("te", "e1", "2/4", "1/2", "1") in rows
+    assert ("te", "e2", "0/1", "0/0", "0") in rows
+    assert ("te", "e2 +denoise", "1/1", "0/0", "0") in rows
+
+
+def test_empty_counts_without_results_is_empty_and_prints_no_transcripts() -> None:
+    assert ac.render_empty_counts([]) == ""
+    assert TE not in ac.render_empty_counts([_tr("te_a.wav", "e", [TE])])
+
+
+def test_summary_has_the_empty_columns() -> None:
+    results = [
+        _scored("te_short_1.wav", "e", ac.Score("scored", 1.0, 1.0, "")),
+        _scored("ns_a.wav", "e", ac.Score("non-speech ok", 0.0, 0.0)),
+    ]
+    md = ac.render_summary(results)
+    assert "empty (speech)" in md and "empty (non-speech)" in md and "flaky-empty" in md
+    assert ("te", "e", "1", "0", "1", "0", "1/1", "1/1", "0", "100.0%", "100.0%") in _table_rows(md)
+
+
+def test_cli_without_refs_prints_empty_counts_and_with_dir_the_summary_has_them(
+    tmp_path: Path, fake_models, capsys: pytest.CaptureFixture[str]
+) -> None:
+    d = _audio_dir(tmp_path, ["te_short_1.wav", "ns_x.wav"])
+    assert ac.main([str(d / "te_short_1.wav"), "--lang", "te", "--engines", "whisper-small"]) == 0
+    assert "## Empty transcripts" in capsys.readouterr().out
+    assert ac.main(["--audio-dir", str(d), "--engines", "whisper-small"]) == 0
+    out = capsys.readouterr().out
+    assert "## Summary" in out and "## Empty transcripts" not in out and "flaky-empty" in out
