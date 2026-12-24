@@ -38,7 +38,8 @@ if [ "$want_sha" != "$have_sha" ]; then
 fi
 echo "ok: the encrypted file matches its manifest"
 
-user="$(docker exec "$target" printenv POSTGRES_USER)"
+user="$(docker exec "$target" printenv POSTGRES_USER 2>/dev/null || true)"
+user="${user:-postgres}"  # the image's default when POSTGRES_USER was not set
 if docker exec "$target" psql -U "$user" -d postgres -At -c "select 1 from pg_database where datname = '$newdb'" | grep -q 1; then
   echo "FAIL: database '$newdb' already exists in $target; this script never restores over a database" >&2
   exit 1
