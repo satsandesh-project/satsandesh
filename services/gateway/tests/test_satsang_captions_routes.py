@@ -405,11 +405,51 @@ def test_the_card_comes_down_after_its_lifetime(
     assert _poll(client, live, anand).json()["card"] is None
 
 
-def test_a_clear_takes_it_down_at_once(client, db_session, live, swami, anand, clock, fake) -> None:
+def test_a_clear_takes_it_down_after_the_stream_delay_like_the_show_did(
+    client, db_session, live, swami, anand, clock, fake
+) -> None:
     card = _up(client, db_session, live, swami, clock)
     clock.advance(satsang_captions.CARD_DELAY_S)
     assert _clear(client, live, card.id, swami).status_code == 200
+    # the speaker sees it down at once; a listener is still hearing what it went with
+    cleared = CaptionCardPosterOut.model_validate(_list(client, live, swami).json()["items"][0])
+    assert cleared.status is CaptionCardStatus.CLEARED
+    still = _poll(client, live, anand).json()["card"]
+    assert still is not None and still["expires_in_s"] == satsang_captions.CARD_DELAY_S
+    clock.advance(satsang_captions.CARD_DELAY_S - 1)
+    assert _poll(client, live, anand).json()["card"] is not None
+    clock.advance(2)
     assert _poll(client, live, anand).json()["card"] is None
+
+
+def test_a_clear_changes_the_etag_so_a_listener_re_reads_when_it_comes_down(
+    client, db_session, live, swami, anand, clock, fake
+) -> None:
+    card = _up(client, db_session, live, swami, clock)
+    clock.advance(satsang_captions.CARD_DELAY_S)
+    etag = _poll(client, live, anand).headers["etag"]
+    assert _clear(client, live, card.id, swami).status_code == 200
+    again = _poll(client, live, anand, **{"If-None-Match": etag})
+    assert again.status_code == 200  # a card that will come down is not the card it was
+    assert again.json()["card"]["expires_in_s"] == satsang_captions.CARD_DELAY_S
+
+
+def test_a_replaced_card_stays_up_until_the_new_one_appears(
+    client, db_session, live, swami, anand, clock, fake
+) -> None:
+    first = _up(client, db_session, live, swami, clock, text="one")
+    clock.advance(20)
+    second = _made(client, live, swami, clock, text="two")
+    _render(db_session, second)
+    clock.now -= timedelta(seconds=30)  # _made moved the clock; show at the moment meant
+    assert _show(client, live, second.id, swami).status_code == 200
+    now = _poll(client, live, anand).json()["card"]
+    assert now["id"] == first.id and now["visible_in_s"] == 0
+    assert now["expires_in_s"] == satsang_captions.CARD_DELAY_S  # until the new one is up
+    clock.advance(satsang_captions.CARD_DELAY_S - 1)
+    assert _poll(client, live, anand).json()["card"]["id"] == first.id
+    clock.advance(1)
+    assert _poll(client, live, anand).json()["card"]["id"] == second.id
 
 
 def test_a_listener_who_joins_late_gets_the_current_card(

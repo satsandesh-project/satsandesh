@@ -257,13 +257,23 @@ def pending_languages(db: Session, card_id: uuid.UUID) -> list[str]:
 
 
 def current_card(db: Session, session_id: uuid.UUID, *, now: datetime) -> CaptionCard | None:
-    """The card that is up in this satsang and has not run out of its lifetime."""
+    """The card that is on listeners' screens now, or is next to be: one that was shown and whose end
+    (its lifetime, or the moment its take-down reaches the stream, whichever is first) has not come.
+
+    A card the speaker has taken down or replaced is still current until that end: listeners are
+    hearing the speaker a stream's delay late, so the take-down is held back like the show was.
+    When one card is leaving and the next is on its way, the one leaving comes first."""
+    ends = sa.func.least(
+        CaptionCard.expires_at, sa.func.coalesce(CaptionCard.cleared_at, CaptionCard.expires_at)
+    )
     return db.scalars(
-        sa.select(CaptionCard).where(
+        sa.select(CaptionCard)
+        .where(
             CaptionCard.session_id == session_id,
-            CaptionCard.status == "shown",
-            CaptionCard.expires_at > now,
+            CaptionCard.shown_at.is_not(None),
+            ends > now,
         )
+        .order_by(CaptionCard.visible_at, CaptionCard.seq)
     ).first()
 
 
@@ -368,9 +378,13 @@ def mark_ready_if_settled(db: Session, card_id: uuid.UUID) -> bool:
 def show_card(
     db: Session, card_id: uuid.UUID, *, now: datetime, delay_s: float, lifetime_s: float
 ) -> bool:
-    """Put a card up: the one that was up comes down first (so the unique index is never tripped by
-    the move itself), then this one gets its three times. `False`, and nothing touched, if the card is
-    not `preparing` or `ready` (shown already, or cleared)."""
+    """Put a card up: the one that was up is marked cleared first (so the unique index is never tripped
+    by the move itself), then this one gets its three times. `False`, and nothing touched, if the card
+    is not `preparing` or `ready` (shown already, or cleared).
+
+    The old card is not taken off listeners' screens now but when this one appears on them
+    (`visible_at`), or when its own lifetime ends if that is sooner: they are still hearing what it
+    went with."""
     row = db.execute(
         sa.select(CaptionCard.session_id, CaptionCard.status)
         .where(CaptionCard.id == card_id)
@@ -378,12 +392,12 @@ def show_card(
     ).first()
     if row is None or row.status not in _WAITING:
         return False
+    visible = now + timedelta(seconds=delay_s)
     db.execute(
         sa.update(CaptionCard)
         .where(CaptionCard.session_id == row.session_id, CaptionCard.status == "shown")
-        .values(status="cleared", cleared_at=now)
+        .values(status="cleared", cleared_at=sa.func.least(CaptionCard.expires_at, visible))
     )
-    visible = now + timedelta(seconds=delay_s)
     moved = db.execute(
         sa.update(CaptionCard)
         .where(CaptionCard.id == card_id, CaptionCard.status.in_(_WAITING))
@@ -398,12 +412,26 @@ def show_card(
     return moved == 1
 
 
-def clear_card(db: Session, card_id: uuid.UUID, *, now: datetime) -> bool:
-    """Take a card down, or discard one that was never shown. `False` if it was already cleared."""
+def clear_card(db: Session, card_id: uuid.UUID, *, now: datetime, delay_s: float = 0) -> bool:
+    """Take a card down, or discard one that was never shown. `False` if it was already cleared.
+
+    A card that was shown comes off listeners' screens `delay_s` after the speaker took it down (never
+    later than its own lifetime), because they hear the speaker that much late; its `cleared_at` is
+    that moment. A draft that was never shown has nothing on any screen and is gone at once."""
+    row = db.execute(
+        sa.select(CaptionCard.status, CaptionCard.shown_at, CaptionCard.expires_at)
+        .where(CaptionCard.id == card_id)
+        .with_for_update()
+    ).first()
+    if row is None or row.status == "cleared":
+        return False
+    leaves = now
+    if row.status == "shown":
+        leaves = min(now + timedelta(seconds=delay_s), row.expires_at)
     moved = db.execute(
         sa.update(CaptionCard)
         .where(CaptionCard.id == card_id, CaptionCard.status != "cleared")
-        .values(status="cleared", cleared_at=now)
+        .values(status="cleared", cleared_at=leaves)
     ).rowcount
     db.flush()
     return moved == 1
