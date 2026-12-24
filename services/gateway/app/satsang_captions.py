@@ -316,11 +316,14 @@ def _listener_view(
     ready, is down, or cannot be made (W12-3)."""
     source = card.source_language
     stale = _stale(card, now)
+    # A card the speaker took down, or replaced, is still on this listener's screen until the moment
+    # the take-down reaches the stream: its end is `cleared_at`, never later than its lifetime.
+    ends = card.expires_at if card.cleared_at is None else min(card.expires_at, card.cleared_at)
     base = {
         "id": str(card.id),
         "posted_at": card.shown_at,
         "visible_in_s": _seconds_until(card.visible_at, now),
-        "expires_in_s": _seconds_until(card.expires_at, now),
+        "expires_in_s": _seconds_until(ends, now),
     }
     original = {"text": card.text, "language": source, "in_your_language": False}
     waiting = {"translation_pending": not stale, "degraded": stale}
@@ -481,7 +484,7 @@ def clear(
     row = _poster_or_http(db, session_id, caller)
     card = _card_of(db, row, card_id)
     now = _now()
-    if clear_card(db, card.id, now=now):
+    if clear_card(db, card.id, now=now, delay_s=CARD_DELAY_S):
         db.commit()
         db.refresh(card)
     return _view(db, card, now)
@@ -521,12 +524,17 @@ def current(
         rows = {r.language: r for r in renderings_of(db, card.id)}
         view = _listener_view(card, rows, language, now)
     phase = "none" if view is None else ("waiting" if view.visible_in_s > 0 else "visible")
+    # `card.status` is in it so that a card the speaker has taken down (it will leave on its own
+    # clock) is a change a listener re-reads, though the card itself is the same.
     fingerprint = json.dumps(
         [row.status, phase]
         + (
             []
             if view is None
-            else [view.model_dump(mode="json", exclude={"visible_in_s", "expires_in_s"})]
+            else [
+                card.status,
+                view.model_dump(mode="json", exclude={"visible_in_s", "expires_in_s"}),
+            ]
         ),
         sort_keys=True,
     )
