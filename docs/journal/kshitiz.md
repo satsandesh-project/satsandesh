@@ -445,3 +445,17 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** all 226 console tests, lint, and the page opened in a browser (desktop and a 360px phone): chose an appeal, typed a note, pressed Send, saw the confirmation and the card leave. **Not verified:** against the real gateway (the gateway PR is not merged yet), a screen reader.
 
 **Where it ran:** local, sample data
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the elder app button (Week 13)
+
+**Asked for:** the elder app's "Ask a moderator to review" button.
+
+**Produced:** in the chat script (`clients/elder-app/elder_app/elder_app.py`): on the sender's own held or blocked message, a large button and a line saying until when it can be asked and that the message is deleted after; a reason box (kept if the thread is redrawn while typing); `POST /messages/{id}/appeal` with the login token; "A moderator will look at this" once sent; and the answer, taken from the gateway's status frame (message goes out = "looked again and it was sent"; a new notice with the message still set aside = refused, shown as the gateway's own notice). Texts in English, Telugu and Hindi. 16 jsdom tests plus 4 plain ones.
+
+**Corrected:** my own first version had no answer path at all (the status frame carries no appeal field); I read the frame rules and made the answer follow from the frame instead of adding a second fetch.
+
+**Decided differently:** the button shows on a held message too, not only a blocked one (the contract allows it, and an open appeal also stops the 72-hour deletion).
+
+**Verified by:** all 613 elder tests, with jsdom installed at the CI's pinned version; a mutation check (breaking a sentence made a test fail); the page opened in a browser at phone width with the box, the typing and the open and answered states. **Not verified:** against the real gateway (not merged), the real elder app (the harness drew the script alone), a screen reader, and native reading of the Telugu and Hindi.
+
+**Where it ran:** local

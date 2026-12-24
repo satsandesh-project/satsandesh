@@ -307,6 +307,18 @@ TEXTS = {
         "recv_original_voice": "Original voice",
         "recv_no_audio": "No audio for this message",
         "recv_approximate": "Approximate translation",
+        "appeal_button": "Ask a moderator to review",
+        "appeal_prompt": "Tell the moderator why this message should be sent.",
+        "appeal_placeholder": "Write here",
+        "appeal_send": "Send to the moderator",
+        "appeal_cancel": "Cancel",
+        "appeal_need_reason": "Please write a few words first.",
+        "appeal_open": "A moderator will look at this. You will be told here.",
+        "appeal_overturned": "A moderator looked again and the message was sent.",
+        "appeal_deadline": "You can ask until {when}. After that this message is deleted.",
+        "appeal_late": "The time to ask has passed.",
+        "appeal_failed": "Could not send your request. Try again.",
+        "appeal_unavailable": "This can no longer be sent for review.",
     },
     "te": {
         "app_name": "సత్‌సందేశ్",
@@ -426,6 +438,18 @@ TEXTS = {
         "recv_original_voice": "అసలు గొంతు",
         "recv_no_audio": "ఈ సందేశానికి ఆడియో లేదు",
         "recv_approximate": "సుమారు అనువాదం",
+        "appeal_button": "సమీక్షించమని మోడరేటర్‌ను అడగండి",
+        "appeal_prompt": "ఈ సందేశం ఎందుకు పంపాలో మోడరేటర్‌కు చెప్పండి.",
+        "appeal_placeholder": "ఇక్కడ రాయండి",
+        "appeal_send": "మోడరేటర్‌కు పంపండి",
+        "appeal_cancel": "రద్దు చేయండి",
+        "appeal_need_reason": "ముందు కొన్ని మాటలు రాయండి.",
+        "appeal_open": "మోడరేటర్ దీన్ని చూస్తారు. ఫలితం ఇక్కడే తెలుస్తుంది.",
+        "appeal_overturned": "మోడరేటర్ మళ్లీ చూశారు, సందేశం పంపబడింది.",
+        "appeal_deadline": "{when} వరకు అడగవచ్చు. ఆ తర్వాత ఈ సందేశం తొలగించబడుతుంది.",
+        "appeal_late": "అడిగే సమయం ముగిసింది.",
+        "appeal_failed": "మీ అభ్యర్థనను పంపలేకపోయాము. మళ్లీ ప్రయత్నించండి.",
+        "appeal_unavailable": "ఇది ఇకపై సమీక్షకు పంపడం సాధ్యం కాదు.",
     },
 }
 
@@ -689,6 +713,7 @@ window.__satsandeshWsInit = true;
   // /media/{id} needs the bearer header, and an <audio src=...> cannot send one,
   // so the old direct src was refused by the real gateway.
   const RECV_TEXT = %(recv_text)s;
+  const APPEAL_TEXT = %(appeal_text)s;
   const SPEEDS = [0.8, 1, 1.2];
   window.__satShowOriginal = window.__satShowOriginal || {};
   window.__satTextMode = window.__satTextMode || {};
@@ -894,6 +919,166 @@ window.__satsandeshWsInit = true;
     return el;
   }
 
+  // ---- Week 13: ask a moderator to look again ------------------------------
+  // A message that was held or blocked can be sent to a person once, within 72 hours of the hold
+  // (contracts/chat/appeals.py). After that, if nobody asked, the original is deleted. Only the
+  // sender sees any of this: the gateway puts `quarantine_until` and `appeal_status` on the
+  // author's own copy and nobody else's. The answer is not re-fetched: the gateway's status frame
+  // says it (the message goes out = overturned; a new notice with the message still set aside =
+  // upheld), and a reload brings `appeal_status` back with the messages.
+  window.__satAppeals = window.__satAppeals || {};
+
+  function appealText() {
+    const ui = (window.__satPrefs && window.__satPrefs.ui) || "en";
+    return APPEAL_TEXT[ui] || APPEAL_TEXT.en;
+  }
+
+  function appealWhen(iso) {
+    const ui = (window.__satPrefs && window.__satPrefs.ui) || "en";
+    const locale = { te: "te-IN", hi: "hi-IN", en: "en-IN" }[ui] || "en-IN";
+    try {
+      return new Date(iso).toLocaleString(locale, {
+        weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+      });
+    } catch (e) {
+      return new Date(iso).toString();
+    }
+  }
+
+  async function sendAppeal(msg, contactId) {
+    const state = window.__satAppeals[msg.id];
+    const t = appealText();
+    const reason = (state.text || "").trim();
+    if (!reason) {
+      state.error = t.appeal_need_reason;
+      renderCurrentThread();
+      return;
+    }
+    state.busy = true;
+    state.error = "";
+    renderCurrentThread();
+    let resp = null;
+    try {
+      resp = await fetch(GATEWAY_URL + "/messages/" + msg.id + "/appeal", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + window.__satToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ reason: reason.slice(0, 1000) }),
+      });
+    } catch (err) {
+      resp = null;
+    }
+    state.busy = false;
+    if (resp && resp.ok) {
+      delete window.__satAppeals[msg.id];
+      upsertMessage(contactId, { id: msg.id, appeal_status: "open" });
+      return;
+    }
+    // 409: it was released meanwhile, the 72 hours are over, or it was already sent for review.
+    // 422: the words were refused as empty. Anything else (or no answer): the network.
+    state.error =
+      resp && resp.status === 409
+        ? t.appeal_unavailable
+        : resp && resp.status === 422
+          ? t.appeal_need_reason
+          : t.appeal_failed;
+    renderCurrentThread();
+  }
+
+  function appendAppeal(bubble, msg, contactId) {
+    const t = appealText();
+    if (msg.appeal_status === "open") {
+      const line = noteLine(t.appeal_open);
+      line.setAttribute("role", "status");
+      line.style.fontSize = "15px";
+      bubble.appendChild(line);
+      return;
+    }
+    if (msg.appeal_status === "overturned") {
+      const line = noteLine(t.appeal_overturned);
+      line.setAttribute("role", "status");
+      line.style.fontSize = "15px";
+      bubble.appendChild(line);
+      return;
+    }
+    // Upheld: the gateway's own notice (shown above) says it, and there is nothing left to ask.
+    if (msg.appeal_status) return;
+    if (!msg.id || (msg.status !== "held" && msg.status !== "blocked")) return;
+    const until = msg.quarantine_until ? Date.parse(msg.quarantine_until) : 0;
+    if (until && until <= Date.now()) {
+      bubble.appendChild(noteLine(t.appeal_late));
+      return;
+    }
+    const state = window.__satAppeals[msg.id];
+    if (!state || !state.open) {
+      const ask = makeButton(t.appeal_button, (event) => {
+        event.stopPropagation();
+        window.__satAppeals[msg.id] = { open: true, text: "", busy: false, error: "" };
+        renderCurrentThread();
+        const box = document.querySelector('[data-appeal-box="' + msg.id + '"]');
+        if (box) box.focus();
+      });
+      ask.style.marginTop = "8px";
+      ask.setAttribute("data-appeal-ask", msg.id);
+      bubble.appendChild(ask);
+      if (until) {
+        const when = appealWhen(msg.quarantine_until);
+        bubble.appendChild(noteLine(t.appeal_deadline.replace("{when}", when)));
+      }
+      return;
+    }
+    const prompt = noteLine(t.appeal_prompt);
+    prompt.style.fontSize = "16px";
+    prompt.style.color = "#4A3A24";
+    prompt.style.marginTop = "8px";
+    bubble.appendChild(prompt);
+    const box = document.createElement("textarea");
+    box.setAttribute("data-appeal-box", msg.id);
+    box.setAttribute("aria-label", t.appeal_prompt);
+    box.setAttribute("maxlength", "1000");
+    box.placeholder = t.appeal_placeholder;
+    box.value = state.text;
+    box.disabled = !!state.busy;
+    box.rows = 3;
+    box.style.width = "100%%";
+    box.style.boxSizing = "border-box";
+    box.style.fontSize = "18px";
+    box.style.fontFamily = "inherit";
+    box.style.padding = "10px";
+    box.style.borderRadius = "12px";
+    box.style.border = "2px solid #8A795A";
+    box.oninput = () => { state.text = box.value; };
+    box.onclick = (event) => event.stopPropagation();
+    bubble.appendChild(box);
+    if (state.error) {
+      const err = noteLine(state.error);
+      err.setAttribute("role", "alert");
+      err.style.color = "#8A3E0F";
+      err.style.fontSize = "15px";
+      bubble.appendChild(err);
+    }
+    const send = makeButton(t.appeal_send, (event) => {
+      event.stopPropagation();
+      if (!state.busy) sendAppeal(msg, contactId);
+    });
+    styleChoice(send, true);
+    send.disabled = !!state.busy;
+    send.style.marginTop = "8px";
+    send.style.marginRight = "8px";
+    send.setAttribute("data-appeal-send", msg.id);
+    bubble.appendChild(send);
+    const cancel = makeButton(t.appeal_cancel, (event) => {
+      event.stopPropagation();
+      delete window.__satAppeals[msg.id];
+      renderCurrentThread();
+    });
+    cancel.style.marginTop = "8px";
+    cancel.disabled = !!state.busy;
+    bubble.appendChild(cancel);
+  }
+
   function findRendering(msg, lang) {
     if (!Array.isArray(msg.renderings)) return null;
     return msg.renderings.find((r) => r.language === lang) || null;
@@ -1011,6 +1196,10 @@ window.__satsandeshWsInit = true;
     const resume = playingNow
       ? { key: playingNow.dataset.key, time: playingNow.currentTime }
       : null;
+    // A frame can re-draw the thread while someone types a reason: keep the cursor in place.
+    const typing = document.activeElement;
+    const typingKey = typing && typing.getAttribute ? typing.getAttribute("data-appeal-box") : null;
+    const typingAt = typingKey ? typing.selectionStart : 0;
     messagesEl.innerHTML = "";
     if (thread.length === 0) {
       const empty = document.createElement("div");
@@ -1078,6 +1267,7 @@ window.__satsandeshWsInit = true;
           notice.style.color = "#8A3E0F";
           bubble.appendChild(notice);
         }
+        appendAppeal(bubble, msg, contactId);
         if (msg.status === "pending" && msg.id && !pastUndoWindow(msg)) {
           bubble.onclick = () => cancelMessage(msg.id, contactId);
         }
@@ -1086,6 +1276,13 @@ window.__satsandeshWsInit = true;
       messagesEl.appendChild(row);
     }
     messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (typingKey) {
+      const again = messagesEl.querySelector('[data-appeal-box="' + typingKey + '"]');
+      if (again && !again.disabled) {
+        again.focus();
+        try { again.setSelectionRange(typingAt, typingAt); } catch (e) {}
+      }
+    }
   }
 
   function upsertMessage(contactId, msg) {
@@ -1138,6 +1335,8 @@ window.__satsandeshWsInit = true;
             id: messageId,
             status: remote.status,
             moderation_notice: remote.moderation_notice || null,
+            quarantine_until: remote.quarantine_until || null,
+            appeal_status: remote.appeal_status || null,
           });
           return;
         }
@@ -1358,6 +1557,16 @@ window.__satsandeshWsInit = true;
           ) {
             update.moderation_notice = null;
           }
+          // The answer to an appeal arrives as one of these frames (the status frame has no field
+          // for it): the message going out means the appeal was upheld in the sender's favour
+          // ("overturned"); a new notice with the message still set aside means it was refused.
+          if (before && before.appeal_status === "open") {
+            if (data.status === "sent" || data.status === "delivered") {
+              update.appeal_status = "overturned";
+            } else if (data.notice_text) {
+              update.appeal_status = "upheld";
+            }
+          }
           upsertMessage(contactId, update);
           break;
         }
@@ -1377,6 +1586,8 @@ window.__satsandeshWsInit = true;
         transcript: m.transcript || null,
         transcript_language: m.transcript_language || null,
         moderation_notice: m.moderation_notice || null,
+        quarantine_until: m.quarantine_until || null,
+        appeal_status: m.appeal_status || null,
         created_at: m.created_at,
         status: m.status,
       }));
@@ -1810,6 +2021,21 @@ STATUS_TEXT_KEYS = (
     "status_held",
     "status_blocked",
     "status_processing",
+)
+
+APPEAL_TEXT_KEYS = (
+    "appeal_button",
+    "appeal_prompt",
+    "appeal_placeholder",
+    "appeal_send",
+    "appeal_cancel",
+    "appeal_need_reason",
+    "appeal_open",
+    "appeal_overturned",
+    "appeal_deadline",
+    "appeal_late",
+    "appeal_failed",
+    "appeal_unavailable",
 )
 
 RECEIVER_TEXT_KEYS = (
@@ -2351,6 +2577,12 @@ class State(rx.State):
             "recv_text": json.dumps(
                 {
                     lang: {key: TEXTS[lang][key] for key in RECEIVER_TEXT_KEYS}
+                    for lang in ("en", "te", "hi")
+                }
+            ),
+            "appeal_text": json.dumps(
+                {
+                    lang: {key: TEXTS[lang][key] for key in APPEAL_TEXT_KEYS}
                     for lang in ("en", "te", "hi")
                 }
             ),

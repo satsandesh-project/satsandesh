@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "karaoke-harness",
+      "runtimeExecutable": "A:/satsandesh-dev/venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "http.server", "8765", "--directory", "A:/satsandesh-dev/harness"],
+      "port": 8765
+    }
+  ]
+}
