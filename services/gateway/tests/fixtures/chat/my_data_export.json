@@ -1,0 +1,99 @@
+{
+  "appeals": [
+    {
+      "created_at": "2026-12-21T09:00:00Z",
+      "id": "5b0c9d2e-3f41-4a6b-9c7d-8e1f2a3b4c5d",
+      "message_id": "a1b2c3d4-0000-4000-8000-000000000043",
+      "reason": "Please look again.",
+      "resolved_at": "2026-12-21T11:00:00Z",
+      "status": "overturned"
+    }
+  ],
+  "consent": {
+    "accepted": true,
+    "accepted_at": "2026-12-24T07:30:00Z",
+    "accepted_language": "te",
+    "accepted_version": "2026-12-1",
+    "contract_version": "0.30.0",
+    "current_version": "2026-12-1"
+  },
+  "consents": [
+    {
+      "accepted_at": "2026-12-24T07:30:00Z",
+      "language": "te",
+      "version": "2026-12-1"
+    }
+  ],
+  "contract_version": "0.30.0",
+  "erasure_requests": [],
+  "generated_at": "2026-12-24T10:00:00Z",
+  "memberships": [
+    {
+      "circle_id": "b4c5d6e7-f809-4a1b-8c2d-3e4f5a6b7c8d",
+      "circle_name": "Evening Satsang",
+      "joined_at": "2026-11-02T08:05:00Z",
+      "role": "member"
+    }
+  ],
+  "messages": [
+    {
+      "content_deleted": false,
+      "created_at": "2026-12-20T05:00:00Z",
+      "id": "a1b2c3d4-0000-4000-8000-000000000042",
+      "kind": "voice",
+      "media_duration_ms": 4200,
+      "media_id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+      "pivot_text_en": "Hare Krishna",
+      "status": "sent",
+      "target_id": "b4c5d6e7-f809-4a1b-8c2d-3e4f5a6b7c8d",
+      "target_type": "circle",
+      "text": null,
+      "transcript": "హరే కృష్ణ",
+      "transcript_language": "te"
+    }
+  ],
+  "notes": [
+    "Messages other people sent to you are theirs, so they are not in this file."
+  ],
+  "profile": {
+    "created_at": "2026-11-02T08:00:00Z",
+    "id": "7d1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+    "name": "Lakshmi",
+    "photo": null,
+    "role": "elder",
+    "settings": {
+      "contract_version": "0.30.0",
+      "data_saver": false,
+      "font_scale": 100,
+      "high_contrast": false,
+      "notify_announcements": true,
+      "notify_circle": true,
+      "notify_direct": true,
+      "notify_satsang": true,
+      "preferred_language": "te",
+      "quiet_hours_end": null,
+      "quiet_hours_start": null,
+      "timezone": null,
+      "tts_on": true
+    }
+  },
+  "questions": [
+    {
+      "created_at": "2026-12-15T06:00:00Z",
+      "id": "7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
+      "kind": "text",
+      "session_id": "8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b",
+      "status": "answered",
+      "text": "When is the next satsang?"
+    }
+  ],
+  "suggestions": [
+    {
+      "created_at": "2026-12-10T06:00:00Z",
+      "id": "6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+      "note": "",
+      "status": "accepted",
+      "title": "Raghupati Raghava"
+    }
+  ]
+}

@@ -51,6 +51,7 @@ from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.mock.admin_org import router as admin_org_router
 from contracts.chat.mock.claims import router as claims_router
+from contracts.chat.mock.consent import router as consent_router
 from contracts.chat.mock.digest import router as digest_router
 from contracts.chat.mock.exemplars import build_router as build_exemplars_router
 from contracts.chat.mock.invites import router as invites_router
@@ -79,6 +80,7 @@ app = FastAPI(title="SatSandesh Chat — Mock Gateway", version="0.1.0")
 # Organisation admin routes (`/admin/*`): their own module, one line here.
 app.include_router(admin_org_router)
 app.include_router(claims_router)
+app.include_router(consent_router)
 app.include_router(invites_router)
 app.include_router(push_router)
 app.include_router(satsang_router)
@@ -591,6 +593,10 @@ def _decide(
     message = _find_message(message_id)
     if message is None:
         raise HTTPException(status_code=404, detail="Message not found")
+    appeal = _appeals.get(message_id)
+    if appeal is not None and appeal.status is AppealStatus.OPEN:
+        if _as_uuid(message.author_id) == moderator_id:
+            raise HTTPException(status_code=403, detail="You cannot decide your own appeal")
     # A release may reverse an earlier block; a block applies only to a message still waiting.
     allowed = (
         (MessageStatus.HELD, MessageStatus.BLOCKED)
@@ -776,6 +782,8 @@ async def resolve_appeal(
     if found is None:
         raise HTTPException(status_code=404, detail="Appeal not found")
     record = _appeals[found]
+    if record.appellant_id == moderator_id:
+        raise HTTPException(status_code=403, detail="You cannot decide your own appeal")
     if record.status is not AppealStatus.OPEN:
         raise HTTPException(status_code=409, detail="This appeal has already been resolved")
     message = _find_message(found)
