@@ -42,6 +42,7 @@ from contracts.chat.appeals import (
     AppealStatus,
 )
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -96,6 +97,17 @@ def _record(appeal: Appeal, appellant_name: str) -> AppealRecord:
     )
 
 
+def _lock_message(db: Session, message_id: uuid.UUID) -> Message | None:
+    """The message as it is NOW, its row locked until this transaction ends, so the purge
+    (app/quarantine.py) cannot delete its content between our checks and our write."""
+    return db.scalars(
+        select(Message)
+        .where(Message.id == message_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+
+
 def _own_message(db: Session, message_id: str, user: User) -> Message:
     """The caller's own message, or 404: someone else's message is indistinguishable from one that
     does not exist. A purged message is still theirs (their appeal record stays readable)."""
@@ -117,7 +129,9 @@ def appeal_message(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AppealOut:
-    message = _own_message(db, message_id, user)
+    message = _lock_message(db, _own_message(db, message_id, user).id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Message not found")
     if message.purged_at is not None or message.deleted_at is not None:
         raise HTTPException(status_code=409, detail="The 72 hours for an appeal have passed")
     if message.status not in ("held", "blocked") or message.quarantine_until is None:
@@ -186,10 +200,15 @@ async def resolve(
         raise HTTPException(status_code=404, detail="Appeal not found")
     if appeal.status != "open":
         raise HTTPException(status_code=409, detail="This appeal has already been resolved")
-    message = get_message_by_id(db, appeal.message_id)
+    # Message before appeal, the same order everywhere, so two writers cannot deadlock.
+    message = _lock_message(db, appeal.message_id)
     latest = latest_moderation_event(db, appeal.message_id) if message is not None else None
     if message is None or latest is None:
         raise HTTPException(status_code=409, detail="Message has no moderation history to review")
+    if message.purged_at is not None or message.deleted_at is not None:
+        raise HTTPException(
+            status_code=409, detail="The message's content was deleted; there is nothing to decide"
+        )
     if message.status not in ("held", "blocked"):
         raise HTTPException(
             status_code=409, detail=f"Message is {message.status!r}; there is nothing to decide"
