@@ -1,6 +1,7 @@
 """My data (contracts/chat/mydata.py): the export, asking to be erased, and the admin's queue.
 
     GET    /me/export                           everything held about the signed-in person
+    GET    /me/export/archive                   the same as a zip, with their voice recordings
     POST   /me/erasure-request                  ask (one at a time)
     GET    /me/erasure-request                  their latest
     DELETE /me/erasure-request                  withdraw it while it is pending
@@ -14,11 +15,16 @@ audio files are removed after the commit.
 
 from __future__ import annotations
 
+import tempfile
 import uuid
+import zipfile
+from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import anyio
 from contracts.chat.mydata import (
+    EXPORT_ARCHIVE_NAME,
+    EXPORT_DATA_FILE,
     ErasureDecideIn,
     ErasureDecideOut,
     ErasureQueueItem,
@@ -35,9 +41,11 @@ from contracts.chat.mydata import (
     ExportQuestion,
     ExportSuggestion,
     MyDataExport,
+    recording_name,
 )
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from fastapi.responses import StreamingResponse
+from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -48,10 +56,22 @@ from app.cursors import decode_cursor, encode_cursor
 from app.db.admin_actions import record_admin_action
 from app.db.base import get_db
 from app.db.karaoke import KaraokeSuggestion
-from app.db.models import Appeal, Circle, Consent, ErasureRequest, Membership, Message
+from app.db.models import (
+    Appeal,
+    Circle,
+    Consent,
+    ErasureRequest,
+    MediaObject,
+    Membership,
+    Message,
+    MessageRendering,
+    ThoughtRendering,
+)
 from app.db.models import User as DbUser
+from app.db.satsang import SatsangReminderRendering
 from app.db.satsang_questions import Question
 from app.erasure import CannotErase, delete_files, erase_user, impact
+from app.media_storage import get_media_storage
 from app.messages import _parse_uuid
 from app.models import User
 from app.users import _out as settings_out
@@ -262,6 +282,62 @@ def export_my_data(
 
 
 # --- the admin -----------------------------------------------------------------------------------
+
+
+# The archive is kept in memory up to this size, and in a temporary file beyond it.
+_ARCHIVE_IN_MEMORY = 10 * 1024 * 1024
+_CHUNK = 64 * 1024
+
+
+def _recordings(db: Session, user_id: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
+    """(id, format) of the audio the person recorded. A spoken translation is stored under the
+    message's author too, but it is a machine's voice made for a reader, not their recording."""
+    spoken = [
+        exists().where(table.audio_media_object_id == MediaObject.id)
+        for table in (MessageRendering, ThoughtRendering, SatsangReminderRendering)
+    ]
+    rows = db.execute(
+        select(MediaObject.id, MediaObject.format)
+        .where(MediaObject.author_id == user_id, *(~used for used in spoken))
+        .order_by(MediaObject.id)
+    )
+    return [(row.id, row.format) for row in rows]
+
+
+def _chunks(file) -> Iterator[bytes]:
+    with file:
+        while chunk := file.read(_CHUNK):
+            yield chunk
+
+
+@router.get("/me/export/archive", response_class=StreamingResponse)
+def export_archive(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> StreamingResponse:
+    """What the person downloads: the JSON of `GET /me/export` and their recordings, in one zip."""
+    data = export_my_data(user, db)
+    recordings = _recordings(db, data.profile.id)
+    db.commit()  # reading many files can outlast the database's idle limit
+    storage = get_media_storage()
+    file = tempfile.SpooledTemporaryFile(max_size=_ARCHIVE_IN_MEMORY)  # noqa: SIM115 - _chunks closes it
+    with zipfile.ZipFile(file, "w") as archive:
+        archive.writestr(
+            EXPORT_DATA_FILE, data.model_dump_json(indent=2), compress_type=zipfile.ZIP_DEFLATED
+        )
+        for media_id, audio_format in recordings:  # audio is already compressed: stored as it is
+            audio = storage.get(str(media_id))
+            if audio is not None:
+                archive.writestr(recording_name(media_id, audio_format), audio)
+    size = file.tell()
+    file.seek(0)
+    return StreamingResponse(
+        _chunks(file),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{EXPORT_ARCHIVE_NAME}"',
+            "Content-Length": str(size),
+        },
+    )
 
 
 @admin_router.get("", response_model=ErasureQueueOut)
