@@ -119,7 +119,13 @@ def set_an_elder_up(
     db: Session = Depends(get_db),
 ) -> FamilySetupOut:
     setter_id = _uuid(user.id)
-    if user.role not in _SETTERS or setter_id is None:
+    # The role is the DATABASE's (`users.role`, which only an admin sets), not the caller's wire role:
+    # in legacy sign-in mode (the elder app's own, where a person's id is their token) app/auth.py
+    # builds every caller as an "elder" whatever their row says, so the wire role would refuse every
+    # moderator who uses the elder app. NOTE the limit: in that mode this check is exactly as strong as
+    # the secrecy of the moderator's id (see OPEN_QUESTIONS 57); in `jwt` mode it is a real check.
+    row = db.get(DbUser, setter_id) if setter_id is not None else None
+    if row is None or row.role not in _SETTERS:
         raise HTTPException(
             status_code=403, detail="Only a moderator or an admin may set someone up."
         )

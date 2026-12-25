@@ -911,7 +911,14 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     `member`; at least one of them is a `group` circle (or the elder would see nobody); 5 setups per
     person per day (from configuration); 429 above that. **Later, not in this PR:** an admin-granted
     flag so ordinary family members can do it (needs a `users` column and a console toggle).
-    **Owner:** M2; **date:** 2026-12-25.
+    **How strong the check is (found when the screens were written):** the route reads the role from
+    the `users` row, not from the caller's wire role, because in legacy sign-in mode (the elder app's
+    own: a person's id is their token) `app/auth.py` builds EVERY caller as an `elder`, so the wire role
+    would refuse every moderator who uses the elder app. In that mode the check is therefore exactly as
+    strong as the secrecy of the moderator's id, and ids are not secret (`GET /people`, circle members
+    and message authors all show them): anyone who has a moderator's id can set elders up as them. It
+    becomes a real check only under `AUTH_MODE=jwt`, which the elder app cannot use until its sign-in
+    keeps the signed token (`pages/claim.py` stores only the id). **Owner:** M2; **date:** 2026-12-25.
 
 58. **The photo is optional and uploaded after the account exists**
     (`PUT /onboarding/family/{id}/photo`), so a failed upload never loses the setup. It needs
