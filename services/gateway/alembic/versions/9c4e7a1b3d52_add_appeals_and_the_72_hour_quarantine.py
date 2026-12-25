@@ -82,6 +82,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # A purged message has neither text nor media, which the old constraint refuses, and there is
+    # nothing left to put back. Say so before changing anything, not halfway through.
+    purged = op.get_bind().scalar(
+        sa.text("SELECT count(*) FROM messages WHERE purged_at IS NOT NULL")
+    )
+    if purged:
+        raise RuntimeError(
+            f"Cannot downgrade: {purged} message(s) had their content deleted by the 72-hour "
+            "purge, and the older schema does not allow a message with no content. Restore from a "
+            "backup taken before the first purge, or stay on this version."
+        )
     op.drop_index("ix_appeals_open_by_age", "appeals")
     op.drop_table("appeals")
     op.drop_index("ix_messages_quarantine_until", "messages")
