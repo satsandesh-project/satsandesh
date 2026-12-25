@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.db.base import check_database_connection
 from app.digest import router as digest_router
 from app.exemplars import router as exemplars_router
+from app.family import router as family_router
 from app.jobs import register_handler, run_worker_loop, worker_id
 from app.karaoke import router as karaoke_router
 from app.media import router as media_router
@@ -130,6 +131,7 @@ app.include_router(satsang_questions_router)
 app.include_router(exemplars_router)
 app.include_router(metrics_router)
 app.include_router(digest_router)
+app.include_router(family_router)
 
 
 @app.get("/health")
