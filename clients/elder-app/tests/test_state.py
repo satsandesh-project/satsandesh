@@ -215,7 +215,7 @@ def test_join_circle_includes_a_settings_save_so_the_picked_language_persists():
     events = state.join_circle()
 
     assert events is not None
-    assert len(events) == 3  # save name, connect_chat, save_settings
+    assert len(events) == 4  # save name, connect_chat, check_consent, save_settings
     assert state.joined is True
     assert state.my_display_name == "Test Elder"
 
