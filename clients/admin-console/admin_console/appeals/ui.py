@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import uuid
-from datetime import timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import reflex as rx
 
@@ -48,6 +48,10 @@ class AppealRow:
 def _to_row(item) -> AppealRow:
     message, appeal, event = item.message, item.appeal, item.message.latest_event
     left, urgent = time_left(item.quarantine_until)
+    if item.quarantine_until <= datetime.now(UTC):
+        # Every appeal here is open, and an open appeal stops the purge: past the 72 hours the
+        # original is still there, so "the 72 hours are over" would read as already deleted.
+        left, urgent = "kept while this appeal is open", False
     return AppealRow(
         id=str(appeal.id),
         appellant=appeal.appellant_display_name,

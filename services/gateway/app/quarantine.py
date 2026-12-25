@@ -37,29 +37,60 @@ logger = logging.getLogger(__name__)
 _SYSTEM_POLICY_VERSION = "system@quarantine"
 
 
+def _has_open_appeal():
+    return exists().where(Appeal.message_id == Message.id, Appeal.status == "open")
+
+
+def _purgeable(now: datetime) -> tuple:
+    """What makes a message's content due for deletion. Used to find candidates AND, again, inside
+    the transaction that deletes one, because the world moves between the two."""
+    return (
+        Message.status.in_(("held", "blocked")),
+        Message.quarantine_until.is_not(None),
+        Message.quarantine_until <= now,
+        Message.purged_at.is_(None),
+    )
+
+
 def find_quarantine_expired(session: Session, *, now: datetime, limit: int = 200) -> list[Message]:
     """Held or blocked messages past their quarantine, not yet purged, with no open appeal."""
-    open_appeal = exists().where(Appeal.message_id == Message.id, Appeal.status == "open")
     return list(
         session.scalars(
             select(Message)
-            .where(
-                Message.status.in_(("held", "blocked")),
-                Message.quarantine_until.is_not(None),
-                Message.quarantine_until <= now,
-                Message.purged_at.is_(None),
-                ~open_appeal,
-            )
+            .where(*_purgeable(now), ~_has_open_appeal())
             .order_by(Message.quarantine_until)
             .limit(limit)
         )
     )
 
 
+def _lock_if_still_due(session: Session, message_id: uuid.UUID, now: datetime) -> Message | None:
+    """Lock the message row and check again that it is still due; None leaves it alone.
+
+    A moderator may have released it, or its author appealed, since it was found. The row lock
+    stops both until this transaction ends: a release or an appeal that is already under way holds
+    the row, so it is skipped now and looked at again at the next sweep. The open-appeal question is
+    asked AFTER the lock, in its own statement, so it sees an appeal committed a moment ago."""
+    message = session.scalars(
+        select(Message)
+        .where(Message.id == message_id, *_purgeable(now))
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+    if message is None:
+        return None
+    if session.scalar(
+        select(exists().where(Appeal.message_id == message_id, Appeal.status == "open"))
+    ):
+        return None
+    return message
+
+
 def _purge_one(session: Session, message: Message, now: datetime) -> list[uuid.UUID]:
     """Delete one message's content and return the media ids whose BYTES the caller must remove
     after the commit (bytes after rows would leave a row pointing at nothing if the commit failed;
-    rows first means the worst case is an orphaned file, which wastes disk and nothing else)."""
+    rows first means the worst case is an orphaned file, which wastes disk and nothing else). The
+    caller holds the row's lock (`_lock_if_still_due`)."""
     renderings = session.execute(
         select(MessageRendering.audio_media_object_id).where(
             MessageRendering.message_id == message.id,
@@ -110,9 +141,14 @@ def purge_expired_quarantine(*, now: datetime | None = None, limit: int = 200) -
     storage = get_media_storage()
     purged: list[str] = []
     with SessionLocal() as session:
-        for message in find_quarantine_expired(session, now=now, limit=limit):
-            message_id = str(message.id)
+        due = [message.id for message in find_quarantine_expired(session, now=now, limit=limit)]
+        for candidate in due:
+            message_id = str(candidate)
             try:
+                message = _lock_if_still_due(session, candidate, now)
+                if message is None:
+                    session.rollback()
+                    continue
                 media_ids = _purge_one(session, message, now)
                 session.commit()
             except Exception:
