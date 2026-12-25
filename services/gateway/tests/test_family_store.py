@@ -23,6 +23,7 @@ from app.db import family as family_store
 from app.db.claims import CLAIM_TTL, MemberClaim, hash_code, redeem_claim
 from app.db.family import (
     ClaimUnavailable,
+    DailyLimitReached,
     FamilySetup,
     NoGroupCircle,
     NotYourCircle,
@@ -415,6 +416,32 @@ def test_a_redemption_waiting_on_a_renewal_loses_because_the_code_changed(db_ses
 
     assert outcome["value"] is None, "the old code no longer opens anything"
     assert redeem_claim(db_session, new_code) == first.elder_id
+
+
+def test_the_daily_limit_stops_a_new_elder_but_never_a_retry(db_session):
+    setter = _user(db_session)
+    circle = _circle(db_session, setter, members=[setter])
+    first_id = uuid.uuid4()
+    _setup(db_session, setter, [circle], request_id=first_id, daily_limit=2)
+    _setup(db_session, setter, [circle], daily_limit=2)
+    db_session.commit()
+    before = _count(db_session, DbUser)
+
+    with pytest.raises(DailyLimitReached):
+        _setup(db_session, setter, [circle], daily_limit=2)
+    assert _count(db_session, DbUser) == before
+
+    again = _setup(db_session, setter, [circle], request_id=first_id, daily_limit=2)
+    assert again.created is False, "a double tap is not a third person"
+
+
+def test_a_setup_older_than_a_day_does_not_count_against_the_limit(db_session):
+    setter = _user(db_session)
+    circle = _circle(db_session, setter, members=[setter])
+    long_ago = datetime.now(UTC) - timedelta(days=1, minutes=1)
+    _setup(db_session, setter, [circle], now=long_ago, daily_limit=1)
+    db_session.commit()
+    assert _setup(db_session, setter, [circle], daily_limit=1).created is True
 
 
 # --- the daily limit's count, and what deleting people does -------------------------------------
