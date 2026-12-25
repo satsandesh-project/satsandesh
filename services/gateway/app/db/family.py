@@ -28,7 +28,7 @@ import secrets
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy import func, select, update
@@ -83,6 +83,10 @@ class NotYourCircle(SetupRefused):
 
 class NoGroupCircle(SetupRefused):
     """Every circle named is an announcement circle: the elder would see nobody."""
+
+
+class DailyLimitReached(SetupRefused):
+    """This person has already set up as many people as the daily limit allows."""
 
 
 class ClaimUnavailable(Exception):
@@ -164,11 +168,15 @@ def create_setup(
     circle_ids: Sequence[uuid.UUID],
     photo_consent: bool,
     now: datetime | None = None,
+    daily_limit: int | None = None,
 ) -> SetupResult:
     """Make the elder, or, for a request id this person already used, renew that elder's code.
 
-    Raises NotYourCircle or NoGroupCircle (nothing stored), or ClaimUnavailable when a retry finds
-    the elder already signed in. The caller commits (or rolls back)."""
+    Raises NotYourCircle, NoGroupCircle or DailyLimitReached (nothing stored), or ClaimUnavailable
+    when a retry finds the elder already signed in. `daily_limit` counts this person's setups in the
+    last 24 hours; a retry of a request already made is never counted (it makes nobody). The count
+    and the insert are not one atomic step, so two requests racing at the very edge can both pass:
+    a soft limit, which is what it is for. The caller commits (or rolls back)."""
     now = now or datetime.now(UTC)
     circle_ids = list(dict.fromkeys(circle_ids))
 
@@ -176,6 +184,11 @@ def create_setup(
     if existing is not None:
         return _replay(session, existing, now)
     _check_circles(session, set_up_by, circle_ids)
+    if (
+        daily_limit is not None
+        and setups_since(session, set_up_by, now - timedelta(days=1)) >= daily_limit
+    ):
+        raise DailyLimitReached(f"{daily_limit} people in a day is the most")
 
     try:
         with session.begin_nested():  # a failure inside takes its own work back
