@@ -297,3 +297,10 @@ def test_the_review_queue_shows_how_long_a_hold_is_kept():
 def test_the_fixture_queue_rows_carry_the_time_left():
     row = queue._to_row(FixtureQueueSource().fetch_queue().items[0])
     assert row.time_left and isinstance(row.time_urgent, bool)
+
+
+def test_an_open_appeal_past_72_hours_says_the_original_is_kept():
+    item = FixtureAppealSource().fetch_open()[0]
+    old = item.model_copy(update={"quarantine_until": datetime.now(UTC) - timedelta(hours=5)})
+    row = appeals_ui._to_row(old)
+    assert row.left == "kept while this appeal is open" and not row.urgent

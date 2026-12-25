@@ -21,7 +21,7 @@ What the gateway enforces (the mock does the same):
 - resolving is a moderator's or admin's (403 otherwise) and only while the appeal is open (409
   otherwise). `overturned` releases the message exactly as `POST /moderation/messages/{id}/release`
   does (it is delivered); `upheld` leaves it blocked or held as it was and ends the quarantine's
-  wait: the original is purged at `quarantine_until`, or at once if that has passed;
+  wait: the original is purged at `quarantine_until`, or at the next sweep if that has passed;
 - every resolution appends an event to the message's moderation trail, so the trail shows who
   decided and why;
 - the sender is told the outcome in their own language (`outcome_notice`), on the durable record,

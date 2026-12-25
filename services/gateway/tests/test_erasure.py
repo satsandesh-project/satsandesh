@@ -7,10 +7,13 @@ keeps the audit log with the person's name replaced. It is one transaction: it a
 of it does.
 """
 
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
+from contracts.chat.common import AudioFormat
 from contracts.chat.consent import CONSENT_VERSION
 from contracts.chat.mydata import (
     ERASED_DISPLAY_NAME,
@@ -21,8 +24,11 @@ from contracts.chat.mydata import (
 )
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketDisconnect
 
 import app.erasure as erasure_module
+from app.config import get_settings
 from app.db.admin_actions import AdminAction, record_admin_action
 from app.db.base import Base
 from app.db.karaoke import KaraokeSuggestion
@@ -40,11 +46,20 @@ from app.db.models import (
     PushSubscription,
 )
 from app.db.models import User as DbUser
-from app.db.repository import create_media_object, create_message
+from app.db.moderation import record_moderation_event
+from app.db.renderings import set_message_pivot_text, set_message_transcript, upsert_rendering
+from app.db.repository import (
+    create_media_object,
+    create_message,
+    get_visible_messages_since,
+    set_message_status,
+)
 from app.db.satsang import SatsangSession
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
+from app.pipeline import _ingest_rendering_audio
 from app.tokens import issue_token
+from app.ws import manager
 
 NOW = datetime.now(UTC)
 
@@ -487,7 +502,7 @@ def test_the_audit_log_is_append_only_again_straight_after(db_session, admin, wo
     db_session.commit()
 
     erasure_module.erase_user(
-        db_session, world.person.id, now=datetime.now(UTC)
+        db_session, world.person.id, by=admin.id, now=datetime.now(UTC)
     )  # no commit: same transaction
 
     with pytest.raises(DBAPIError):
@@ -591,3 +606,199 @@ def test_every_table_that_points_at_a_person_is_either_erased_or_kept_on_purpose
     assert pointing - decided == set(), "decide what erasing a person does to these tables"
     assert decided - pointing == set(), "these are listed but no longer point at users"
     assert not set(erasure_module.ERASED_TABLES) & set(erasure_module.KEPT_TABLES)
+
+
+# --- what was still open or in flight when they were erased (review of #275) -------------------
+
+
+def _held_message_under_appeal(db_session, world):
+    message = create_message(
+        db_session,
+        author_id=world.person.id,
+        target_type="user",
+        target_user_id=world.other.id,
+        kind="text",
+        text="held words",
+        client_msg_id=uuid.uuid4(),
+    )
+    db_session.commit()
+    record_moderation_event(
+        db_session,
+        message_id=message.id,
+        actor_kind="classifier",
+        label="D_DISPUTATIONAL",
+        action="HOLD",
+        rationale="Mock.",
+        policy_version="policy@2026-09-22",
+        confidence=0.9,
+        model_version="qwen",
+    )
+    assert set_message_status(db_session, message.id, new_status="held", expected="pending")
+    appeal = Appeal(message_id=message.id, appellant_id=world.person.id, reason="my own words")
+    db_session.add(appeal)
+    db_session.commit()
+    return message.id, appeal.id
+
+
+def test_an_open_appeal_is_closed_and_the_message_can_never_be_delivered(
+    client, db_session, admin, world
+):
+    message_id, appeal_id = _held_message_under_appeal(db_session, world)
+    moderator = _user(db_session, "Meena", role="moderator")
+
+    _approve(client, admin, world)
+
+    db_session.expire_all()
+    appeal = db_session.get(Appeal, appeal_id)
+    assert appeal.status == "upheld" and appeal.resolved_by == admin.id
+    assert appeal.reason == erasure_module.REMOVED_TEXT
+    url = f"/moderation/appeals/{appeal_id}/resolve"
+    resolved = client.post(url, json={"outcome": "overturned"}, headers=_as(moderator))
+    assert resolved.status_code == 409, resolved.text
+    released = client.post(
+        f"/moderation/messages/{message_id}/release", json={}, headers=_as(moderator)
+    )
+    assert released.status_code == 404, released.text
+    db_session.expire_all()
+    assert db_session.get(Message, message_id).status == "held"
+
+
+def test_the_others_history_has_no_blank_stub(client, db_session, admin, world):
+    """An erased message is not shown at all: not as an empty bubble."""
+    ids = {world.text_message.id, world.voice_message.id}
+    _approve(client, admin, world)
+    db_session.expire_all()
+    seen = get_visible_messages_since(
+        db_session,
+        conversation_id=db_session.get(Message, world.text_message.id).conversation_id,
+        viewer_id=world.other.id,
+    )
+    assert not ids & {m.id for m in seen}
+
+
+def test_an_open_socket_is_closed_when_the_person_is_erased(client, db_session, admin, world):
+    request_id = _ask(client, world.person).json()["id"]
+    mine, theirs = issue_token(world.person.id), issue_token(world.other.id)
+
+    with (
+        client.websocket_connect(f"/ws?token={mine}") as erased,
+        client.websocket_connect(f"/ws?token={theirs}") as neighbour,
+    ):
+        for socket in (erased, neighbour):
+            socket.send_text("not json")  # an error frame back: the socket is registered
+            assert socket.receive_json()["type"] == "error"
+
+        assert _decide(client, admin, request_id).status_code == 200
+
+        assert not manager.is_connected(str(world.person.id))  # first: receiving would hang
+        with pytest.raises(WebSocketDisconnect) as closed:
+            erased.receive_json()
+        assert closed.value.code == 1008
+        neighbour.send_text("not json")
+        assert neighbour.receive_json()["type"] == "error"
+
+
+def test_a_message_in_the_pipeline_gets_nothing_written_back(db_session, admin, world):
+    message = create_message(
+        db_session,
+        author_id=world.person.id,
+        target_type="user",
+        target_user_id=world.other.id,
+        kind="voice",
+        client_msg_id=uuid.uuid4(),
+        original_media_ref=f"media:{world.voice_id}",
+        media_object_id=world.voice_id,
+        media_format="webm_opus",
+        media_duration_ms=4200,
+    )
+    db_session.commit()
+    message_id = message.id
+    erasure_module.erase_user(db_session, world.person.id, by=admin.id, now=datetime.now(UTC))
+    db_session.commit()
+
+    assert not set_message_transcript(db_session, message_id, "what was said", "te")
+    assert not set_message_pivot_text(db_session, message_id, "what was said")
+    assert not upsert_rendering(db_session, message_id=message_id, language="hi", text="translated")
+    db_session.commit()
+    db_session.expire_all()
+    row = db_session.get(Message, message_id)
+    assert row.status == "pending" and row.transcript is None and row.pivot_text_en is None
+    assert db_session.scalar(select(func.count()).select_from(MessageRendering)) == 0
+
+
+def test_erasure_waits_for_a_write_under_way_and_then_deletes_it(db_session, engine, admin, world):
+    message = create_message(
+        db_session,
+        author_id=world.person.id,
+        target_type="user",
+        target_user_id=world.other.id,
+        kind="text",
+        text="still being translated",
+        client_msg_id=uuid.uuid4(),
+    )
+    db_session.commit()
+    message_id, person_id, admin_id = message.id, world.person.id, admin.id
+    db_session.commit()  # no locks of our own left
+
+    def erase():
+        with Session(engine) as session:
+            erasure_module.erase_user(session, person_id, by=admin_id, now=datetime.now(UTC))
+            session.commit()
+
+    with Session(engine) as pipeline:
+        assert upsert_rendering(pipeline, message_id=message_id, language="hi", text="translated")
+        thread = threading.Thread(target=erase)
+        thread.start()
+        thread.join(timeout=1.0)
+        assert thread.is_alive(), "erasure did not wait for the write"
+        # the pipeline's next write in the same transaction, which needs the author's row
+        _voice(pipeline, SimpleNamespace(id=person_id))
+        pipeline.commit()
+    thread.join(timeout=10)
+
+    db_session.expire_all()
+    for table in (MessageRendering, MediaObject):
+        assert db_session.scalar(select(func.count()).select_from(table)) == 0, table
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["UPDATE admin_actions SET details = '{}'", "DELETE FROM admin_actions"],
+)
+def test_outside_an_erasure_the_audit_log_cannot_be_changed(
+    client, db_session, admin, world, statement
+):
+    _approve(client, admin, world)
+    with pytest.raises(DBAPIError):
+        db_session.execute(text(statement))
+    db_session.rollback()
+
+
+def test_no_audio_is_stored_for_a_message_erased_while_it_was_rendered(
+    db_session, admin, world, tmp_path, monkeypatch
+):
+    (tmp_path / "tts.wav").write_bytes(b"spoken translation")
+    monkeypatch.setattr(get_settings(), "AI_RENDER_AUDIO_ROOT", str(tmp_path))
+    message = create_message(
+        db_session,
+        author_id=world.person.id,
+        target_type="user",
+        target_user_id=world.other.id,
+        kind="text",
+        text="being rendered",
+        client_msg_id=uuid.uuid4(),
+    )
+    db_session.commit()
+    result = SimpleNamespace(
+        audio=SimpleNamespace(
+            uri="file:///render/tts.wav", format=AudioFormat.WAV_PCM16, duration_ms=1000
+        )
+    )
+    erasure_module.erase_user(db_session, world.person.id, by=admin.id, now=datetime.now(UTC))
+    db_session.commit()
+    before = db_session.scalar(select(func.count()).select_from(MediaObject))
+
+    stored = _ingest_rendering_audio(db_session, message, result, message_id=message.id)
+
+    assert stored is None
+    assert db_session.scalar(select(func.count()).select_from(MediaObject)) == before == 0

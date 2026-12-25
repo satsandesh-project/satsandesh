@@ -376,11 +376,14 @@ def set_message_status(
 
     The one place a message becomes held or blocked, so also the one place the 72-hour quarantine
     (contracts/chat/appeals.py) starts: `quarantine_until` is set when the new status is `held` or
-    `blocked`, and cleared for any other status (a release, a delivery)."""
+    `blocked`, and cleared for any other status (a release, a delivery).
+
+    A purged message (its content deleted) never changes status again: the purge leaves the status
+    as it was, so without this a release waiting on the row would deliver an empty message."""
     quarantine = func.now() + QUARANTINE if new_status in ("held", "blocked") else None
     result = session.execute(
         update(Message)
-        .where(Message.id == message_id, Message.status == expected)
+        .where(Message.id == message_id, Message.status == expected, Message.purged_at.is_(None))
         .values(status=new_status, quarantine_until=quarantine)
     )
     session.flush()

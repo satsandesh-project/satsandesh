@@ -13,6 +13,13 @@ about 75 KB, against 100 to 500 KB for a recording and well over a megabyte for 
 fake bytes, a truncated upload), a timeout, or a result that is not smaller: each returns None and
 the caller stores the bytes it was given, unchanged.
 
+**The bytes are not trusted.** ffmpeg is told which container to read (the declared format), so it
+does not pick a decoder by looking at the content, and may open only local files. At most
+`MAX_PARALLEL` ffmpeg processes run at once, so a burst of uploads does not take the whole machine;
+a note that cannot get a turn within `TURN_WAIT_SECONDS` is stored as uploaded. Waiting and
+running together stay under the 30 seconds the database lets a transaction sit idle (app/db/base.py),
+because the render path compresses inside one.
+
 The container is kept where the AI pipeline expects it: a WebM stays a WebM and an Ogg stays an Ogg
 (`app/ai_audio.py` maps those), WAV and MP3 recordings become Ogg Opus, and a rendering becomes a
 WebM so a browser plays it the way it plays the recorder's output.
@@ -24,6 +31,7 @@ import logging
 import shutil
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -45,6 +53,11 @@ _UPLOAD_TARGET = {
 # Re-encode Opus only to save at least a tenth.
 _WORTH_IT = 0.9
 _INPUT_SUFFIX = {"webm_opus": ".webm", "ogg_opus": ".ogg", "wav_pcm16": ".wav", "mp3": ".mp3"}
+# ffmpeg's demuxer for each declared format: what it reads is what the upload said it is.
+_DEMUXER = {"webm_opus": "matroska", "ogg_opus": "ogg", "wav_pcm16": "wav", "mp3": "mp3"}
+MAX_PARALLEL = 2
+TURN_WAIT_SECONDS = 5.0
+_turns = threading.BoundedSemaphore(MAX_PARALLEL)
 
 
 @dataclass(frozen=True)
@@ -78,12 +91,16 @@ def compress_voice(
         result = Path(work) / f"out{extension}"
         source.write_bytes(data)
         command = [
-            ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(source),
+            ffmpeg, "-nostdin", "-v", "error", "-y",
+            "-protocol_whitelist", "file", "-f", _DEMUXER[source_format], "-i", str(source),
             "-vn", "-ac", "1", "-ar", "16000",
             "-c:a", "libopus", "-b:a", f"{settings.VOICE_BITRATE_KBPS}k",
             "-vbr", "constrained", "-application", "voip",
             "-f", muxer, str(result),
         ]  # fmt: skip
+        if not _turns.acquire(timeout=TURN_WAIT_SECONDS):
+            logger.warning("voice compression is busy: storing as uploaded")
+            return None
         try:
             done = subprocess.run(
                 command,
@@ -94,6 +111,8 @@ def compress_voice(
         except (subprocess.TimeoutExpired, OSError) as exc:
             logger.warning("voice compression did not run (%s): storing as uploaded", exc)
             return None
+        finally:
+            _turns.release()
         if done.returncode != 0 or not result.is_file():
             return None
         smaller = result.read_bytes()

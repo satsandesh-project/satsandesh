@@ -10,6 +10,11 @@ refuses UPDATE, DELETE and TRUNCATE. The one deliberate purge path is a
 transaction-local `SET LOCAL app.allow_audit_purge = 'on'` (erasing a person's
 data on request; the test fixtures' cleanup). UPDATE is refused even then.
 
+**The one sanctioned rewrite** is `app/erasure.py::_pseudonymise_audit`: when an admin approves a
+person's erasure, a row naming them is deleted and written again, same id and time, with the name
+replaced, inside that window, which is closed again at once. Nothing else in the application may
+open it.
+
 `action` mirrors `contracts/chat/admin_org.py::AdminActionKind`; `details` is
 free-form JSON for the contract's `AdminActionOut.details` and must never hold a
 token or other secret. `target_id` is null only for `target_type='all_circles'`.
