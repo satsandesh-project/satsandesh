@@ -537,3 +537,17 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** 42 new tests (the browser scripts run under Node, and the pages' state); 16 deliberate breaks (the check never sends anyone, or blocks someone who agreed, the voice fetched on load, no sign-in sent with the voice, no version sent, a stale version taken as agreed, a double tap sending twice, a 401 never read as erased, asking without the second press, asking while one waits, the mark never set, the identity kept, the reason not trimmed, a new or a returning person not checked) each failed a test; the whole elder suite passes (672); and I used the real pages in the browser against the chat mock: the gate sent a named person who had not agreed to `/consent`, Listen fetched the voice, Agree recorded the agreement, an erasure request went "waiting", and after an admin approved it the page said the data was erased and the phone's identity was gone. **Not verified:** the voice actually playing out loud (the browser pane has no speakers; the test only checks the file was fetched and `play()` called), the real gateway and render service (only the mock), a real phone, and the download file opening on one. Telugu and Hindi sentences unread by a native speaker.
 
 **Where it ran:** local
+
+## 2026-12-25 — Fixes from Veerendra's review of the appeals, low-bandwidth and consent PRs
+
+**Asked for:** fix what the review of #265, #266, #268 and #275 found in my own work.
+
+**Produced:** the 72-hour purge now locks and re-checks each message, a purged message can never change status, and the downgrade says why it cannot run. The console says an open appeal keeps the original. ffmpeg reads only the declared container, at most two run at once, and waiting cannot outlast the database's idle limit. Erasure closes open appeals and WebSockets, and the audit-log exception is written down.
+
+**Found along the way (my own bugs, not in the review):** a release waiting on a purged message would have delivered it empty; a message still in the pipeline could get its transcript, translation or spoken audio written back after its author was erased; and my own ffmpeg queue could have failed an upload.
+
+**Chose:** merged each fix forward up the stacked branches, no rebase. The pipeline holds the author's row while it writes, which erasure takes first, so one of them always waits.
+
+**Verified by:** new tests for each fix, each fix deliberately broken to see a test fail; gateway, console and elder suites at the top of the stack (only the job-queue tests this laptop fails at random). **Not verified:** a staging run, the server image build, and transcription accuracy on the 20 kbps copy.
+
+**Where it ran:** local
