@@ -67,6 +67,9 @@ from app.models import User
 from app.push import maybe_push_for_message
 from app.tokens import looks_like_jwt
 
+# What a moderator or admin is told when the appeal is about their own message.
+OWN_APPEAL = "You cannot decide your own appeal"
+
 router = APIRouter(prefix="/moderation", tags=["moderation"])
 
 
@@ -209,6 +212,11 @@ async def _decide(
     message = get_message_by_id(db, message_uuid)
     if message is None or message.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Message not found")
+    # Releasing or blocking their own appealed message would be deciding their own appeal.
+    if message.author_id == moderator.id:
+        appeal = get_appeal_for_message(db, message_uuid)
+        if appeal is not None and appeal.status == "open":
+            raise HTTPException(status_code=403, detail=OWN_APPEAL)
 
     # A release may reverse an earlier block; a block applies only to a
     # message still waiting for review.

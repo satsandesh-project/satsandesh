@@ -7,8 +7,10 @@ keeps the audit log with the person's name replaced. It is one transaction: it a
 of it does.
 """
 
+import io
 import threading
 import uuid
+import zipfile
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -17,10 +19,13 @@ from contracts.chat.common import AudioFormat
 from contracts.chat.consent import CONSENT_VERSION
 from contracts.chat.mydata import (
     ERASED_DISPLAY_NAME,
+    EXPORT_ARCHIVE_NAME,
+    EXPORT_DATA_FILE,
     ErasureDecideOut,
     ErasureQueueOut,
     ErasureRequestOut,
     MyDataExport,
+    recording_name,
 )
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
@@ -802,3 +807,42 @@ def test_no_audio_is_stored_for_a_message_erased_while_it_was_rendered(
 
     assert stored is None
     assert db_session.scalar(select(func.count()).select_from(MediaObject)) == before == 0
+
+
+def _archive(client, user) -> tuple[MyDataExport, dict[str, bytes]]:
+    resp = client.get("/me/export/archive", headers=_as(user))
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-type"] == "application/zip"
+    assert EXPORT_ARCHIVE_NAME in resp.headers["content-disposition"]
+    assert int(resp.headers["content-length"]) == len(resp.content)
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    return MyDataExport.model_validate_json(files.pop(EXPORT_DATA_FILE)), files
+
+
+def test_the_archive_has_their_recordings_and_nobody_elses(client, db_session, world):
+    """The world has their voice note and a spoken translation of their typed message."""
+    theirs = _voice(db_session, world.other, payload=b"ravi speaking")
+    unsent = _voice(db_session, world.person, payload=b"recorded, never sent")
+    db_session.commit()
+
+    data, files = _archive(client, world.person)
+
+    assert files == {
+        recording_name(world.voice_id, "webm_opus"): b"the voice note",
+        recording_name(unsent.id, "webm_opus"): b"recorded, never sent",
+    }
+    assert data.profile.id == world.person.id
+    assert world.voice_id in {m.media_id for m in data.messages}  # the JSON names the file
+    assert theirs.id not in {m.media_id for m in data.messages}
+
+
+def test_a_recording_no_longer_stored_is_left_out_not_an_error(client, db_session, world):
+    get_media_storage().delete(str(world.voice_id))
+    data, files = _archive(client, world.person)
+    assert files == {}
+    assert world.voice_id in {m.media_id for m in data.messages}
+
+
+def test_the_archive_needs_a_sign_in(client):
+    assert client.get("/me/export/archive").status_code in (401, 403)

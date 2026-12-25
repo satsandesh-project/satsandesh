@@ -593,6 +593,10 @@ def _decide(
     message = _find_message(message_id)
     if message is None:
         raise HTTPException(status_code=404, detail="Message not found")
+    appeal = _appeals.get(message_id)
+    if appeal is not None and appeal.status is AppealStatus.OPEN:
+        if _as_uuid(message.author_id) == moderator_id:
+            raise HTTPException(status_code=403, detail="You cannot decide your own appeal")
     # A release may reverse an earlier block; a block applies only to a message still waiting.
     allowed = (
         (MessageStatus.HELD, MessageStatus.BLOCKED)
@@ -778,6 +782,8 @@ async def resolve_appeal(
     if found is None:
         raise HTTPException(status_code=404, detail="Appeal not found")
     record = _appeals[found]
+    if record.appellant_id == moderator_id:
+        raise HTTPException(status_code=403, detail="You cannot decide your own appeal")
     if record.status is not AppealStatus.OPEN:
         raise HTTPException(status_code=409, detail="This appeal has already been resolved")
     message = _find_message(found)
