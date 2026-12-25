@@ -331,6 +331,18 @@ def test_a_wrong_missing_or_unknown_key_all_answer_the_same_404(client) -> None:
     assert len({r.text for r in bad}) == 1, "the three refusals read the same"
 
 
+def test_my_own_photo_can_be_read_back(client) -> None:
+    assert client.get("/me/photo", headers=PLAIN).status_code == 404
+    put = PhotoOut.model_validate(client.put("/me/photo", headers=PLAIN, content=JPEG).json())
+    got = client.get("/me/photo", headers=PLAIN)
+    assert got.status_code == 200
+    again = PhotoOut.model_validate(got.json())
+    assert again.photo_url == put.photo_url and client.get(again.photo_url).status_code == 200
+    assert client.get("/me/photo", headers={"X-Mock-User-Id": "someone-else"}).status_code == 404
+    client.delete("/me/photo", headers=PLAIN)
+    assert client.get("/me/photo", headers=PLAIN).status_code == 404
+
+
 def test_my_own_photo_can_be_set_replaced_and_removed(client) -> None:
     first = PhotoOut.model_validate(client.put("/me/photo", headers=PLAIN, content=JPEG).json())
     second = PhotoOut.model_validate(client.put("/me/photo", headers=PLAIN, content=PNG).json())
@@ -420,6 +432,7 @@ def test_the_mock_has_exactly_the_routes_the_contract_names(client) -> None:
         ("POST", "/onboarding/family/{elder_id}/claim"),
         ("GET", "/people"),
         ("GET", "/people/photo/{photo_id}"),
+        ("GET", "/me/photo"),
         ("PUT", "/me/photo"),
         ("DELETE", "/me/photo"),
     ):

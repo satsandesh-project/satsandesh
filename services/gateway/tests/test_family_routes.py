@@ -539,6 +539,18 @@ def test_my_own_photo_can_be_set_replaced_and_removed_at_any_time(client, db_ses
     assert client.delete("/me/photo", headers=_as(mod)).status_code == 204
 
 
+def test_my_own_photo_can_be_read_back_and_is_404_when_there_is_none(client, mod):
+    assert client.get("/me/photo", headers=_as(mod)).status_code == 404
+    put = PhotoOut.model_validate(client.put("/me/photo", headers=_as(mod), content=_jpeg()).json())
+    got = client.get("/me/photo", headers=_as(mod))
+    assert got.status_code == 200
+    assert PhotoOut.model_validate(got.json()).photo_url == put.photo_url
+    assert client.get(put.photo_url).status_code == 200
+    assert client.get("/me/photo").status_code in (401, 403)
+    client.delete("/me/photo", headers=_as(mod))
+    assert client.get("/me/photo", headers=_as(mod)).status_code == 404
+
+
 def test_my_photo_needs_sign_in_and_a_real_picture_within_the_cap(client, mod):
     assert client.put("/me/photo", content=_jpeg()).status_code in (401, 403)
     assert client.delete("/me/photo").status_code in (401, 403)
