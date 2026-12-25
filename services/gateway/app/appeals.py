@@ -63,7 +63,7 @@ from app.db.moderation import latest_moderation_event, record_moderation_event
 from app.db.repository import get_message_by_id, set_message_status
 from app.messages import _parse_uuid
 from app.models import User
-from app.moderation import announce_release, require_moderator, to_queue_item
+from app.moderation import OWN_APPEAL, announce_release, require_moderator, to_queue_item
 
 router = APIRouter(tags=["appeals"])
 console_router = APIRouter(prefix="/moderation/appeals", tags=["appeals"])
@@ -198,6 +198,8 @@ async def resolve(
     appeal = get_appeal(db, _parse_uuid(appeal_id, field="appeal_id"))
     if appeal is None:
         raise HTTPException(status_code=404, detail="Appeal not found")
+    if appeal.appellant_id == moderator.id:
+        raise HTTPException(status_code=403, detail=OWN_APPEAL)
     if appeal.status != "open":
         raise HTTPException(status_code=409, detail="This appeal has already been resolved")
     # Message before appeal, the same order everywhere, so two writers cannot deadlock.
