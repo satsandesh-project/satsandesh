@@ -143,7 +143,7 @@ class GatewayOrgSource:
         if status == 403:
             raise SourceError(
                 "This account is not an admin on that gateway (403), so it cannot "
-                "manage members, circles or announcements."
+                "manage members, circles, announcements or erasure requests."
             )
         if status >= 500:
             raise SourceError(
