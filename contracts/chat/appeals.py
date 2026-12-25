@@ -22,6 +22,10 @@ What the gateway enforces (the mock does the same):
   otherwise). `overturned` releases the message exactly as `POST /moderation/messages/{id}/release`
   does (it is delivered); `upheld` leaves it blocked or held as it was and ends the quarantine's
   wait: the original is purged at `quarantine_until`, or at the next sweep if that has passed;
+- nobody decides their own appeal: a moderator or admin gets 403 for resolving it, and for
+  releasing or blocking their own message while its appeal is open;
+- the 72 hours start at each hold or block, so a held message that is later blocked gets the full
+  72 hours again;
 - every resolution appends an event to the message's moderation trail, so the trail shows who
   decided and why;
 - the sender is told the outcome in their own language (`outcome_notice`), on the durable record,
