@@ -133,7 +133,7 @@ def list_people(x_mock_user_id: str = Header(default="mock-user-1")) -> PeopleLi
 @router.get("/people/photo/{photo_id}")
 def get_photo(photo_id: str, key: str = Query(default="")) -> Response:
     if not _key_is_good(photo_id, key):
-        raise HTTPException(status_code=403, detail="This link is not valid, or has expired")
+        raise HTTPException(status_code=404, detail="No such photo")
     data = _photos.get(photo_id)
     if data is None:
         raise HTTPException(status_code=404, detail="No such photo")

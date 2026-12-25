@@ -916,7 +916,8 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
 58. **The photo is optional and uploaded after the account exists**
     (`PUT /onboarding/family/{id}/photo`), so a failed upload never loses the setup. It needs
     `photo_consent: true` at setup (else 409). Only the person who made the setup may upload (404 for
-    anyone else). The upload cap, 10 MB (`MAX_PHOTO_UPLOAD_BYTES`), is M2's choice, not a requirement.
+    anyone else). The upload cap is 2 MB (`MAX_PHOTO_UPLOAD_BYTES`; the elder app shrinks a photo to at most 1024 px
+    before sending it).
     **Owner:** M2.
 
 59. **Who sees a name or photo through these routes:** yourself; people who share a GROUP circle with
@@ -935,7 +936,7 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     `<img>` tag cannot send a Bearer token. The key is an HMAC under `JWT_SECRET` with its own
     `photo:` prefix, and its expiry is rounded to a day so the same photo has the same link all day
     and the browser can cache it. The query parameter is named `key` because the open log-redaction PR
-    (#269) hides that name. A wrong, missing or expired key is a 403. A renewal (`.../claim`) replaces
+    (#269) hides that name. A wrong, missing, expired or unknown key all answer the same 404. A renewal (`.../claim`) replaces
     an unused, unexpired code and does NOT extend it; once the elder has signed in or the code has
     expired the answer is 409 "ask an admin", so a family member cannot mint a way into an account
     later. **Owner:** M2; **date:** 2026-12-25.

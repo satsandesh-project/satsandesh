@@ -124,11 +124,11 @@ def _renew(setup: _Setup) -> tuple[str, datetime]:
 def set_an_elder_up(
     body: FamilySetupIn, response: Response, caller: str = Depends(_may_set_up)
 ) -> FamilySetupOut:
-    # The circles first: an unknown one is a 404, one the caller is not in a 403, and
-    # nothing is made until every check has passed.
+    # The circles first: one that does not exist and one the caller is not in are the same 403
+    # (the route must not reveal which circles exist); nothing is made until every check passes.
     for circle_id in body.circle_ids:
         if circle_id not in mock_app._circles:
-            raise HTTPException(status_code=404, detail="Circle not found")
+            raise HTTPException(status_code=403, detail="Not a member of this circle")
     for circle_id in body.circle_ids:
         if not any(m.user_id == caller for m in mock_app._memberships.get(circle_id, [])):
             raise HTTPException(status_code=403, detail="Not a member of this circle")
