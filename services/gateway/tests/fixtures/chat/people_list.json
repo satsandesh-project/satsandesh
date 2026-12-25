@@ -1,0 +1,15 @@
+{
+  "contract_version": "0.31.0",
+  "items": [
+    {
+      "id": "0190f0f0-0000-7000-8000-0000000000e1",
+      "name": "Lakshmi",
+      "photo_url": "/people/photo/0190f0f0-0000-7000-8000-0000000000f1?key=1798848000.3f9a1c7e2b5d4a60c8e1d2f3"
+    },
+    {
+      "id": "0190f0f0-0000-7000-8000-0000000000e2",
+      "name": "Ravi",
+      "photo_url": null
+    }
+  ]
+}
