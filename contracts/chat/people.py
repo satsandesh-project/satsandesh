@@ -24,8 +24,9 @@ group circle" is not yet a wall. It becomes one when the gateway implements circ
 link whose `key` is the whole authority: no sign-in needed, and no other way to fetch the image.
 The link expires within 48 hours (`PHOTO_LINK_MAX_AGE`); its expiry is rounded to a day, so the
 same photo gets the same link all day and the browser can keep it. **Never save a link in
-localStorage**: ask for `/people` again. A bad, missing or expired key is a 403, and a photo that
-was replaced or removed is a 404.
+localStorage**: ask for `/people` again. A bad, missing, expired or unknown key, and a photo that
+was replaced or removed, all answer the SAME 404, so the route cannot be used to learn which
+photos exist.
 
 **What the photo is.** The caller sends image bytes (any of JPEG, PNG or WebP, decided by what the
 bytes ARE, not by a file name or Content-Type, at most `MAX_PHOTO_UPLOAD_BYTES`); the gateway
@@ -45,7 +46,7 @@ from contracts.chat.common import VersionedModel
 PHOTO_LINK_MAX_AGE = timedelta(hours=48)
 """The longest a signed photo link may stay valid."""
 
-MAX_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_PHOTO_UPLOAD_BYTES = 2 * 1024 * 1024
 """The most bytes a photo upload may have; more is a 413."""
 
 

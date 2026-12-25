@@ -195,7 +195,7 @@ def test_a_photo_link_lives_for_less_than_48_hours() -> None:
 
 
 def test_an_uploaded_photo_may_be_ten_megabytes() -> None:
-    assert MAX_PHOTO_UPLOAD_BYTES == 10 * 1024 * 1024
+    assert MAX_PHOTO_UPLOAD_BYTES == 2 * 1024 * 1024
 
 
 def test_a_person_in_the_list_is_an_id_a_name_and_maybe_a_photo_and_nothing_more() -> None:

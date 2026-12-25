@@ -24,8 +24,10 @@ must be a `group` circle, or the elder would see nobody. At most 5 setups per pe
 - 201 a new elder; 200 the same `client_request_id` from the same person again (a double tap, or a
   retry on a weak network): the SAME elder, never a second one, with a fresh code and the same
   expiry;
-- 403 the caller is not a moderator or admin, or is not a member of one of the circles; 404 an
-  unknown circle; 422 a bad body, or no `group` circle among the circles; 429 over the daily limit;
+- 403 the caller is not a moderator or admin, or is not a member of one of the circles (a circle
+  that does not exist counts as not yours: one answer for both, so the route cannot be used to find
+  out which circles exist); 422 a bad body, a language the pipeline cannot render, an `Origin` the
+  gateway does not trust, or no `group` circle among the circles; 429 over the daily limit;
 - 409 on a retry or on `.../claim` when the elder has already signed in or the code has expired:
   there is no way back in for the family member, so "ask an admin". Without this a family member
   could mint a way into an elder's account at any later time;
