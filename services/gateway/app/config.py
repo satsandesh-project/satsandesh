@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     VOICE_COMPRESS_ENABLED: bool = True
     VOICE_BITRATE_KBPS: int = 20
     FFMPEG_BIN: str = "ffmpeg"
-    VOICE_COMPRESS_TIMEOUT_SECONDS: float = 30.0
+    VOICE_COMPRESS_TIMEOUT_SECONDS: float = 20.0
 
     # Week 6: durable job queue (app/jobs.py, app/db/models.py's Job). All
     # have sane defaults, unlike MEDIA_STORAGE_ROOT above -- getting one of
