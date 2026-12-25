@@ -250,6 +250,17 @@ async def add_the_elders_photo(
     return _photo_out(photos.store_photo(db, setup.elder_id, data))
 
 
+@router.get("/me/photo", response_model=PhotoOut)
+def get_my_photo(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> PhotoOut:
+    """My own photo's current link (a fresh signed one each time), or 404 if I have none. The elder
+    app's /my-photo page needs it: /people never lists the caller."""
+    me = _uuid(user.id)
+    row = db.get(DbUser, me) if me is not None else None
+    if row is None or not row.photo:
+        raise HTTPException(status_code=404, detail=_NOT_FOUND)
+    return _photo_out(row.photo)
+
+
 @router.put("/me/photo", response_model=PhotoOut)
 async def put_my_photo(
     request: Request,

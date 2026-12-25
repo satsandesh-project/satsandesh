@@ -2,6 +2,7 @@
 
     GET    /people                      the signed-in caller                 -> PeopleList
     GET    /people/photo/{photo_id}?key=  a signed link, no Authorization    -> image/jpeg
+    GET    /me/photo                    the signed-in caller                 -> PhotoOut (404: none)
     PUT    /me/photo      image bytes   the signed-in caller                 -> PhotoOut (200)
     DELETE /me/photo                    the signed-in caller                 -> 204
 
