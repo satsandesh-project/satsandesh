@@ -288,6 +288,7 @@ def main() -> None:
             timezone="Asia/Kolkata",
             high_contrast=True,
             font_scale=150,
+            data_saver=True,
             notify_circle=False,
         ),
     )
@@ -301,6 +302,7 @@ def main() -> None:
             quiet_hours_end="07:00:00",
             high_contrast=True,
             font_scale=150,
+            data_saver=True,
             notify_direct=True,
             notify_circle=False,
             notify_announcements=True,

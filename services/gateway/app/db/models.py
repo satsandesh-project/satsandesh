@@ -79,6 +79,8 @@ class User(Base):
     font_scale: Mapped[int] = mapped_column(
         sa.Integer, nullable=False, server_default=sa.text("100")
     )
+    # Low-bandwidth mode (Week 14): the elder app skips pre-downloading audio and shrinks pictures.
+    data_saver: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.false())
     notify_direct: Mapped[bool] = mapped_column(
         sa.Boolean, nullable=False, server_default=sa.true()
     )

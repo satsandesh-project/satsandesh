@@ -61,6 +61,7 @@ from app.db.repository import (
 from app.jobs import PermanentJobError
 from app.media_storage import get_media_storage
 from app.script_check import script_name, script_share
+from app.transcode import compress_voice
 
 logger = logging.getLogger(__name__)
 
@@ -589,6 +590,12 @@ def _ingest_rendering_audio(
     existing = find_media_object(session, author_id=message.author_id, sha256_hex=sha256_hex)
     if existing is not None:
         return existing.id
+    # Week 14: the render service writes a WAV (about 45 KB for each second). A phone on a weak
+    # network is sent a 20 kbps Opus copy instead; the retry key above stays the hash of the file.
+    stored_format = result.audio.format.value
+    compressed = compress_voice(data, stored_format, target="webm_opus")
+    if compressed is not None:
+        data, stored_format = compressed.data, compressed.format
     media_id = uuid.uuid4()
     storage = get_media_storage()
     storage.put(str(media_id), data)
@@ -597,7 +604,7 @@ def _ingest_rendering_audio(
             session,
             media_id=media_id,
             author_id=message.author_id,
-            format=result.audio.format.value,
+            format=stored_format,
             sha256_hex=sha256_hex,
             size_bytes=len(data),
             duration_ms=result.audio.duration_ms,

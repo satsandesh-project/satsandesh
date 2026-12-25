@@ -1,5 +1,6 @@
 {
-  "contract_version": "0.28.0",
+  "contract_version": "0.29.0",
+  "data_saver": true,
   "font_scale": 150,
   "high_contrast": true,
   "notify_announcements": true,

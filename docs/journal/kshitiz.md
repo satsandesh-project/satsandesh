@@ -459,3 +459,17 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** all 613 elder tests, with jsdom installed at the CI's pinned version; a mutation check (breaking a sentence made a test fail); the page opened in a browser at phone width with the box, the typing and the open and answered states. **Not verified:** against the real gateway (not merged), the real elder app (the harness drew the script alone), a screen reader, and native reading of the Telugu and Hindi.
 
 **Where it ran:** local
+
+## 2026-12-24 — Low-bandwidth mode: the gateway (Week 14)
+
+**Asked for:** start Week 14, low-bandwidth mode.
+
+**Produced:** voice is stored as small Opus for everyone (`app/transcode.py`, ffmpeg, mono 20 kbps constrained VBR): the sender's recording on `POST /media`, and the spoken translation the render service makes (a WAV, about 45 KB a second) when the pipeline stores it. A 30-second note is about 75 KB against the plan's 90 KB. If ffmpeg is missing, cannot read the bytes, times out, or saves less than a tenth on Opus that is already small, the bytes are stored as sent. A per-user switch, `users.data_saver` (migration `d8f3a2c6e194`, contract 0.29.0, `GET/PATCH /me/settings`), for the elder app to act on. ffmpeg added to the gateway image and to the CI gateway job.
+
+**Corrected:** my first rule re-encoded Opus that was already small and the test showed a second pass saved only a few bytes while costing quality: it now needs a tenth saved. Two existing tests and the satsang reminder's audio route assumed the render service's audio is a WAV; the route had no content type for WebM and sent `application/octet-stream`.
+
+**Decided differently:** compression is for everyone, not only data-saver users, because the plan's "done when" is a property of the voice note; the switch is for what the phone downloads. Rendering audio goes to WebM, the container the app already plays from its own recorder.
+
+**Verified by:** real ffmpeg on 30 s of audio: 128 kbps WebM to under 90 KB, a WAV to under 90 KB, both decode; the upload route stores and serves the small copy and a retry is still one copy; fake bytes are stored as sent; the whole gateway suite, migration up/down/up, lint. **Not verified:** speech recognition accuracy on 20 kbps audio (no real Telugu recording to compare; needs Guna or Veerendra), the Docker image build, a real phone.
+
+**Where it ran:** local

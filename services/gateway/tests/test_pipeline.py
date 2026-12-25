@@ -10,6 +10,7 @@ the real contracts through the real AiClient.
 Written before app/pipeline.py exists.
 """
 
+import shutil
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -202,12 +203,18 @@ def test_rendering_audio_is_ingested_from_the_shared_directory_by_file_name(
     media = db_session.get(MediaObject, rendering.audio_media_object_id)
     author_id = _msg(db_session, message_id).author_id
     assert media.author_id == author_id, "owned by the message's author"
-    assert media.format == "wav_pcm16"
     # The fake reported a path under /render/output/...; the file was read
     # from AI_RENDER_AUDIO_ROOT by name.
     from app.media_storage import get_media_storage
 
-    assert get_media_storage().get(str(media.id)) == (tmp_path / "render-1-hi.wav").read_bytes()
+    stored = get_media_storage().get(str(media.id))
+    original = (tmp_path / "render-1-hi.wav").read_bytes()
+    if shutil.which("ffmpeg"):
+        # Week 14: the render service's WAV is stored as small Opus (app/transcode.py).
+        assert media.format == "webm_opus" and media.size_bytes == len(stored)
+        assert len(stored) < len(original)
+    else:
+        assert media.format == "wav_pcm16" and stored == original
 
 
 def test_a_voice_note_is_transcribed_first_and_the_transcript_stored(db_session, fake, outbox):
