@@ -165,6 +165,37 @@ def test_an_ordinary_signed_in_person_may_not_even_in_their_own_circle(
     assert _counts(db_session) == before
 
 
+def _as_the_elder_app_does(user, origin=ORIGIN):
+    """The elder app's own sign-in: the person's id IS its token (no signed token), the legacy mode."""
+    return {"Authorization": f"Bearer {user.id}", "Origin": origin}
+
+
+def test_the_elder_app_signs_in_with_its_own_id_and_the_database_role_decides(
+    client, db_session, mod, group
+):
+    """In legacy sign-in mode app/auth.py builds the caller as role "elder" whatever the row says. A
+    moderator using the elder app must still pass: the role is read from `users.role`."""
+    resp = client.post(
+        "/onboarding/family", headers=_as_the_elder_app_does(mod), json=_body([group])
+    )
+    assert resp.status_code == 201, resp.text
+    assert db_session.get(FamilySetup, uuid.UUID(resp.json()["user_id"])).set_up_by == mod.id
+
+
+def test_the_elder_app_with_an_elders_id_is_still_a_403_and_stores_nothing(
+    client, db_session, group
+):
+    plain = _user(db_session, "Plain", "elder")
+    db_session.add(Membership(circle_id=group.id, user_id=plain.id, role="member"))
+    db_session.commit()
+    before = _counts(db_session)
+    resp = client.post(
+        "/onboarding/family", headers=_as_the_elder_app_does(plain), json=_body([group])
+    )
+    assert resp.status_code == 403
+    assert _counts(db_session) == before
+
+
 def test_no_sign_in_is_a_401(client, group):
     resp = client.post("/onboarding/family", headers={"Origin": ORIGIN}, json=_body([group]))
     assert resp.status_code in (401, 403)
