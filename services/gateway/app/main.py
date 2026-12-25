@@ -13,6 +13,7 @@ from app.audio_labels import router as audio_labels_router
 from app.auth import get_current_user
 from app.circles import router as circles_router
 from app.config import get_settings
+from app.consent import router as consent_router
 from app.db.base import check_database_connection
 from app.digest import router as digest_router
 from app.exemplars import router as exemplars_router
@@ -23,6 +24,8 @@ from app.messages import router as messages_router
 from app.metrics import router as metrics_router
 from app.models import User
 from app.moderation import router as moderation_router
+from app.mydata import admin_router as erasure_admin_router
+from app.mydata import router as mydata_router
 from app.onboarding import router as onboarding_router
 from app.pipeline_watchdog import run_pipeline_watchdog_loop
 from app.push import router as push_router
@@ -134,6 +137,9 @@ app.include_router(satsang_questions_router)
 app.include_router(exemplars_router)
 app.include_router(metrics_router)
 app.include_router(digest_router)
+app.include_router(consent_router)
+app.include_router(mydata_router)
+app.include_router(erasure_admin_router)
 
 
 @app.get("/health")

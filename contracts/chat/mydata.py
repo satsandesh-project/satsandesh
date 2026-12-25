@@ -37,9 +37,12 @@ What the gateway enforces (the mock does the same):
 - a person who is an admin or a moderator cannot be erased until the organisation has taken the role
   away (409), so the organisation cannot lock itself out by accident;
 - `approve` is final and has no undo: there is no "restore". The console says so before the click;
-- the person is told the outcome on the durable record (`GET /me/erasure-request`), not only by a
-  frame, because once the account is gone there is nobody to tell: a `completed` request is the
-  last thing the old token can read before it stops working.
+- the person is told the outcome on the durable record (`GET /me/erasure-request`) while they still
+  have an account: a decline, or a withdrawal. An APPROVAL ends the account, so the person's next
+  request with their old token is a 401: a client that had a request pending and now gets a 401
+  tells the person their data was removed, and signs them out;
+- the satsang questions the person asked are emptied (the words are replaced, never the row) and a
+  question still waiting is withdrawn, so it leaves the speaker's queue.
 """
 
 from __future__ import annotations
