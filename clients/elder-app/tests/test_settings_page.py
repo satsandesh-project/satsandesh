@@ -273,7 +273,11 @@ def test_normal_size_leaves_the_page_alone():
 def test_the_gateways_answer_is_applied_and_remembered():
     out = run(display_prefs.display_script(), [{"status": 200, "body": SETTINGS}], apply=False)
     assert out["size"] == "160%" and out["contrast"] is True
-    assert json.loads(out["local"]["sat_display"]) == {"font_scale": 160, "high_contrast": True}
+    assert json.loads(out["local"]["sat_display"]) == {
+        "font_scale": 160,
+        "high_contrast": True,
+        "data_saver": False,
+    }
     assert out["calls"][0]["auth"] == f"Bearer {ID}"
 
 
