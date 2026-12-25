@@ -9,10 +9,12 @@ admin. The mock's users are free-form strings, so the ids the contract wants as 
 derived from them.
 """
 
+import io
 import uuid
+import zipfile
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 
 from contracts.chat.admin_org import AdminActionKind
 from contracts.chat.common import MessageKind
@@ -26,6 +28,8 @@ from contracts.chat.consent import (
 from contracts.chat.mock import admin_org as mock_admin
 from contracts.chat.mydata import (
     ERASED_DISPLAY_NAME,
+    EXPORT_ARCHIVE_NAME,
+    EXPORT_DATA_FILE,
     ErasureDecideIn,
     ErasureDecideOut,
     ErasureImpact,
@@ -40,6 +44,7 @@ from contracts.chat.mydata import (
     ExportMessage,
     ExportProfile,
     MyDataExport,
+    recording_name,
 )
 from contracts.chat.users import UserSettingsOut
 
@@ -375,4 +380,22 @@ def export_my_data(user: str = Depends(_person)) -> MyDataExport:
             "words, so they are left out.",
             "The mock keeps no circles, appeals, suggestions or questions: the real one does.",
         ],
+    )
+
+
+@router.get("/me/export/archive", response_class=Response)
+def export_archive(user: str = Depends(_person)) -> Response:
+    media = _main()._media
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(EXPORT_DATA_FILE, export_my_data(user).model_dump_json(indent=2))
+        refs = {m.media_ref.uri.removeprefix("media:") for m in _messages_by(user) if m.media_ref}
+        for media_id in sorted(refs):
+            if media_id in media:
+                data, audio_format = media[media_id]
+                archive.writestr(recording_name(_uid(media_id), audio_format.value), data)
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{EXPORT_ARCHIVE_NAME}"'},
     )

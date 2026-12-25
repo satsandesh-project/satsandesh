@@ -623,3 +623,46 @@ def test_resolving_waits_for_a_purge_under_way_and_is_then_refused(
 
     assert response.status_code == 409
     assert "content was deleted" in response.json()["detail"]
+
+
+# --- whose appeal, and when the 72 hours start (M1's decisions on #265) -------------------------
+
+
+@pytest.mark.parametrize("role", ["moderator", "admin"])
+def test_nobody_decides_their_own_appeal(client, db_session, login_as, moderator, frames, role):
+    author = _user(db_session, "Meena", role=role)
+    message_id, author, _, appeal_id = _open_appeal(
+        client, db_session, login_as, author=author, status="held"
+    )
+    frames.clear()
+
+    attempts = [
+        (f"/moderation/appeals/{appeal_id}/resolve", {"outcome": "overturned"}),
+        (f"/moderation/appeals/{appeal_id}/resolve", {"outcome": "upheld"}),
+        (f"/moderation/messages/{message_id}/release", {}),
+        (f"/moderation/messages/{message_id}/block", {}),
+    ]
+    for url, body in attempts:
+        resp = client.post(url, json=body)
+        assert resp.status_code == 403, (url, resp.text)
+        assert resp.json()["detail"] == "You cannot decide your own appeal"
+    db_session.expire_all()
+    assert db_session.get(Message, message_id).status == "held"
+    assert db_session.get(Appeal, uuid.UUID(appeal_id)).status == "open"
+    assert frames == []
+
+    login_as(moderator)  # someone else can
+    url = f"/moderation/appeals/{appeal_id}/resolve"
+    assert client.post(url, json={"outcome": "overturned"}).status_code == 200
+
+
+def test_a_later_block_starts_the_72_hours_again(client, db_session, login_as, moderator):
+    message_id, _, _ = _held(db_session, status="held")
+    _age(db_session, message_id, hours=-5)  # five hours left
+    login_as(moderator)
+
+    assert client.post(f"/moderation/messages/{message_id}/block", json={}).status_code == 200
+
+    db_session.expire_all()
+    left = db_session.get(Message, message_id).quarantine_until - datetime.now(UTC)
+    assert timedelta(hours=71) < left <= timedelta(hours=72)
