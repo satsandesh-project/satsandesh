@@ -407,3 +407,29 @@ two titles are headings, and the step from "choose" to "is this right?" is annou
 **Verification:** 48 tests (2 new for the notice, 1 for the screen); lint clean; the screen builds and
 the attributes are in the rendered output. **Not verified:** in a browser, with a real held note, or with
 an actual screen reader or keyboard; the wording of the notice itself is the gateway's and M4's (#18).
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the contract and the mock (Week 13)
+
+**Asked for:** start the next unbuilt feature of my plan: appeals and the 72-hour quarantine, contract first with the mock.
+
+**Produced:** `contracts/chat/appeals.py` (0.28.0), the author-only `quarantine_until` and `appeal_status` on `MessageOut`, the mock routes (`POST/GET /messages/{id}/appeal`, `GET /moderation/appeals`, `POST /moderation/appeals/{id}/resolve`), golden fixtures and 19 tests.
+
+**Decided differently:** the plan says `/console/appeals`; I used `/moderation/appeals`, beside the routes the console already calls. A held message is purged after 72 hours like a blocked one, as the user decided: a hold nobody reviewed in 72 hours is deleted, so the console must show its time left.
+
+**Verified by:** contract and mock tests, lint. **Not verified:** the real gateway (next PR), a browser.
+
+**Where it ran:** local
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the gateway (Week 13)
+
+**Asked for:** build the gateway side of the appeals contract on top of #264.
+
+**Produced:** migration `9c4e7a1b3d52` (`appeals` table, `messages.quarantine_until`, `messages.purged_at`, the text/voice check relaxed for a purged row), the sender's and the console's routes (`app/appeals.py`), the clock started in the one place a message becomes held or blocked (`set_message_status`), author-only `quarantine_until` and `appeal_status` on reads and the sync frame, the purge (`app/quarantine.py`, run on the retention timer), and the 30-day media sweep sparing the audio of a message under an open appeal. Releasing a message that is under appeal answers the appeal as overturned. 26 new tests.
+
+**Corrected:** my first test run used a stale edit (a variable I had renamed away); the full suite caught it.
+
+**Decided differently:** a held message is purged after 72 hours like a blocked one (the project owner's choice); the sender's outcome wording is a placeholder for M4 and a native reader to replace (`app/appeal_notices.py`).
+
+**Verified by:** the full gateway suite (only the job-queue tests this laptop always fails), lint, the migration up, down and up. **Not verified:** the console and elder screens (not built yet), a real WebSocket, real storage over 72 hours.
+
+**Where it ran:** local

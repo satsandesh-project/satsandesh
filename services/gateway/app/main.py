@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import satsang_questions, satsang_reminder, thoughts
 from app.admin_org import router as admin_org_router
+from app.appeals import console_router as appeals_console_router
+from app.appeals import router as appeals_router
 from app.audio_labels import router as audio_labels_router
 from app.auth import get_current_user
 from app.circles import router as circles_router
@@ -114,6 +116,8 @@ app.add_middleware(
 
 app.include_router(ws_router)
 app.include_router(messages_router)
+app.include_router(appeals_router)
+app.include_router(appeals_console_router)
 app.include_router(circles_router)
 app.include_router(onboarding_router)
 app.include_router(push_router)

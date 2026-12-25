@@ -32,6 +32,17 @@ from fastapi import (
     WebSocketDisconnect,
 )
 
+from contracts.chat.appeals import (
+    QUARANTINE,
+    AppealCreate,
+    AppealOut,
+    AppealQueueItem,
+    AppealQueueOut,
+    AppealRecord,
+    AppealResolveIn,
+    AppealResolveOut,
+    AppealStatus,
+)
 from contracts.chat.circles import Circle, CircleCreate, Membership, MembershipCreate
 from contracts.chat.common import AudioFormat, MediaRef, MessageStatus, TargetType
 from contracts.chat.envelope import FrameType, RawFrame, SyncBatch, SyncRequest
@@ -257,6 +268,8 @@ def _append_event(
         created_at=datetime.now(timezone.utc),
     )
     _events.setdefault(message.id, []).append(event)
+    if action in (ModerationAction.HOLD, ModerationAction.BLOCK):
+        _quarantine_from[message.id] = event.created_at  # 72 hours start with a hold or a block
     return event
 
 
@@ -330,14 +343,17 @@ def _for_viewer(message: MessageOut, viewer_id: str) -> MessageOut:
         return message
     trail = _events.get(message.id)
     notice = trail[-1].notice_text if trail else None
-    if not notice:
-        return message
-    return message.model_copy(
-        update={
-            "moderation_notice": notice,
-            "moderation_notice_language": _MOCK_NOTICE_LANGUAGE,
-        }
-    )
+    changes: dict = {}
+    if notice:
+        changes["moderation_notice"] = notice
+        changes["moderation_notice_language"] = _MOCK_NOTICE_LANGUAGE
+    until = _quarantine_until(message)
+    if until is not None:
+        changes["quarantine_until"] = until
+    appeal = _appeals.get(message.id)
+    if appeal is not None:
+        changes["appeal_status"] = appeal.status
+    return message.model_copy(update=changes) if changes else message
 
 
 def _sync_batch(req: SyncRequest, viewer_id: str = "mock-user-1") -> SyncBatch:
@@ -575,6 +591,10 @@ def _decide(
     message = _find_message(message_id)
     if message is None:
         raise HTTPException(status_code=404, detail="Message not found")
+    appeal = _appeals.get(message_id)
+    if appeal is not None and appeal.status is AppealStatus.OPEN:
+        if _as_uuid(message.author_id) == moderator_id:
+            raise HTTPException(status_code=403, detail="You cannot decide your own appeal")
     # A release may reverse an earlier block; a block applies only to a message still waiting.
     allowed = (
         (MessageStatus.HELD, MessageStatus.BLOCKED)
@@ -633,6 +653,166 @@ async def moderation_block(
     moderator_id: uuid.UUID = Depends(_require_moderator),
 ) -> ModerationReviewOut:
     return _decide(message_id, body, moderator_id, ModerationAction.BLOCK)
+
+
+# Week 13: appeals and the 72-hour quarantine (contracts/chat/appeals.py). The same rules as the
+# real gateway: only the author appeals (404 for anyone else), only a held or blocked message still
+# inside its 72 hours, once per message (409); a moderator or admin resolves it, once. `overturned`
+# releases the message; `upheld` leaves it as it was. Both append an event to the trail, and the
+# sender's outcome notice is a canned Telugu PLACEHOLDER (what a sender is told is M4's to write).
+# What the mock cannot do honestly, it does not pretend to: nothing is purged after 72 hours (the
+# clock is only reported, in `quarantine_until`), and no frame goes over the WebSocket.
+_quarantine_from: dict[str, datetime] = {}  # message id -> when it was last held or blocked
+_appeals: dict[str, AppealRecord] = {}  # message id -> its one appeal
+_appeal_seq: dict[str, int] = {}
+_MOCK_OUTCOME_NOTICES = {
+    AppealStatus.OVERTURNED: "సమీక్ష తర్వాత మీ సందేశం పంపబడింది.",  # "After review, it was sent."
+    AppealStatus.UPHELD: "సమీక్ష తర్వాత కూడా ఈ సందేశం పంపబడదు.",  # "Still not sent after review."
+}
+
+
+def _quarantine_until(message: MessageOut) -> datetime | None:
+    """72 hours from the latest hold or block, while the message is still held or blocked."""
+    if message.status not in (MessageStatus.HELD, MessageStatus.BLOCKED):
+        return None
+    started = _quarantine_from.get(message.id)
+    return started + QUARANTINE if started is not None else None
+
+
+def _appeal_out(record: AppealRecord, message: MessageOut) -> AppealOut:
+    answered = record.status is not AppealStatus.OPEN
+    return AppealOut(
+        id=record.id,
+        message_id=record.message_id,
+        status=record.status,
+        reason=record.reason,
+        created_at=record.created_at,
+        resolved_at=record.resolved_at,
+        outcome_notice=_MOCK_OUTCOME_NOTICES[record.status] if answered else None,
+        outcome_notice_language=_MOCK_NOTICE_LANGUAGE if answered else None,
+    )
+
+
+def _own_message(message_id: str, user_id: str) -> MessageOut:
+    message = _find_message(message_id)
+    if message is None or message.author_id != user_id:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return message
+
+
+@app.post("/messages/{message_id}/appeal", response_model=AppealOut, status_code=201)
+async def appeal_message(
+    message_id: str,
+    body: AppealCreate,
+    x_mock_user_id: str = Header(default="mock-user-1"),
+) -> AppealOut:
+    message = _own_message(message_id, x_mock_user_id)
+    until = _quarantine_until(message)
+    if until is None:
+        raise HTTPException(
+            status_code=409, detail="Only a held or blocked message can be appealed"
+        )
+    if message_id in _appeals:
+        raise HTTPException(status_code=409, detail="This message has already been appealed")
+    if until <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=409, detail="The 72 hours for an appeal have passed")
+    record = AppealRecord(
+        id=uuid.uuid4(),
+        message_id=uuid.UUID(message_id),
+        appellant_id=_as_uuid(message.author_id),
+        appellant_display_name=message.author_id,
+        status=AppealStatus.OPEN,
+        reason=body.reason,
+        created_at=datetime.now(timezone.utc),
+    )
+    _appeals[message_id] = record
+    _appeal_seq[message_id] = next(_seq_counter)
+    return _appeal_out(record, message)
+
+
+@app.get("/messages/{message_id}/appeal", response_model=AppealOut)
+async def get_appeal(
+    message_id: str, x_mock_user_id: str = Header(default="mock-user-1")
+) -> AppealOut:
+    message = _own_message(message_id, x_mock_user_id)
+    record = _appeals.get(message_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="No appeal for this message")
+    return _appeal_out(record, message)
+
+
+@app.get("/moderation/appeals", response_model=AppealQueueOut)
+async def moderation_appeals(
+    status: AppealStatus = AppealStatus.OPEN,
+    cursor: str | None = None,
+    limit: int = Query(default=25, ge=1, le=100),
+    _moderator: uuid.UUID = Depends(_require_moderator),
+) -> AppealQueueOut:
+    after = _appeal_seq.get(_decode_cursor(cursor), 0) if cursor is not None else 0
+    rows = sorted(
+        (mid for mid, a in _appeals.items() if a.status is status and _appeal_seq[mid] > after),
+        key=lambda mid: _appeal_seq[mid],
+    )
+    page = rows[:limit]
+    items = []
+    for mid in page:
+        message = _find_message(mid)
+        if message is None or not _events.get(mid):
+            continue
+        until = _quarantine_until(message) or _appeals[mid].created_at + QUARANTINE
+        items.append(
+            AppealQueueItem(
+                appeal=_appeals[mid], message=_queue_item(message), quarantine_until=until
+            )
+        )
+    return AppealQueueOut(
+        items=items, next_cursor=_encode_cursor(page[-1]) if len(rows) > limit else None
+    )
+
+
+@app.post("/moderation/appeals/{appeal_id}/resolve", response_model=AppealResolveOut)
+async def resolve_appeal(
+    appeal_id: uuid.UUID,
+    body: AppealResolveIn,
+    moderator_id: uuid.UUID = Depends(_require_moderator),
+) -> AppealResolveOut:
+    found = next((mid for mid, a in _appeals.items() if a.id == appeal_id), None)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Appeal not found")
+    record = _appeals[found]
+    if record.appellant_id == moderator_id:
+        raise HTTPException(status_code=403, detail="You cannot decide your own appeal")
+    if record.status is not AppealStatus.OPEN:
+        raise HTTPException(status_code=409, detail="This appeal has already been resolved")
+    message = _find_message(found)
+    trail = _events.get(found)
+    if message is None or not trail:
+        raise HTTPException(status_code=409, detail="Message has no moderation history to review")
+    overturned = body.outcome == "overturned"
+    if overturned:
+        message.status = MessageStatus.SENT
+    started = _quarantine_from.get(found)
+    _append_event(
+        message,
+        actor_kind=ModerationActorKind.MODERATOR,
+        actor_id=moderator_id,
+        label=trail[-1].label,
+        action=ModerationAction.ALLOW if overturned else trail[-1].action,
+        rationale=f"Appeal {'overturned' if overturned else 'upheld'} by a moderator.",
+        note=body.note,
+    )
+    if not overturned and started is not None:
+        _quarantine_from[found] = started  # upholding is not a new hold: the 72 hours keep running
+    resolved = record.model_copy(
+        update={
+            "status": AppealStatus.OVERTURNED if overturned else AppealStatus.UPHELD,
+            "resolved_at": datetime.now(timezone.utc),
+            "resolved_by": moderator_id,
+            "resolution_note": body.note,
+        }
+    )
+    _appeals[found] = resolved
+    return AppealResolveOut(appeal=resolved, message_status=message.status.value, notice_sent=True)
 
 
 @app.websocket("/ws")
