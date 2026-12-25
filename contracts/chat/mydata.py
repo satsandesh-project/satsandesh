@@ -1,11 +1,18 @@
 """My data: see all that is held about you, and ask for it to be erased (DPDP Act 2023, §15).
 
     GET    /me/export                           the person        -> MyDataExport
+    GET    /me/export/archive                   the person        -> a zip file (see below)
     POST   /me/erasure-request                  the person        -> ErasureRequestOut (201)
     GET    /me/erasure-request                  the person        -> ErasureRequestOut (latest)
     DELETE /me/erasure-request                  the person        -> ErasureRequestOut (withdrawn)
     GET    /admin/erasure-requests?status=...   an admin          -> ErasureQueueOut
     POST   /admin/erasure-requests/{id}/decide  an admin          -> ErasureDecideOut
+
+**The archive** is what the person downloads: one zip holding `EXPORT_DATA_FILE` (the same
+`MyDataExport`, as JSON) and their voice recordings, one file each, named by `recording_name`. A
+voice message's `media_id` in the JSON names its file. The recordings are the ones the person made;
+the spoken translations made for readers are not theirs and are left out. A recording that is no
+longer stored (old audio is deleted) is simply absent, and the JSON still lists the message.
 
 **Erasing a person** (what `approve` does, in one transaction, then the audio files):
 
@@ -57,6 +64,15 @@ ERASED_DISPLAY_NAME = "Removed user"
 
 ERASURE_REASON_MAX = 1000
 DECISION_NOTE_MAX = 2000
+
+EXPORT_DATA_FILE = "my-data.json"
+EXPORT_ARCHIVE_NAME = "satsandesh-my-data.zip"
+_EXTENSIONS = {"webm_opus": "webm", "ogg_opus": "ogg", "wav_pcm16": "wav", "mp3": "mp3"}
+
+
+def recording_name(media_id: uuid.UUID, audio_format: str) -> str:
+    """Where a recording sits inside the archive."""
+    return f"recordings/{media_id}.{_EXTENSIONS.get(audio_format, 'audio')}"
 
 
 class ErasureStatus(str, Enum):

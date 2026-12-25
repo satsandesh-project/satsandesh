@@ -1,13 +1,21 @@
 """The mock of consent and "my data" (contracts/chat/mock/consent.py) follows the contract's rules."""
 
+import io
 import uuid
+import zipfile
 
 import pytest
 from contracts.chat.consent import CONSENT_TEXT_EN, CONSENT_VERSION
 from contracts.chat.mock import admin_org as mock_admin
 from contracts.chat.mock import app as mock_app
 from contracts.chat.mock import consent as mock_consent
-from contracts.chat.mydata import ERASED_DISPLAY_NAME
+from contracts.chat.mydata import (
+    ERASED_DISPLAY_NAME,
+    EXPORT_ARCHIVE_NAME,
+    EXPORT_DATA_FILE,
+    MyDataExport,
+    recording_name,
+)
 from fastapi.testclient import TestClient
 
 CIRCLE = str(uuid.uuid4())
@@ -227,3 +235,34 @@ def test_the_export_is_the_persons_own_and_says_what_it_leaves_out(client) -> No
     assert [m["text"] for m in out["messages"]] == ["my words"]
     assert out["consent"]["accepted"] is True and len(out["consents"]) == 1
     assert out["notes"] and "ravis words" not in str(out)
+
+
+def test_the_archive_holds_the_json_and_the_persons_own_recordings(client) -> None:
+    def upload(user: str, audio: bytes) -> str:
+        made = client.post(
+            "/media", params={"format": "webm_opus"}, content=audio, headers=_as(user)
+        )
+        ref = made.json()
+        body = {
+            "client_msg_id": str(uuid.uuid4()),
+            "target_type": "circle",
+            "target_id": str(uuid.uuid4()),
+            "kind": "voice",
+            "media_ref": ref,
+        }
+        assert client.post("/messages", json=body, headers=_as(user)).status_code == 200
+        return ref["uri"]
+
+    upload("lakshmi", b"her voice")
+    upload("ravi", b"his voice")
+
+    resp = client.get("/me/export/archive", headers=_as("lakshmi"))
+
+    assert resp.status_code == 200 and resp.headers["content-type"] == "application/zip"
+    assert EXPORT_ARCHIVE_NAME in resp.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as archive:
+        data = MyDataExport.model_validate_json(archive.read(EXPORT_DATA_FILE))
+        (message,) = data.messages
+        name = recording_name(message.media_id, "webm_opus")
+        assert sorted(archive.namelist()) == sorted([EXPORT_DATA_FILE, name])
+        assert archive.read(name) == b"her voice"

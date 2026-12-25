@@ -340,6 +340,8 @@ class GatewayQueueSource:
                 "The gateway did not accept this console's token (401). It may be wrong, expired, "
                 "or not a signed token."
             )
+        if response.status_code == 403 and "your own" in _detail(response):
+            raise SourceError(f"{_detail(response)}. Another moderator or admin has to decide it.")
         if response.status_code == 403:
             raise SourceError(
                 "This account is not a moderator on that gateway (403), so it cannot "
