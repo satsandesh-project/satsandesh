@@ -16,7 +16,9 @@ the caller stores the bytes it was given, unchanged.
 **The bytes are not trusted.** ffmpeg is told which container to read (the declared format), so it
 does not pick a decoder by looking at the content, and may open only local files. At most
 `MAX_PARALLEL` ffmpeg processes run at once, so a burst of uploads does not take the whole machine;
-a note that cannot get a turn in time is stored as uploaded.
+a note that cannot get a turn within `TURN_WAIT_SECONDS` is stored as uploaded. Waiting and
+running together stay under the 30 seconds the database lets a transaction sit idle (app/db/base.py),
+because the render path compresses inside one.
 
 The container is kept where the AI pipeline expects it: a WebM stays a WebM and an Ogg stays an Ogg
 (`app/ai_audio.py` maps those), WAV and MP3 recordings become Ogg Opus, and a rendering becomes a
@@ -54,6 +56,7 @@ _INPUT_SUFFIX = {"webm_opus": ".webm", "ogg_opus": ".ogg", "wav_pcm16": ".wav", 
 # ffmpeg's demuxer for each declared format: what it reads is what the upload said it is.
 _DEMUXER = {"webm_opus": "matroska", "ogg_opus": "ogg", "wav_pcm16": "wav", "mp3": "mp3"}
 MAX_PARALLEL = 2
+TURN_WAIT_SECONDS = 5.0
 _turns = threading.BoundedSemaphore(MAX_PARALLEL)
 
 
@@ -95,7 +98,7 @@ def compress_voice(
             "-vbr", "constrained", "-application", "voip",
             "-f", muxer, str(result),
         ]  # fmt: skip
-        if not _turns.acquire(timeout=settings.VOICE_COMPRESS_TIMEOUT_SECONDS):
+        if not _turns.acquire(timeout=TURN_WAIT_SECONDS):
             logger.warning("voice compression is busy: storing as uploaded")
             return None
         try:
