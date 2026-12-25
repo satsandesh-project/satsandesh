@@ -304,3 +304,15 @@ def test_an_open_appeal_past_72_hours_says_the_original_is_kept():
     old = item.model_copy(update={"quarantine_until": datetime.now(UTC) - timedelta(hours=5)})
     row = appeals_ui._to_row(old)
     assert row.left == "kept while this appeal is open" and not row.urgent
+
+
+def test_a_moderator_deciding_their_own_appeal_is_told_who_can(mock):
+    _appealed_block(mock)
+    herself = {"X-Mock-Role": "moderator", "X-Mock-User-Id": "lakshmi"}
+    source = GatewayAppealSource(
+        GatewayQueueSource("http://mock", "token", client=mock, headers=herself)
+    )
+    (item,) = source.fetch_open()
+
+    with pytest.raises(SourceError, match="your own appeal. Another moderator or admin"):
+        source.resolve(item.appeal.id, "overturned", None)
