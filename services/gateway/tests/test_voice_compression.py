@@ -13,6 +13,7 @@ import uuid
 
 import pytest
 
+from app import media as media_module
 from app import transcode
 from app.config import get_settings
 from app.db.models import MediaObject
@@ -236,9 +237,31 @@ def test_no_more_than_two_ffmpeg_processes_run_at_once(monkeypatch):
 def test_a_note_that_gets_no_turn_is_stored_as_uploaded(monkeypatch):
     ran = []
     _ffmpeg_that(monkeypatch, lambda command, **_: ran.append(command))
-    monkeypatch.setattr(get_settings(), "VOICE_COMPRESS_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(transcode, "TURN_WAIT_SECONDS", 0.05)
     monkeypatch.setattr(transcode, "_turns", threading.BoundedSemaphore(1))
     assert transcode._turns.acquire()
 
     assert compress_voice(b"x", "mp3") is None
     assert ran == []
+
+
+def test_waiting_and_running_fit_inside_the_database_idle_limit():
+    """The render path compresses inside a transaction, which the database kills at 30 s."""
+    default = type(get_settings()).model_fields["VOICE_COMPRESS_TIMEOUT_SECONDS"].default
+    assert transcode.TURN_WAIT_SECONDS + default < 30
+
+
+def test_an_upload_is_not_compressed_inside_a_transaction(
+    client, db_session, login_as, monkeypatch
+):
+    open_transaction = []
+
+    def watch(data, source_format):
+        open_transaction.append(db_session.in_transaction())
+
+    monkeypatch.setattr(media_module, "compress_voice", watch)
+    login_as(_user(db_session))
+    db_session.commit()
+
+    assert _upload(client, b"a recording").status_code == 200
+    assert open_transaction == [False]

@@ -127,6 +127,7 @@ async def upload_media(
     # sent, so a repeat upload of the same recording is still recognised). ffmpeg is slow next to
     # everything else here, so it runs off the event loop. None means keep the bytes as sent.
     stored_format = format.value
+    db.commit()  # ffmpeg can take longer than the database lets a transaction sit idle
     compressed = await run_in_threadpool(compress_voice, data, stored_format)
     if compressed is not None:
         data, stored_format = compressed.data, compressed.format
