@@ -17,6 +17,8 @@ nothing.
   every rendering of it with its audio. The message row stays as a deleted stub (who, to whom, when)
   so threads, counts and the moderation trail still hold; `purged_at` says why it is empty;
 - the same for the satsang questions they asked (the row is the satsang's record);
+- their appeals that still wait are closed (upheld, by the admin who approved): there is nothing
+  left to decide, and the message must never be delivered;
 - their bhajan suggestions, the words of their appeals, their push subscriptions, invites, sign-in
   claim, circle memberships and Thought for the Day deliveries;
 - their name and photo (the name becomes `ERASED_DISPLAY_NAME`), and `users.erased_at` is set, which
@@ -26,7 +28,12 @@ nothing.
 (it holds no message text), and the admin audit log. The audit log is append-only, and an UPDATE is
 refused even inside the purge window the trigger allows, so a row that names the person is deleted
 and written again with the same id and time and the name replaced, inside that window, which is
-closed again straight after (`SELECT set_config(..., 'off', true)`).
+closed again straight after (`SELECT set_config(..., 'off', true)`). `_pseudonymise_audit` is the
+only code in the application that rewrites the audit log.
+
+**What is still in flight.** A message can be in the pipeline while its author is erased. The
+pipeline's writes take `app/db/renderings.py::hold_if_live` or check `purged_at`, so nothing is
+written back afterwards; and the person's open WebSockets are closed by the route (app/mydata.py).
 """
 
 from __future__ import annotations
@@ -184,12 +191,13 @@ def _pseudonymise_audit(session: Session, user_id: uuid.UUID) -> int:
 
 
 def erase_user(
-    session: Session, user_id: uuid.UUID, *, now: datetime
+    session: Session, user_id: uuid.UUID, *, by: uuid.UUID, now: datetime
 ) -> tuple[ErasureReport, list[uuid.UUID]]:
     """Do everything in the module docstring that is a row change, in the caller's transaction.
 
-    Returns the report and the media ids whose FILES the caller must delete after the commit. The
-    caller has already checked that the person is not an admin or a moderator (`CannotErase`)."""
+    `by` is the admin approving. Returns the report and the media ids whose FILES the caller must
+    delete after the commit. The caller has already checked that the person is not an admin or a
+    moderator (`CannotErase`)."""
     user = session.get(DbUser, user_id, with_for_update=True)
     if user is None or user.erased_at is not None:
         raise CannotErase("There is nobody to erase")
@@ -253,6 +261,16 @@ def erase_user(
         .where(Appeal.appellant_id == user_id)
         .values(reason=REMOVED_TEXT, outcome_notice=None, outcome_notice_language=None)
     ).rowcount
+    session.execute(
+        update(Appeal)
+        .where(Appeal.appellant_id == user_id, Appeal.status == "open")
+        .values(
+            status="upheld",
+            resolved_by=by,
+            resolved_at=func.now(),
+            resolution_note="Closed: the sender's data was erased",
+        )
+    )
     memberships = session.execute(delete(Membership).where(Membership.user_id == user_id)).rowcount
     session.execute(delete(PushSubscription).where(PushSubscription.user_id == user_id))
     session.execute(delete(Invite).where(Invite.invited_by == user_id))

@@ -6,13 +6,14 @@ message; the sender is told in their own language and never who decided; and pas
 original is deleted unless an appeal is open.
 """
 
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from contracts.chat.appeals import AppealOut, AppealQueueOut, AppealResolveOut
 from sqlalchemy import select, update
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 import app.quarantine as quarantine_module
 import app.ws as ws_module
@@ -456,3 +457,169 @@ def test_the_30_day_media_sweep_spares_the_audio_of_a_message_under_appeal(
     swept = sweep_expired_media(retention_days=30)
     assert str(media_id) not in swept
     assert db_session.scalar(select(MediaObject.id).where(MediaObject.id == media_id)) == media_id
+
+
+# --- the purge against everyone else (review of #265) ------------------------------------------
+
+
+def _between_find_and_purge(monkeypatch, meanwhile):
+    """Run `meanwhile` after the purge has picked its messages and before it deletes any."""
+    find = quarantine_module.find_quarantine_expired
+
+    def find_then(session, **kwargs):
+        found = find(session, **kwargs)
+        meanwhile()
+        return found
+
+    monkeypatch.setattr(quarantine_module, "find_quarantine_expired", find_then)
+
+
+def _intact(db_session, message_id):
+    db_session.expire_all()
+    message = db_session.get(Message, message_id)
+    return message.purged_at is None and message.deleted_at is None and message.text is not None
+
+
+def test_a_release_between_finding_and_purging_keeps_the_content(
+    db_session, engine, purge_session, monkeypatch
+):
+    message_id, _, _ = _held(db_session, status="held")
+    _age(db_session, message_id, hours=1)
+
+    def release():
+        with Session(engine) as other:
+            assert set_message_status(other, message_id, new_status="sent", expected="held")
+            other.commit()
+
+    _between_find_and_purge(monkeypatch, release)
+
+    assert purge_expired_quarantine() == []
+    assert _intact(db_session, message_id)
+    assert db_session.get(Message, message_id).status == "sent"
+
+
+def test_an_appeal_between_finding_and_purging_keeps_the_content(
+    db_session, engine, purge_session, monkeypatch
+):
+    message_id, author, _ = _held(db_session)
+    author_id = author.id
+    _age(db_session, message_id, hours=1)
+
+    def appeal():
+        with Session(engine) as other:
+            other.add(Appeal(message_id=message_id, appellant_id=author_id, reason="please"))
+            other.commit()
+
+    _between_find_and_purge(monkeypatch, appeal)
+
+    assert purge_expired_quarantine() == []
+    assert _intact(db_session, message_id)
+
+
+def test_a_message_someone_is_writing_to_is_left_for_the_next_sweep(
+    db_session, engine, purge_session
+):
+    message_id, _, _ = _held(db_session)
+    _age(db_session, message_id, hours=1)
+
+    swept = []
+    with Session(engine) as other:
+        other.scalars(select(Message).where(Message.id == message_id).with_for_update()).one()
+        sweep = threading.Thread(target=lambda: swept.append(purge_expired_quarantine()))
+        sweep.start()
+        sweep.join(timeout=10)
+        waited = sweep.is_alive()
+        other.rollback()
+    sweep.join(timeout=10)
+    assert not waited and swept == [[]], "the sweep must skip a locked row, not wait for it"
+
+    assert purge_expired_quarantine() == [str(message_id)]
+
+
+def test_a_purged_message_can_never_be_released(db_session, purge_session):
+    """The purge leaves the status as it was, so a release that was waiting would still match it."""
+    message_id, _, _ = _held(db_session, status="held")
+    _age(db_session, message_id, hours=1)
+    purge_expired_quarantine()
+
+    assert not set_message_status(db_session, message_id, new_status="sent", expected="held")
+    db_session.rollback()
+    db_session.expire_all()
+    assert db_session.get(Message, message_id).status == "held"
+
+
+def test_an_appeal_on_a_message_whose_content_is_gone_cannot_be_overturned(
+    client, db_session, login_as, moderator, frames
+):
+    message_id, _, _, appeal_id = _open_appeal(client, db_session, login_as)
+    db_session.execute(
+        update(Message)
+        .where(Message.id == message_id)
+        .values(text=None, purged_at=datetime.now(UTC), deleted_at=datetime.now(UTC))
+    )
+    db_session.commit()
+    login_as(moderator)
+    frames.clear()
+
+    for outcome in ("overturned", "upheld"):
+        url = f"/moderation/appeals/{appeal_id}/resolve"
+        resp = client.post(url, json={"outcome": outcome})
+        assert resp.status_code == 409, resp.text
+        assert "content was deleted" in resp.json()["detail"]
+
+    db_session.expire_all()
+    assert db_session.get(Message, message_id).status == "blocked"
+    assert db_session.get(Appeal, uuid.UUID(appeal_id)).status == "open"
+    assert frames == []  # nothing was delivered to anyone
+
+
+def _call_while_the_purge_holds_the_row(engine, message_id, call):
+    """Another transaction deletes the content and holds the row; `call` must WAIT for it, then see
+    what it did. Returns the call's response."""
+    result = {}
+    with Session(engine) as other:
+        other.execute(
+            update(Message)
+            .where(Message.id == message_id)
+            .values(text=None, purged_at=datetime.now(UTC), deleted_at=datetime.now(UTC))
+        )
+        thread = threading.Thread(target=lambda: result.update(response=call()))
+        thread.start()
+        thread.join(timeout=1.0)
+        assert thread.is_alive(), "it did not wait for the row: it decided on stale data"
+        other.commit()
+    thread.join(timeout=10)
+    return result["response"]
+
+
+def test_an_appeal_waits_for_a_purge_under_way_and_is_then_refused(
+    client, db_session, engine, login_as
+):
+    message_id, author, _ = _held(db_session)
+    login_as(author)
+
+    response = _call_while_the_purge_holds_the_row(
+        engine, message_id, lambda: _appeal(client, message_id)
+    )
+
+    assert response.status_code == 409
+    db_session.expire_all()
+    assert db_session.scalar(select(Appeal.id)) is None
+
+
+def test_resolving_waits_for_a_purge_under_way_and_is_then_refused(
+    client, db_session, engine, login_as, moderator
+):
+    message_id, _, _, appeal_id = _open_appeal(client, db_session, login_as)
+    login_as(moderator)
+
+    response = _call_while_the_purge_holds_the_row(
+        engine,
+        message_id,
+        lambda: client.post(
+            f"/moderation/appeals/{appeal_id}/resolve", json={"outcome": "overturned"}
+        ),
+    )
+
+    assert response.status_code == 409
+    assert "content was deleted" in response.json()["detail"]

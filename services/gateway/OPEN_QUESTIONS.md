@@ -246,8 +246,11 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     separate low-privilege app role -- an infra change (`db/init/`, compose
     env), not done here. Also: the one purge path
     (`SET LOCAL app.allow_audit_purge = 'on'`) is for erasure on request;
-    nothing calls it yet outside test cleanup, and who may invoke it is
-    undecided.
+    since Week 15 one thing calls it outside test cleanup:
+    `app/erasure.py::_pseudonymise_audit`, when an admin approves a person's
+    erasure, rewrites the `admin_actions` rows that name them (same id and
+    time, name replaced) and closes the window at once. It is the only
+    sanctioned rewrite of the audit log. `moderation_events` is not touched.
 
 14. **Who may open a held message's audio is a global-role rule only.**
     `user_can_fetch_media` lets `users.role` in (`moderator`, `admin`) fetch

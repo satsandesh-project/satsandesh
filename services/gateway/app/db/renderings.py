@@ -26,7 +26,7 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.db.models import MediaObject, Message, MessageRendering
+from app.db.models import MediaObject, Message, MessageRendering, User
 
 # A message's renderings and transcript are visible on the wire only once the
 # message is out. Pending (still in the undo window / pipeline), held,
@@ -36,6 +36,26 @@ VISIBLE_STATUSES = ("sent", "delivered")
 
 def _pending(message_id: uuid.UUID):
     return sa.exists().where(Message.id == message_id, Message.status == "pending")
+
+
+def hold_if_live(session: Session, message_id: uuid.UUID) -> bool:
+    """True while the message is `pending` and its content has not been deleted, and its author
+    cannot be erased until this transaction ends. Call it before storing anything made from the
+    message's words.
+
+    The lock is on the AUTHOR's row, which erasure (app/erasure.py) takes FOR UPDATE before anything
+    else: whichever comes first, the other waits. The check is a second statement, so after a wait
+    it sees what the erasure did."""
+    author = select(Message.author_id).where(Message.id == message_id).scalar_subquery()
+    session.execute(
+        select(User.id).where(User.id == author).with_for_update(read=True, key_share=True)
+    )
+    live = session.scalar(
+        select(Message.id).where(
+            Message.id == message_id, Message.status == "pending", Message.purged_at.is_(None)
+        )
+    )
+    return live is not None
 
 
 def upsert_rendering(
@@ -50,7 +70,9 @@ def upsert_rendering(
     model_version_tts: str | None = None,
 ) -> bool:
     """Insert or replace one language's rendering. True if written, False if
-    the message is no longer `pending` (nothing is changed)."""
+    the message is no longer `pending` or its content was deleted (nothing is changed)."""
+    if not hold_if_live(session, message_id):
+        return False
     # CAST(... AS type) on every value: an INSERT ... SELECT of a bare NULL is
     # typed text by Postgres and then refused by a uuid column.
     source = select(
@@ -95,7 +117,7 @@ def set_message_transcript(
     the table's own CHECK."""
     result = session.execute(
         update(Message)
-        .where(Message.id == message_id, Message.status == "pending")
+        .where(Message.id == message_id, Message.status == "pending", Message.purged_at.is_(None))
         .values(transcript=transcript, transcript_language=language)
     )
     return result.rowcount > 0
@@ -106,7 +128,7 @@ def set_message_pivot_text(session: Session, message_id: uuid.UUID, pivot_text_e
     beside the original). True if written, False if no longer `pending`."""
     result = session.execute(
         update(Message)
-        .where(Message.id == message_id, Message.status == "pending")
+        .where(Message.id == message_id, Message.status == "pending", Message.purged_at.is_(None))
         .values(pivot_text_en=pivot_text_en)
     )
     return result.rowcount > 0

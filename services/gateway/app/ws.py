@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisco
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketState
 
 from app import undo
 from app.auth import user_from_token
@@ -59,6 +60,15 @@ class ConnectionManager:
         connections.discard(websocket)
         if not connections:
             del self._connections[user_id]
+
+    async def close_user(self, user_id: str) -> None:
+        """Close and forget every socket of `user_id`: their account is gone. 1008, the code a
+        client must not retry on."""
+        for websocket in list(self._connections.pop(user_id, ())):
+            try:
+                await websocket.close(code=1008, reason="account_erased")
+            except Exception:  # noqa: BLE001 - already dead; the others must still be closed
+                logger.warning("close_user: a socket of user_id=%s was already gone", user_id)
 
     def is_connected(self, user_id: str) -> bool:
         # A user with zero live sockets has no key in _connections at all
@@ -586,6 +596,8 @@ async def ws_endpoint(websocket: WebSocket, db: Session = Depends(get_db)) -> No
         while True:
             try:
                 raw_data = await websocket.receive_json()
+                if websocket.application_state != WebSocketState.CONNECTED:
+                    break  # we closed it (close_user) while this frame was on its way
             except WebSocketDisconnect:
                 raise
             except Exception:  # noqa: BLE001 - a malformed client payload can

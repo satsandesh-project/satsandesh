@@ -7,10 +7,14 @@ need it.
 
 import shutil
 import subprocess
+import threading
+import time
 import uuid
 
 import pytest
 
+from app import media as media_module
+from app import transcode
 from app.config import get_settings
 from app.db.models import MediaObject
 from app.db.models import User as DbUser
@@ -177,3 +181,87 @@ def test_fake_bytes_are_still_stored_exactly_as_sent(client, db_session, login_a
 
     assert get_media_storage().get(body["uri"].removeprefix("media:")) == audio
     assert body["format"] == "webm_opus"
+
+
+# --- the bytes are not trusted, and the machine is not to be swamped (review of #268) ----------
+
+
+@needs_ffmpeg
+def test_ffmpeg_reads_only_the_container_the_upload_declared(wav):
+    """A WAV sent as WebM is not quietly sniffed and decoded as a WAV."""
+    assert compress_voice(wav, "wav_pcm16") is not None
+    assert compress_voice(wav, "webm_opus") is None
+
+
+def _ffmpeg_that(monkeypatch, run):
+    monkeypatch.setattr(transcode.shutil, "which", lambda _: "ffmpeg")
+    monkeypatch.setattr(transcode.subprocess, "run", run)
+
+
+def test_every_input_is_forced_to_its_demuxer_and_to_local_files(monkeypatch):
+    commands = []
+
+    def run(command, **_):
+        commands.append(command)
+        raise OSError("not really running")
+
+    _ffmpeg_that(monkeypatch, run)
+    declared = {"webm_opus": "matroska", "ogg_opus": "ogg", "wav_pcm16": "wav", "mp3": "mp3"}
+    for source_format, demuxer in declared.items():
+        compress_voice(b"x", source_format)
+        before_input = commands[-1][: commands[-1].index("-i")]
+        assert before_input[-4:] == ["-protocol_whitelist", "file", "-f", demuxer]
+
+
+def test_no_more_than_two_ffmpeg_processes_run_at_once(monkeypatch):
+    lock, running, most = threading.Lock(), [0], [0]
+
+    def run(command, **_):
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        time.sleep(0.1)
+        with lock:
+            running[0] -= 1
+        raise OSError("not really running")
+
+    _ffmpeg_that(monkeypatch, run)
+    threads = [threading.Thread(target=compress_voice, args=(b"x", "mp3")) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert most[0] == transcode.MAX_PARALLEL == 2
+
+
+def test_a_note_that_gets_no_turn_is_stored_as_uploaded(monkeypatch):
+    ran = []
+    _ffmpeg_that(monkeypatch, lambda command, **_: ran.append(command))
+    monkeypatch.setattr(transcode, "TURN_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(transcode, "_turns", threading.BoundedSemaphore(1))
+    assert transcode._turns.acquire()
+
+    assert compress_voice(b"x", "mp3") is None
+    assert ran == []
+
+
+def test_waiting_and_running_fit_inside_the_database_idle_limit():
+    """The render path compresses inside a transaction, which the database kills at 30 s."""
+    default = type(get_settings()).model_fields["VOICE_COMPRESS_TIMEOUT_SECONDS"].default
+    assert transcode.TURN_WAIT_SECONDS + default < 30
+
+
+def test_an_upload_is_not_compressed_inside_a_transaction(
+    client, db_session, login_as, monkeypatch
+):
+    open_transaction = []
+
+    def watch(data, source_format):
+        open_transaction.append(db_session.in_transaction())
+
+    monkeypatch.setattr(media_module, "compress_voice", watch)
+    login_as(_user(db_session))
+    db_session.commit()
+
+    assert _upload(client, b"a recording").status_code == 200
+    assert open_transaction == [False]

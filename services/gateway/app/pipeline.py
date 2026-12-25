@@ -50,7 +50,12 @@ from app.db.moderation import (
     record_classifier_decision,
     record_moderation_event,
 )
-from app.db.renderings import set_message_pivot_text, set_message_transcript, upsert_rendering
+from app.db.renderings import (
+    hold_if_live,
+    set_message_pivot_text,
+    set_message_transcript,
+    upsert_rendering,
+)
 from app.db.repository import (
     create_media_object,
     enqueue_job,
@@ -526,7 +531,7 @@ def _render_missing(
         text = result.text.strip()
         if language not in missing or not text:
             continue
-        audio_id, reason = _rendering_audio(session, message, result)
+        audio_id, reason = _rendering_audio(session, message, result, message_id=message.id)
         written = upsert_rendering(
             session,
             message_id=message.id,
@@ -543,7 +548,11 @@ def _render_missing(
 
 
 def _rendering_audio(
-    session: Session, message: Message, result: RenderResult
+    session: Session,
+    message: Message,
+    result: RenderResult,
+    *,
+    message_id: uuid.UUID | None = None,
 ) -> tuple[uuid.UUID | None, str | None]:
     """(media id, degraded_reason) for one rendering. A voice that cannot be
     read never costs the text: the rendering is kept as text with a reason."""
@@ -552,18 +561,25 @@ def _rendering_audio(
         reason = None
     if reason in _NO_AUDIO_REASONS:
         return None, reason
-    audio_id = _ingest_rendering_audio(session, message, result)
+    audio_id = _ingest_rendering_audio(session, message, result, message_id=message_id)
     if audio_id is None:
         return None, reason or "tts_skipped"
     return audio_id, reason
 
 
 def _ingest_rendering_audio(
-    session: Session, message: Message, result: RenderResult
+    session: Session,
+    message: Message,
+    result: RenderResult,
+    *,
+    message_id: uuid.UUID | None = None,
 ) -> uuid.UUID | None:
     """Read the render service's output file (by NAME, from
     AI_RENDER_AUDIO_ROOT -- the service reports a path on its own disk) and
-    store it as a media object owned by the message's author."""
+    store it as a media object owned by the message's author.
+
+    Only `message.author_id` is read: Thought for the Day and satsang reminders pass a stand-in.
+    `message_id` is given for a real message, so nothing is stored once it was erased."""
     settings = get_settings()
     root = settings.AI_RENDER_AUDIO_ROOT
     uri = result.audio.uri
@@ -596,6 +612,8 @@ def _ingest_rendering_audio(
     compressed = compress_voice(data, stored_format, target="webm_opus")
     if compressed is not None:
         data, stored_format = compressed.data, compressed.format
+    if message_id is not None and not hold_if_live(session, message_id):
+        return None  # undone, or its author erased, while we worked
     media_id = uuid.uuid4()
     storage = get_media_storage()
     storage.put(str(media_id), data)

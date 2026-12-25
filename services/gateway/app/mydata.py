@@ -17,6 +17,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+import anyio
 from contracts.chat.mydata import (
     ErasureDecideIn,
     ErasureDecideOut,
@@ -55,6 +56,7 @@ from app.messages import _parse_uuid
 from app.models import User
 from app.users import _out as settings_out
 from app.users import _row_for
+from app.ws import manager
 
 router = APIRouter(tags=["my-data"])
 admin_router = APIRouter(prefix="/admin/erasure-requests", tags=["my-data"])
@@ -332,7 +334,7 @@ def decide(
         return ErasureDecideOut(request=_record(row, person))
 
     try:
-        report, media_ids = erase_user(db, row.user_id, now=now)
+        report, media_ids = erase_user(db, row.user_id, by=admin.id, now=now)
     except CannotErase as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from None
@@ -350,6 +352,9 @@ def decide(
         **report.model_dump(),
     )
     db.commit()
+    # A socket opened before the erasure stays authenticated, so it is closed now that the commit
+    # makes a new one impossible. This route runs in a worker thread; the sockets live on the loop.
+    anyio.from_thread.run(manager.close_user, str(row.user_id))
     delete_files(media_ids)
     db.refresh(row)
     db.refresh(person)
