@@ -240,6 +240,17 @@ _PHASE_TEXTS_HI = {
 }
 
 _COMMON_EN = {
+    "hear_reminder": "🔊 Hear the reminder",
+    "remind_button": "🔔 Remind me",
+    "remind_off": "Get a notice on this phone 30 minutes before each satsang.",
+    "remind_working": "Turning reminders on…",
+    "remind_on": "Reminders are on. This phone will tell you 30 minutes before.",
+    "remind_denied": (
+        "Notices are turned off on this phone. Someone can turn them on in the browser settings."
+    ),
+    "remind_unsupported": "This phone cannot give reminders. Please look here for the times.",
+    "remind_unavailable": "Reminders are not ready yet. Please look here for the times.",
+    "remind_failed": "That did not work. Please try again.",
     "upcoming_title": "Satsang",
     "on_now": "On now",
     "coming_up": "Coming up",
@@ -267,6 +278,15 @@ _COMMON_EN = {
 }
 
 _COMMON_TE = {
+    "hear_reminder": "🔊 సందేశాన్ని వినండి",
+    "remind_button": "🔔 నాకు గుర్తు చేయండి",
+    "remind_off": "ప్రతి సత్సంగానికి 30 నిమిషాల ముందు ఈ ఫోన్‌లో సందేశం వస్తుంది.",
+    "remind_working": "గుర్తుచేయడం ఆన్ చేస్తున్నాము…",
+    "remind_on": "గుర్తుచేయడం ఆన్‌లో ఉంది. 30 నిమిషాల ముందు ఈ ఫోన్ మీకు చెబుతుంది.",
+    "remind_denied": "ఈ ఫోన్‌లో సందేశాలు ఆపివేయబడ్డాయి. బ్రౌజర్ సెట్టింగ్స్‌లో ఎవరైనా ఆన్ చేయవచ్చు.",
+    "remind_unsupported": "ఈ ఫోన్ గుర్తు చేయలేదు. సమయాల కోసం ఇక్కడ చూడండి.",
+    "remind_unavailable": "గుర్తుచేయడం ఇంకా సిద్ధంగా లేదు. సమయాల కోసం ఇక్కడ చూడండి.",
+    "remind_failed": "అది పని చేయలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
     "upcoming_title": "సత్సంగం",
     "on_now": "ఇప్పుడు జరుగుతోంది",
     "coming_up": "రాబోయేవి",
@@ -311,6 +331,15 @@ _COMMON_HI = {
         "आप सत्संग शुरू होने के बाद जुड़े हैं। अब से आपको सुनाई देगा; जो हिस्सा छूट गया, वह दोबारा नहीं सुना जा सकता।"
     ),
     "delay_note": "आवाज़ छोटे टुकड़ों में भेजी जाती है, इसलिए आप वक्ता को कुछ सेकंड बाद सुनते हैं।",
+    "remind_button": "🔔 मुझे याद दिलाएँ",
+    "remind_off": "हर सत्संग से 30 मिनट पहले इस फ़ोन पर सूचना पाएँ।",
+    "remind_working": "याद दिलाना चालू किया जा रहा है…",
+    "remind_on": "याद दिलाना चालू है। यह फ़ोन आपको 30 मिनट पहले बता देगा।",
+    "remind_denied": ("इस फ़ोन पर सूचनाएँ बंद हैं। कोई ब्राउज़र की सेटिंग में इन्हें चालू कर सकता है।"),
+    "remind_unsupported": "यह फ़ोन याद नहीं दिला सकता। समय के लिए कृपया यहाँ देखें।",
+    "remind_unavailable": "याद दिलाना अभी तैयार नहीं है। समय के लिए कृपया यहाँ देखें।",
+    "remind_failed": "यह नहीं हो सका। कृपया फिर कोशिश करें।",
+    "hear_reminder": "🔊 सूचना सुनें",
 }
 
 
@@ -371,7 +400,10 @@ def phase_for(
 ) -> str:
     """Which screen the elder is looking at. The list outranks the player (a satsang that has left
     the list is over, whatever the player thinks), except that a FAILED REFRESH of the list never
-    cuts off someone who is listening: a phone's signal blips, and the discourse is the point."""
+    cuts off someone who is listening: a phone's signal blips, and the discourse is the point.
+    A player that is finishing is still being listened to, though the satsang is over."""
+    if player == "finishing":
+        return "playing"
     listening = player != "idle"
     if load_state == "loading":
         return "loading"
@@ -515,6 +547,33 @@ JS_STATUS = (
     "{status: 'idle', waiting_s: 0, error_kind: ''})"
 )
 JS_STOP = "window.satsang && window.satsang.stop()"
+JS_FINISH = "window.satsang && window.satsang.finish()"  # play out the buffer, then stop
+
+
+# --- the reminder button (assets/satsang_remind.js) ----------------------------------------------
+
+JS_REMIND_STATUS = "JSON.stringify(window.satsangRemind ? window.satsangRemind.status() : {})"
+# Asks nothing: it only looks at what this phone already has. Retried because the script may still
+# be loading when the list first opens.
+JS_REMIND_CHECK = (
+    "(function f(n){ if (window.satsangRemind) return window.satsangRemind.check(); "
+    "if (n) setTimeout(function(){ f(n - 1); }, 300); })(20)"
+)
+
+
+JS_REMINDER_STATUS = (
+    "JSON.stringify(window.satsangRemind ? window.satsangRemind.reminderStatus() : {})"
+)
+JS_REMINDER_HUSH = "window.satsangRemind && window.satsangRemind.hush()"
+
+
+def js_load_reminder(session_id: str) -> str:
+    """`session_id` must already be a checked id. Retried: the script may still be loading."""
+    return (
+        "(function f(n){ if (window.satsangRemind) return window.satsangRemind.load("
+        + json.dumps(session_id)
+        + "); if (n) setTimeout(function(){ f(n - 1); }, 300); })(20)"
+    )
 
 
 def js_load_sessions() -> str:

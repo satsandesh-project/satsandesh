@@ -736,11 +736,33 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     Also: every segment declares an empty H.264 video stream next to the audio (ffprobe: 0x0, no
     frames) because nginx-rtmp always writes both; ffmpeg plays it, **no browser has been tried**.
     **Owner:** M2, Week 10 (the join screen and player).
-40. **`/hls` has no login.** Anyone who knows or guesses a session id can listen; ids are random
-    UUIDs and the listing that shows them needs a signed token, so this is a capability URL, not
-    access control. Fine for an organisation-wide discourse, wrong for a private circle (the
-    scoping question Week 10 has to answer). Caddy could check a token per request only with an
-    auth subrequest to the gateway; not built. **Owner:** M2, Week 10.
+40. **`/hls` has no login, so a stream address is a capability URL. DECIDED 2026-10-16: kept, because a
+    satsang belongs to the whole organisation; reopen if that stops being true.** Anyone who has a live
+    satsang's id can listen. The id is a UUIDv7 (48 bits of time, 74 random), the listing that shows it
+    needs a signed-in user, and the path travels inside HTTPS, so it is not visible on the network. That
+    is coherent while every signed-in user may hear every satsang, which the contract, the model, the
+    listing and the reminder's audience all say (#44): **no satsang table, contract shape or query mentions
+    a circle.** The incoherent combination, a circle-scoped satsang whose stream anyone with the URL could
+    hear, does not exist in the code, and `tests/test_satsang_scope.py` fails if somebody introduces one.
+    **The options, costed.** (a) Leave it: chosen. (b) An `auth_request` or `forward_auth` per request:
+    a listener fetches one playlist and one segment every 4 s (read off the events of a headless hls.js
+    run), so 60 listeners are about 30 requests a second through the gateway. Measured on a throwaway
+    gateway, one run, a loopback client, `GET /me` as the stand-in for an auth-only check: p50 7 ms, p95
+    8 ms at 30 req/s; p50 6 ms, p95 7 ms at 120 req/s (240 listeners); at 400 req/s the test collapsed
+    (2973 connection errors and 1021 timeouts of 4000; I did not separate my thread-per-request client
+    from the single gateway process). So load is not the objection at pilot size; **coupling is**: the
+    gateway would sit in the audio path, a gateway restart (the deploy plan recreates it) would stutter
+    every live stream, and the gateway has frozen on a burst of new browsers before (#154, fixed in #155). (c) A signed, expiring PATH
+    (`/hls/<exp>-<sig>/<id>.m3u8`) checked by the media server itself: Debian's nginx 1.26.3 has
+    `secure_link` and `auth_request` (checked), so the gateway is not in the stream path; the listing
+    would mint one path per listener, which fits the `hls_url` string the contract already has. The path
+    and not a query, because a player resolves segment URLs against the playlist's path and drops its
+    query. Costs: a shared secret, an md5-based check, an expiry that must outlast the longest satsang
+    (so a leaked URL still works until then), and a per-viewer address. Not built. (d) Scope satsangs to
+    the organisation by definition: that is #44, and this entry now records it as the reason. **Reopen
+    when** a satsang is ever scoped to a circle, the stream is exposed beyond the campus, or a discourse
+    is meant to be private: then (c) comes first. **Owner:** M2. Decided by the argument in the pull
+    request that changes this entry.
 41. **Week 9 does not remind anyone.** Nothing tells a user that a satsang is about to start: no push,
     no spoken reminder, no job that looks at `scheduled_start_at`. The sessions table has a
     `reminder_sent_at` column and nothing writes it. The plan puts the reminder 30 minutes before the
@@ -824,6 +846,50 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     least once" if the process dies between the two, which is the user's decision. (The Phase 2
     version renders before it takes the lock the second time, so only the sends remain inside it.)
     **Owner:** M2, Week 10. Raised in review on #170.
+47. **The admin page is a first cut.** It takes a pasted signed token (there is no login for an
+    administrator in the app, see #32), the speaker is a user id typed in because there is no user
+    directory to pick from, a speaker has no list of their own satsangs (they paste a session code
+    the administrator gives them), and it is in English only. The elder-app tests are not run by CI
+    (`.github/workflows/ci.yml` has no job for them), so they run on a developer's machine, and the
+    browser-script tests need Node. **Owner:** M2, Week 10 for the page; M1 for #32.
+48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
+    `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
+    listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
+    on the list" for an id it never saw. Up to 12 seconds can pass between the end and the words.
+    A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
+    contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
+49. **The reminder held a row lock and a connection through every push, and `webpush()` had no timeout.
+    FIXED 2026-10-16.** **Measured first** (all on the shared server; the push service is a loopback
+    stand-in unless it says FCM; one run each unless a count is given). One `send_push` call: stand-in
+    answering at once 11 ms mean (n=10); answering after 0.2 s, 207 ms; a 410, 17 ms; port refused 11 ms; a
+    name that does not resolve 10 ms; **real FCM, via a headless Chrome subscription: 299 to 904 ms
+    (6 sends, two runs), HTTP 201, and 250 to 292 ms with HTTP 410 for a subscription that does not
+    exist, after which the row is deleted** (arrival at the browser was not observed). A stand-in that
+    accepts the connection and never answers: **still blocked after 150 s, no timeout is set**; a blackhole
+    address: 76 s. The pool is SQLAlchemy's default, 5 + 10 = 15 connections (app/db/base.py sets
+    neither); during a 15 s reminder the handler held **1**, in state `idle in transaction`, so 14 were
+    spare. And Postgres kills a connection idle in a transaction after 30 s (the same file). **What that
+    did, with the REAL jobs worker and handler, five subscribers, the third bad:** the hanging one
+    wedged the worker for good (the job stayed `running`; users 4 and 5 were never reminded; users 1 to 3
+    were); the blackhole one failed the job after 76 s (`OperationalError: server closed the connection`:
+    the 30 s limit had already cut it), the job was requeued, and **the retry pushed users 1 and 2 a
+    second time** and still never reached 4 and 5. **A correction to this entry's first version:** it said
+    sending outside the lock would trade at-most-once for at-least-once. The old code was already
+    at-least-once, with the whole audience as the duplicate: a crash after some pushes rolled the batch
+    back and the retry sent all of them again. **Chosen: at-least-once with a per-recipient ledger.** Which
+    mistake is worse for this product: an elder who hears the reminder twice, or none? None: the
+    reminder is how an elder who is not looking at the app learns of the discourse, a duplicate "starts in
+    30 minutes" costs a second of annoyance, a missing one costs the discourse. At-most-once (stamp, then
+    send) would make a crash lose the reminder for EVERYONE; the ledger (a claim before each push,
+    completed after it, taken over after `CLAIM_LEASE`) makes a crash cost one duplicate, for the one user
+    in flight. **After, same harness:** the hanging subscriber costs 5 s and everyone is reminded; the
+    blackhole one costs 3 s, four are pushed, a second run pushes nothing. Tests:
+    `test_satsang_reminder_send.py`, which kills the process after a push, after a claim, and before the
+    timestamp. **Costs:** one table and a third migration (`c8f2a6d41e93`, after `d3a9f1c27b58`: still
+    one head); a timeout on `send_push`, a function shared with the message pushes (one constant, one
+    keyword); sends are one at a time, so the worst case is every recipient dead at 8 s each (60 of
+    them, 8 minutes, inside a 30-minute lead): parallel sends are the next step if the audience grows.
+    **Owner:** M2. Raised in review on #170.
 50. **A satsang's stream key crosses the campus network in clear, and the ingest hook's secret sits
     in a URL.** The hook (`POST /sessions/ingest/publish`, called by the RTMP server) is
     protected by a shared secret, the stream key and what the key is worth (`app/satsang.py`
@@ -1071,3 +1137,11 @@ for is still unmeasured. **Owner:** M2, Week 11; (b) to (d) need the user's call
     on the list" for an id it never saw. Up to 12 seconds can pass between the end and the words.
     A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
     contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
+
+**Week 10 phase 3 update (2026-12-12), on #51 (the reminder reaches no phone).** *Closed in code:* a service worker,
+a "Remind me" button, `/push*` in Caddy, a tap address, and a time-to-live (every push had 0, so a sleeping phone
+lost it). Also closed the same day: the listen screen
+shows the reminder's words and plays its sound. *Still open:* (a) no push has been seen arriving from the job: the only browser tried had no connection to
+Google's push service (`GATE_WEEK10.md`, update); (b) nobody has heard a spoken reminder (the
+browser check used a test tone); (c) an iPhone only takes web push from a site on the home screen, and the
+app has no manifest; (d) the message pushes now wait 24 h for an unreachable phone. **Owner:** M2; (c) with M1.
