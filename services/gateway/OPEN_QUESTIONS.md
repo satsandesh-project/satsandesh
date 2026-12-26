@@ -882,6 +882,65 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     from the database in chunks (`substring(audio from ... for ...)`) instead of loading them
     whole; or store recordings as files or in object storage and let Caddy serve them; or cap songs
     lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.
+## Decisions: family onboarding and faces before names (Week 13 design, 2026-12-25)
+
+55. **The flow.** A family member, signed in on THEIR phone, enters the elder's name, takes a photo,
+    picks the language and the circles, and gets a QR. The elder's phone scans it with its normal
+    camera, opens the existing `/claim` page and signs in with one tap. `POST /onboarding/family`
+    (contracts/chat/family.py). **Owner:** M2; **date:** 2026-12-25.
+
+56. **Sign-in reuses M4's single-use claim, unchanged.** The QR holds `<elder app>/claim#claim=<code>`;
+    `issue_claim` (app/db/claims.py) and the `/claim` page are not edited. The older invite QR holds a
+    bare token, which a phone camera cannot open, and no elder-app page calls `/onboarding/activate`;
+    `/invite`, `/qr` and `/activate` stay as they are. **Caveats found in the code, not fixed here:**
+    (a) the gateway has no setting for the elder app's address (the admin console builds its claim QR
+    from `CONSOLE_ELDER_APP_URL`; `PUBLIC_ORIGIN` only reaches the elder-app container), so the routes
+    PR needs a new setting (e.g. `ELDER_APP_URL`) to draw a QR on the server; (b) the `/claim` page
+    stores the user id as the app's token, so one-tap sign-in works only under `AUTH_MODE=legacy`,
+    where an id is a credential; (c) the `AdminClaimOut` docstring says `/#claim=` but the code and the
+    page use `/claim#claim=`. **Owner:** M2 (a); M4 (b, c).
+
+57. **Who may set someone up: a moderator or an admin by USER role (`users.role`, which only an admin
+    sets), not "anyone who belongs to a circle".** The first draft said "a signed-in person in at
+    least one circle" and the code broke it: `POST /circles/{id}/join` lets any signed-in person join
+    any circle by id (role `member`, no invite), `POST /circles` lets anyone create one (and become its
+    admin), `POST /circles/{id}/members` lets any member add anyone, and circle invites exist only as a
+    contract and a mock (contracts/chat/invites.py), not as gateway routes. The elder app calls create
+    and join, so M1 depends on them being open. Membership therefore excludes nobody. **Kept:** the new
+    account is always role `elder`; it joins only circles the person is a member of, always as a plain
+    `member`; at least one of them is a `group` circle (or the elder would see nobody); 5 setups per
+    person per day (from configuration); 429 above that. **Later, not in this PR:** an admin-granted
+    flag so ordinary family members can do it (needs a `users` column and a console toggle).
+    **Owner:** M2; **date:** 2026-12-25.
+
+58. **The photo is optional and uploaded after the account exists**
+    (`PUT /onboarding/family/{id}/photo`), so a failed upload never loses the setup. It needs
+    `photo_consent: true` at setup (else 409). Only the person who made the setup may upload (404 for
+    anyone else). The upload cap is 2 MB (`MAX_PHOTO_UPLOAD_BYTES`; the elder app shrinks a photo to at most 1024 px
+    before sending it).
+    **Owner:** M2.
+
+59. **Who sees a name or photo through these routes:** yourself; people who share a GROUP circle with
+    you; and the two people in one family setup. Announcement circles do not count (one-to-many).
+    **Caveat:** because joining a circle is open (57), "shares a group circle" is not yet a barrier: a
+    person who joins a circle can see its members' names and photos. It becomes one when the gateway
+    implements circle invites. `/people` returns an id, a name and a link only. **Owner:** M2 (the
+    routes); M1 (circle invites).
+
+60. **`users.photo` holds the stored photo's id, never a path or a URL.** The column exists and nothing
+    wrote it before; no new column on `users`. Photos are stored as files under a `profile-photos`
+    folder of `MEDIA_STORAGE_ROOT`, not as `media_objects` rows (those are audio, transcribed, and
+    deleted after 30 days by `app/retention.py`). **Owner:** M2.
+
+61. **A photo is fetched with a signed link that expires within 48 hours; it is never saved.** An
+    `<img>` tag cannot send a Bearer token. The key is an HMAC under `JWT_SECRET` with its own
+    `photo:` prefix, and its expiry is rounded to a day so the same photo has the same link all day
+    and the browser can cache it. The query parameter is named `key` because the open log-redaction PR
+    (#269) hides that name. A wrong, missing, expired or unknown key all answer the same 404. A renewal (`.../claim`) replaces
+    an unused, unexpired code and does NOT extend it; once the elder has signed in or the code has
+    expired the answer is 409 "ask an admin", so a family member cannot mint a way into an account
+    later. **Owner:** M2; **date:** 2026-12-25.
+
 ---
 
 ## Decisions: a listener's question to the speaker (Week 11 design, 2026-12-11)
