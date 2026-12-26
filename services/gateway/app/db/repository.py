@@ -12,6 +12,7 @@ from sqlalchemy import and_, delete, func, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.db.events import Event, EventText, today_in_india
 from app.db.models import (
     Circle,
     Conversation,
@@ -1019,12 +1020,24 @@ def find_expired_media(session: Session, *, older_than: datetime) -> list[MediaO
         .join(Message, Message.id == MessageRendering.message_id)
         .where(*awaiting, MessageRendering.audio_media_object_id.is_not(None))
     )
+    # ...and except the voice of a calendar event still to come (Week 14): it was made when the
+    # event was entered, which can be more than 30 days before the reminder has to be heard.
+    upcoming_event_audio = (
+        select(EventText.audio_media_object_id)
+        .join(Event, Event.id == EventText.event_id)
+        .where(
+            Event.status.in_(("draft", "published")),
+            Event.date >= today_in_india(),
+            EventText.audio_media_object_id.is_not(None),
+        )
+    )
     return list(
         session.execute(
             select(MediaObject).where(
                 MediaObject.created_at < older_than,
                 MediaObject.id.not_in(original_audio),
                 MediaObject.id.not_in(rendering_audio),
+                MediaObject.id.not_in(upcoming_event_audio),
             )
         ).scalars()
     )
