@@ -74,6 +74,9 @@ try:
         p: get(p)
         for p in (
             "/me/settings",
+            "/me/photo",
+            "/people",
+            "/people/photo/some-id?key=x",
             "/messages",
             "/moderation/queue",
             "/moderation/messages/x/events",
@@ -106,6 +109,17 @@ try:
         "/me/settings reaches the gateway",
         got["/me/settings"].startswith("GATEWAY"),
         got["/me/settings"],
+    )
+    check(
+        "/me/photo reaches the gateway (an exact `handle /me` would give the elder app's 404)",
+        got["/me/photo"].startswith("GATEWAY"),
+        got["/me/photo"],
+    )
+    check("/people reaches the gateway", got["/people"].startswith("GATEWAY"), got["/people"])
+    check(
+        "/people/photo/<id>?key= reaches the gateway with its query intact",
+        got["/people/photo/some-id?key=x"] == "GATEWAY /people/photo/some-id?key=x",
+        got["/people/photo/some-id?key=x"],
     )
     check("/messages reaches the gateway", got["/messages"].startswith("GATEWAY"), got["/messages"])
     check(
