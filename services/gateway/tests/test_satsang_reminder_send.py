@@ -26,6 +26,8 @@ catches, out of a push, and then dropping the session without committing, as a k
 
 # ruff: noqa: F811
 
+import base64
+import os
 import socket
 import threading
 import time
@@ -33,6 +35,8 @@ import uuid
 from datetime import timedelta
 
 import pytest
+from cryptography.hazmat.primitives import serialization as ser
+from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -128,6 +132,16 @@ def _ledger(db_session, session_id):
 
 
 # --- 1. nothing is held while a push is in flight ---------------------------------------------------
+
+
+def _urlsafe(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _public_point() -> bytes:
+    """A browser's subscription key: an uncompressed P-256 point."""
+    key = ec.generate_private_key(ec.SECP256R1()).public_key()
+    return key.public_bytes(ser.Encoding.X962, ser.PublicFormat.UncompressedPoint)
 
 
 def test_the_satsang_row_is_not_locked_while_a_push_is_in_flight(
@@ -364,10 +378,8 @@ def test_a_push_service_that_accepts_the_connection_and_never_answers_cannot_hol
     """The real webpush over a real socket, nothing mocked but the key and the subscription lookup (no
     database is touched: a stuck call must not hold a transaction open for the test's teardown to
     wait on). The call used to block for ever."""
-    import base64
     from types import SimpleNamespace
 
-    from cryptography.hazmat.primitives import serialization as ser
     from py_vapid import Vapid
 
     vapid = Vapid()
@@ -401,8 +413,10 @@ def test_a_push_service_that_accepts_the_connection_and_never_answers_cannot_hol
     threading.Thread(target=accept_and_say_nothing, daemon=True).start()
     subscription = SimpleNamespace(
         endpoint=f"http://127.0.0.1:{server.getsockname()[1]}/never",
-        p256dh="BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
-        auth="tBHItJI5svbpez7KI4CCXg",
+        # made now: webpush() encrypts with these before it connects, so made-up text would fail
+        # before the network is reached, and nothing key-shaped needs to be in this file
+        p256dh=_urlsafe(_public_point()),
+        auth=_urlsafe(os.urandom(16)),
     )
     monkeypatch.setattr(
         push_module, "list_push_subscriptions_for_user", lambda s, user_id: [subscription]
@@ -421,6 +435,7 @@ def test_a_push_service_that_accepts_the_connection_and_never_answers_cannot_hol
     stop.set()
     server.close()
     assert ok, "send_push was still blocked after 8 s on an endpoint that never answers"
+    assert held, "the push never reached the endpoint, so this showed nothing about waiting"
     assert time.monotonic() - began < 6
 
 
