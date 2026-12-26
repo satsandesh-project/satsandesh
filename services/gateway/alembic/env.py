@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
 
+import app.db.library  # noqa: F401 -- library tables for autogenerate
 from alembic import context
 from app.config import get_settings
 from app.db import models  # noqa: F401 — populates Base.metadata as a side effect of import
