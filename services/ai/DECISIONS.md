@@ -255,3 +255,166 @@ the default needs a labelled en/hi/te set run through both modes.
 - Speed: the one garbled input went from 22.5 s to 4.5 s (older run 13.8 s), but this is single runs on one machine, not a latency measurement.
 
 **Not decided:** whether the gateway should act on `repetition_detected` (retry, drop the pivot, or hold the message); a dedicated `DegradedReason` for it (contract change).
+
+
+## 17. `asr_compare` scoring: NFC + punctuation-strip, code-point CER, no digit conversion
+
+`tools/asr_compare.py` can score engines against a `references.csv` (`--refs`, `--audio-dir`).
+Choices that change the numbers:
+
+- **Normalisation is deliberately thin:** NFC, punctuation (Unicode `P*`, so danda included) to
+  space, apostrophes dropped, whitespace collapsed, casefold for English only. Digits are not
+  converted between scripts and nothing is spelling-normalised: converting would hide real
+  engine differences (a model that writes `123` for a spoken Telugu number is making a choice
+  we want to see), and any spelling-variant table would be our guess about Telugu/Hindi
+  orthography. The cost: reference typing style leaks into the score (see the README).
+- **CER counts Unicode code points after NFC, not grapheme clusters.** No new dependency, and
+  stable across Python versions, but a Telugu conjunct is several units, so Indic CER is not
+  comparable with Latin CER.
+- **Non-speech clips (`ns_*`) are not averaged.** An empty reference makes WER undefined, so
+  they are counted as `empty ok` / `hallucinated` per engine instead of being given a number.
+- **Averages are unweighted per clip, per language and per denoise variant**, and clips with
+  no reference are excluded and counted, so a missing row can never look like a perfect score.
+- **Models reload per language** when a folder mixes languages (the loaders take the language at
+  load time); simpler than changing the engine interface, and it only costs load time.
+
+
+## 18. Default IndicConformer decoder for te/hi: RNNT
+
+**Status: Proposed (needs team review).** Not implemented: no setting, compose file or code
+changes in this entry. (Note: this file already has two entries numbered 15; this is the next
+number after the highest, 17.)
+
+**Proposal:** run IndicConformer in RNNT mode, not CTC, as the default for Telugu and Hindi.
+Today the default is CTC (`DECODE_MODE`, `services/ai/speech_indicconformer/settings.py`),
+chosen for speed only.
+
+**Latency (from `docs/AI_LATENCY_REPORT.md`):**
+- ASR p50: about 1.6 s (CTC) vs about 2.7 s (RNNT).
+- End-to-end p90: te 12.50 s (CTC) vs 12.98 s (RNNT); hi 11.74 s (CTC) vs 12.63 s (RNNT).
+- The 10 s end-to-end target is already missed with either decoder, so this choice does not
+  decide whether the target is met.
+
+**Accuracy evidence (weak, read with the caveats):**
+- Both decoders transcribed the same 9 clips: 6 Telugu and 3 Hindi, one speaker, 8 kHz source
+  audio upsampled to 16 kHz.
+- The A/B text was generated blind, but the key was visible to the author when judging, so the
+  judgement is not independent.
+- The comparison was made by the author only. It has NOT been reviewed by native Telugu or
+  Hindi readers.
+- Observed: in several clips (Telugu and Hindi) CTC had spurious or doubled vowel marks,
+  dropped characters and some garbled words. RNNT was cleaner on those clips and about the
+  same on the rest.
+- This is a small sample and a non-native judgement. No WER/CER was measured.
+
+**Cost accepted:** about 1 s more ASR time per voice note.
+
+**Known issue, not understood:** on one older noisy Telugu clip RNNT returned an empty
+transcript. It is repeatable. The response was HTTP 200 and inference ran, so it is not the
+no-speech guard (see entry 13). CTC returned a garbled sentence for the same clip. The cause is
+inside the remote model code (`trust_remote_code`), which is not in this repo. The response does
+not mark the empty result (`degraded` is always `ok`). The gateway holds an empty transcript
+for a person ("No speech was recognised in the voice note."), so the note is not delivered
+automatically. Entry 13 already records the opposite behaviour on silence and white noise:
+CTC returns stray tokens where RNNT returns empty.
+
+**Proposed, NOT implemented:** when RNNT returns empty text, fall back to CTC, but only if the
+CTC text is long enough to look like speech, and report it as `DegradedReason.model_fallback`.
+Risk: CTC emits stray tokens on true silence, so the length check has to hold; its threshold is
+not chosen. Whether CTC can run in the same service process as RNNT is not verified (today
+`DECODE_MODE` is per process, so it may need two processes).
+
+**Not verified:**
+- How often RNNT returns empty on real notes.
+- Other speakers, noisy audio, elder speech.
+- Any WER/CER measurement against references.
+- Native Telugu/Hindi reader judgement.
+- Whether CTC can run in the same service process.
+
+**Follow-ups (not in this PR):**
+- Set the default decode mode where it is configured (service settings, infra compose).
+- M2 to confirm gateway routing.
+- Measure the empty-result rate.
+- Get native readers to confirm the accuracy comparison.
+
+### Follow-up measurements (23 Dec 2026)
+
+The text above is unchanged. These measurements partly answer its **Not verified** list (the
+empty-result rate, WER/CER against references, noisy audio); they do not settle it, and the
+status stays **Proposed**.
+
+**What was run:** `services/ai/tools/asr_compare.py` (the empty-transcript counts were added in
+#259), `indic-ctc` vs `indic-rnnt`, on:
+- FLEURS test clips: 20 Telugu and 20 Hindi (CC BY 4.0), read studio speech;
+- the author's 6 phone-quality recordings (3 Telugu, 3 Hindi);
+- the 1 old noisy Telugu clip from the known issue above.
+
+**Empty results:**
+- RNNT: 1 of 24 Telugu clips (the old noisy recording), 0 of 23 Hindi clips.
+- CTC: 0 empty on every clip.
+- Noisy runs: 0 of 80 noisy clips per decoder came back empty, at 10, 5, 0 and -5 dB. Added
+  white noise does not trigger it.
+- Cause on the one recording: unknown. How often it happens on real voice notes: unknown.
+
+**Clean read speech** (20 clips per language), mean WER / CER:
+
+| Language | CTC | RNNT |
+|---|---|---|
+| hi | 9.3% / 2.7% | 8.3% / 2.7% |
+| te | 19.1% / 7.8% | 18.9% / 7.6% |
+
+On clean speech the two decoders are about equal.
+
+**Noisy speech** (the first 10 clips per language; seeded white noise, one noise draw per clip),
+mean WER, CTC -> RNNT:
+
+| Noise level | hi | te |
+|---|---|---|
+| 10 dB | 14.2 -> 12.3 | 14.7 -> 13.1 |
+| 5 dB | 19.0 -> 17.2 | 19.8 -> 17.3 |
+| 0 dB | 25.1 -> 24.1 | 27.5 -> 24.5 |
+| -5 dB | 39.8 -> 32.7 | 50.5 -> 44.2 |
+
+RNNT has the lower mean WER in all eight cells. On characters the picture is mixed in Telugu: at
+0 dB CER is 8.2% for RNNT and 8.0% for CTC, and at -5 dB it is 26.0% for RNNT and 24.5% for CTC,
+so RNNT is slightly worse on characters there. In Hindi RNNT is equal or better on characters at
+every level.
+
+**Limits, in plain words:**
+- This is read studio speech, not elders and not real voice notes.
+- The noise is artificial white noise, not the noise of a home or a street.
+- There are only 10 clips per noise cell, so a difference in a single cell may be chance.
+- The noisy set (10 clips) is easier than the 20-clip clean set, so the noisy and clean
+  numbers must not be compared with each other.
+- The references are the dataset's normalized text, so the absolute Telugu WER is probably
+  inflated by spelling conventions (see entry 17). Compare the decoders with each other, not
+  the number with any target.
+- No native Telugu or Hindi reader has judged any of this.
+
+**Conclusion:** RNNT is no worse than CTC on clean speech and has the lower word error in noise.
+The cost is about 1 s more ASR per voice note (see the latency report above). This data does
+not justify the CTC fallback proposed above for empty RNNT results: one empty result in 47
+clips, on a recording that was already known. Add a counter for empty transcripts in the
+service during the pilot instead, so the real rate is measured before building a fallback.
+
+## 19. `webm_opus` added to `AudioFormat`; contract 0.1.0 -> 0.2.0
+
+Resolves the **Not decided** line of entry 15 (the demo console one): `contracts/ai/common.py`
+`AudioFormat` now has `webm_opus`, which is what a browser `MediaRecorder` produces
+(`audio/webm;codecs=opus`). Entry 15 is left as written; it was true when written.
+
+- **Decode path:** both ASR services (`speech/`, `speech_indicconformer/`) send everything that
+  is not `wav_pcm16` to `decode_via_ffmpeg`, so `webm_opus` uses the same path as `ogg_opus` and
+  `mp3`. That function passes no input-format flag to ffmpeg, so ffmpeg probes the bytes: the
+  declared format is not trusted. WebM sent under an old `ogg_opus` label still decodes.
+- **Why a version bump:** the rule in `contracts/ai/common.py` is "bump when any field is added,
+  renamed, retyped or removed". An enum member is a new allowed value, so it is bumped as well.
+  Additive: every 0.1.0 payload still parses. `OPEN_QUESTIONS.md` #8 (semver or flat string) is
+  still open; this does not answer it.
+- **`contract_version` is not checked by anything:** it is a plain `str` on `VersionedModel`,
+  with no exact-match or major-version comparison in the AI services, the mock or the gateway
+  client. Callers that still send `0.1.0` keep working.
+- **Not changed here:** the gateway stopgap `AI_ACCEPT_WEBM_AS_OGG_OPUS` stays until this
+  merges; turning it off is a separate gateway change.
+- **Not verified:** real browser recordings (tests remux a small Opus file into WebM), other
+  speakers, and Safari/Firefox container variants.

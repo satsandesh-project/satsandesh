@@ -1,7 +1,8 @@
 /*
- * The bhajan karaoke admin page (elder app, /sing-admin): add a song (its lyrics file and its
- * recording), schedule a session from songs, start a session now or cancel it, and decide
- * suggestions. English only, for organisers.
+ * The bhajan karaoke admin page (elder app, /sing-admin): make a song by tapping along to its
+ * recording, or change one (assets/karaoke_tap.js, in English, Hindi or Telugu), or add one from
+ * a ready lyrics file; schedule a session from songs, start a session now or cancel it, and
+ * decide suggestions. The rest is English only, for organisers.
  *
  * The administrator's signed token is pasted once and kept in sessionStorage (gone when the tab
  * closes), never in Reflex state, and sent only as the Authorization header. The gateway decides
@@ -11,6 +12,9 @@
   "use strict";
   const KEY = "karaoke_admin_token";
   let cfg = null, rootEl = null;
+  // The tap-to-time section is made once and moved back in on every render, so a song half tapped
+  // survives the other sections' refreshes.
+  let tapBox = null, tap = null;
 
   function token() { try { return sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
   function el(tag, style, text) {
@@ -75,8 +79,24 @@
     return s;
   }
 
+  async function songs() {
+    const s = section("Songs");
+    const msg = el("div");
+    const r = await api("/karaoke/songs");
+    if (!r.ok) { note(msg, why(r), true); s.appendChild(msg); return s; }
+    if (!r.data.items.length) s.appendChild(el("p", null, "No songs yet."));
+    r.data.items.forEach(function (x) {
+      const row = el("div", { borderTop: "1px solid #C9B58E", padding: "8px 0", display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" });
+      row.appendChild(el("div", { flex: "1", fontSize: "17px" }, x.title + " · " + x.language + " · " + Math.round(x.duration_s) + "s" + (x.has_audio ? "" : " · NO RECORDING")));
+      row.appendChild(btn("Edit", function () { return tap.edit(x.id); }));
+      s.appendChild(row);
+    });
+    s.appendChild(msg);
+    return s;
+  }
+
   function addSong(onDone) {
-    const s = section("Add a song");
+    const s = section("Add a song from a lyrics file");
     s.appendChild(el("p", { fontSize: "15px", color: "#4A3F2E" },
       "Lyrics file: JSON with title, language (hi, te, en...), duration_s and lines [{t, end, phase: lead|you, text, words?}]. Then the recording (mp3, ogg, m4a or webm)."));
     const lyr = field("input", "Lyrics file (.json)", { type: "file", accept: ".json,application/json" });
@@ -180,11 +200,37 @@
     rootEl.appendChild(el("h1", { fontSize: "26px", color: "#1F4034" }, "Bhajan sessions: admin"));
     rootEl.appendChild(signIn());
     if (!token()) return;
+    if (!tapBox) {
+      tapBox = el("section", { background: "#FFFCF6", border: "2px solid #2F5D50", borderRadius: "14px", padding: "14px", margin: "14px 0" });
+      tap = root.SatKaraokeTap.mount(tapBox, { cfg: cfg, api: api, why: why, onSaved: render });
+    }
+    rootEl.appendChild(tapBox);
+    rootEl.appendChild(await songs());
     rootEl.appendChild(addSong(render));
     rootEl.appendChild(await schedule(render));
     rootEl.appendChild(await sessions());
     rootEl.appendChild(await suggestions());
   }
 
-  root.SatKaraokeAdmin = { start: function (config) { cfg = config; rootEl = document.getElementById("karaoke-admin-root"); if (rootEl) render(); } };
+  // The tap section previews with the elders' player logic (karaoke.js) and lives in karaoke_tap.js.
+  function load(src) {
+    return new Promise(function (resolve, reject) {
+      const s = document.createElement("script");
+      s.src = src; s.onload = resolve; s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function start(config) {
+    cfg = config;
+    rootEl = document.getElementById("karaoke-admin-root");
+    if (!rootEl) return;
+    try {
+      if (!root.SatKaraoke) await load("/karaoke.js");
+      if (!root.SatKaraokeTap) await load("/karaoke_tap.js");
+    } catch (e) { rootEl.textContent = "Could not load the page's scripts. Please reload."; return; }
+    render();
+  }
+
+  root.SatKaraokeAdmin = { start: start, token: token };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -22,7 +22,13 @@ the original connect/reconnect-with-backoff reference this was built on.
 The player is plain JS (`assets/satsang_player.js`, with hls.js vendored in `assets/vendor/`).
 Tests: `pytest tests/test_satsang_elder.py tests/test_satsang_player.py` (the player and the request
 run under Node; without Node they are skipped, and pytest says so). Not covered by any test: a real
-phone, an iPhone, and the Telugu wording. Read the module docstring of `satsang_common.py` first.
+phone, an iPhone, and the Telugu and Hindi wording. Read the module docstring of `satsang_common.py` first.
 Reminders: the list's "Remind me" button (`assets/satsang_remind.js`) and the site's one worker (`assets/sw.js`).
 Ask M1/M2 before changing the worker's scope or adding caching: a bad one sticks on phones.
 
+## Questions to the speaker (Week 11)
+
+While a satsang is live, `/satsang/<id>` has a hold-to-ask button (`assets/satsang_ask.js`), and
+`/satsang-queue` shows the speaker what is waiting (sign in with a signed token). Tests:
+`pytest tests/test_satsang_ask*.py tests/test_satsang_queue.py` (Node). An iPhone older than iOS 18.4
+is expected not to record a format the gateway takes (not tested). Telugu and Hindi are unread.

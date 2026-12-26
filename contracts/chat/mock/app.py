@@ -40,6 +40,7 @@ from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.mock.admin_org import router as admin_org_router
 from contracts.chat.mock.claims import router as claims_router
+from contracts.chat.mock.digest import router as digest_router
 from contracts.chat.mock.exemplars import build_router as build_exemplars_router
 from contracts.chat.mock.invites import router as invites_router
 from contracts.chat.mock.karaoke import router as karaoke_router
@@ -47,6 +48,7 @@ from contracts.chat.mock.metrics import router as metrics_router
 from contracts.chat.mock.push import router as push_router
 from contracts.chat.mock.satsang import router as satsang_router
 from contracts.chat.mock.thoughts import router as thoughts_router
+from contracts.chat.mock.voice import router as voice_router
 from contracts.chat.moderation import (
     ModerationAction,
     ModerationActorKind,
@@ -71,6 +73,7 @@ app.include_router(push_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
 app.include_router(thoughts_router)
+app.include_router(voice_router)
 
 DEFAULT_LATENCY_MS = float(os.environ.get("MOCK_LATENCY_MS", "0"))
 
@@ -685,3 +688,4 @@ async def ws_endpoint(websocket: WebSocket) -> None:
 # Last: it uses the moderator check and the queue defined above.
 app.include_router(build_exemplars_router(sys.modules[__name__]))
 app.include_router(metrics_router)
+app.include_router(digest_router)

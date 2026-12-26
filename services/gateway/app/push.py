@@ -9,6 +9,7 @@ the per-socket try/except precedent app/ws.py's own ConnectionManager
 already established for the WS fan-out case.
 """
 
+import hashlib
 import json
 import logging
 import re
@@ -17,6 +18,7 @@ from datetime import UTC, datetime, time
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+import requests
 from contracts.chat.push import VAPID_PUBLIC_KEY_PATTERN, VapidPublicKeyOut
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -108,6 +110,11 @@ PUSH_TIMEOUT_S = (3.0, 5.0)
 DEFAULT_TTL_S = 60 * 60
 
 
+def endpoint_key(endpoint: str) -> str:
+    """A push endpoint is a capability URL: store and compare its hash, not the URL."""
+    return hashlib.sha256(endpoint.encode()).hexdigest()
+
+
 def send_push(
     session: Session,
     *,
@@ -116,7 +123,8 @@ def send_push(
     body: str,
     data: dict[str, str] | None = None,
     ttl: int = DEFAULT_TTL_S,
-) -> None:
+    only: set[str] | None = None,
+) -> list[str]:
     """Best-effort push to every device this user has subscribed. `data` is optional and is how a
     notification says where a tap should go (a service worker reads `data.url`); it is left out of
     the payload when empty, so a push that carries none is byte-for-byte what it always was.
@@ -124,14 +132,23 @@ def send_push(
     subscription (404/410 — the Push API's own signal that the
     endpoint is gone for good) is cleaned up and skipped; any other
     failure is logged and skipped. Either way, one bad subscription never
-    stops delivery to the user's other devices."""
+    stops delivery to the user's other devices.
+
+    Returns the `endpoint_key`s that failed in a way worth trying again: the push service said
+    429 or 5xx, or could not be connected to. A read timeout is not listed, because the service
+    may have accepted the message and sending again could show it twice. `only` limits the send
+    to those keys."""
     settings = get_settings()
     message: dict[str, object] = {"title": title, "body": body}
     if data:
         message["data"] = data
     payload = json.dumps(message)
 
+    retry: list[str] = []
     for subscription in list_push_subscriptions_for_user(session, user_id=user_id):
+        key = endpoint_key(subscription.endpoint)
+        if only is not None and key not in only:
+            continue
         try:
             webpush(
                 subscription_info={
@@ -149,17 +166,23 @@ def send_push(
             if status_code in (404, 410):
                 delete_push_subscription(session, endpoint=subscription.endpoint, user_id=user_id)
             else:
+                if status_code is None or status_code == 429 or status_code >= 500:
+                    retry.append(key)
                 logger.warning(
                     "send_push: webpush failed for endpoint=%s status=%s",
                     subscription.endpoint,
                     status_code,
                 )
+        except requests.exceptions.ConnectionError:
+            retry.append(key)
+            logger.warning("send_push: could not connect for a subscription of %s", user_id)
         except Exception:
             # One bad subscription must not block delivery to this user's
             # other devices; see module docstring.
             logger.exception(
                 "send_push: unexpected failure delivering to endpoint=%s", subscription.endpoint
             )
+    return retry
 
 
 def maybe_push_for_message(
