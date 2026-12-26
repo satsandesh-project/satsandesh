@@ -138,8 +138,8 @@ def test_a_circle_the_caller_is_not_in_is_refused_and_nothing_is_made(client) ->
     assert all(m.user_id == "mod-1" for m in mock_app._memberships[mine])
 
 
-def test_an_unknown_circle_is_a_404(client) -> None:
-    assert _setup(client, [str(uuid.uuid4())]).status_code == 404
+def test_an_unknown_circle_is_the_same_403_as_one_that_is_not_yours(client) -> None:
+    assert _setup(client, [str(uuid.uuid4())]).status_code == 403
 
 
 def test_at_least_one_circle_must_be_a_group_circle(client) -> None:
@@ -313,21 +313,22 @@ def test_a_photo_link_stays_the_same_all_day_and_stops_working_within_48_hours(
     clock.advance(hours=1)
     assert client.get(first.photo_url).status_code == 200
     clock.advance(hours=48)
-    assert client.get(first.photo_url).status_code == 403
+    assert client.get(first.photo_url).status_code == 404
 
 
-def test_a_wrong_or_missing_key_is_a_403_and_an_unknown_photo_a_404(client) -> None:
+def test_a_wrong_missing_or_unknown_key_all_answer_the_same_404(client) -> None:
     out = _made(client, [_circle(client)])
     photo = PhotoOut.model_validate(
         client.put(f"/onboarding/family/{out.user_id}/photo", headers=MOD, content=JPEG).json()
     )
     path = photo.photo_url.split("?")[0]
-    assert client.get(path).status_code in (403, 422)
-    assert client.get(path, params={"key": "nope"}).status_code == 403
-    assert client.get(f"/people/photo/{uuid.uuid4()}", params={"key": "x"}).status_code in (
-        403,
-        404,
-    )
+    bad = [
+        client.get(path),
+        client.get(path, params={"key": "nope"}),
+        client.get(f"/people/photo/{uuid.uuid4()}", params={"key": "x"}),
+    ]
+    assert [r.status_code for r in bad] == [404, 404, 404]
+    assert len({r.text for r in bad}) == 1, "the three refusals read the same"
 
 
 def test_my_own_photo_can_be_set_replaced_and_removed(client) -> None:
