@@ -21,6 +21,18 @@ from contracts.chat.circles import (
 from contracts.chat.common import AudioFormat, MediaRef, MessageKind, MessageStatus, TargetType
 from contracts.chat.envelope import SyncBatch, SyncRequest
 from contracts.chat.errors import ErrorCode, ErrorPayload
+from contracts.chat.events import (
+    EventAdminList,
+    EventAdminOut,
+    EventCreate,
+    EventLanguageOut,
+    EventList,
+    EventOut,
+    EventPublish,
+    EventReminderOut,
+    EventTitles,
+    EventUpdate,
+)
 from contracts.chat.exemplars import ExemplarCreate, ExemplarOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
@@ -308,6 +320,78 @@ def main() -> None:
             duration_ms=4200,
         ),
     )
+
+    # Week 14: the festival and event calendar.
+    reminder = "Tomorrow is Sankranti. Please join the prayer at six in the evening."
+    create = EventCreate(
+        date="2027-01-14",
+        start_time="18:00:00",
+        titles=EventTitles(en="Sankranti", te="సంక్రాంతి", hi="संक्रांति"),
+        place="Main hall",
+        circle_id=None,
+        reminder_text=reminder,
+        reminder_due_at="2027-01-13T18:00:00+05:30",
+    )
+    _write("event_create.json", create)
+    update = EventUpdate(place=None, start_time="18:30:00")
+    path = FIXTURES_DIR / "event_update.json"
+    body = {
+        "contract_version": update.contract_version,
+        **update.model_dump(mode="json", exclude_unset=True),
+    }
+    path.write_text(
+        json.dumps(body, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(f"wrote {path.relative_to(Path.cwd())}")
+    _write("event_publish.json", EventPublish(accept_missing_audio=False))
+    admin_out = EventAdminOut(
+        id="0190f0f0-0000-7000-8000-00000000ee01",
+        date="2027-01-14",
+        start_time="18:00:00",
+        titles=create.titles,
+        place="Main hall",
+        circle_id=None,
+        reminder_text=reminder,
+        reminder_due_at="2027-01-13T18:00:00+05:30",
+        status="draft",
+        reminder_state="not_scheduled",
+        languages=[
+            EventLanguageOut(
+                language="en",
+                title="Sankranti",
+                text=reminder,
+                has_audio=False,
+                degraded_reason="text_only",
+            ),
+            EventLanguageOut(
+                language="te", title="సంక్రాంతి", text="[te] " + reminder, has_audio=True
+            ),
+            EventLanguageOut(
+                language="hi",
+                title="संक्रांति",
+                text=None,
+                has_audio=False,
+                degraded_reason="tts_skipped",
+            ),
+        ],
+        created_by="0190f0f0-0000-7000-8000-00000000ad01",
+        created_at="2027-01-02T04:00:00Z",
+    )
+    _write("event_admin_out.json", admin_out)
+    _write("event_admin_list.json", EventAdminList(items=[admin_out]))
+    seen = EventOut(
+        id="0190f0f0-0000-7000-8000-00000000ee01",
+        date="2027-01-14",
+        start_time="18:00:00",
+        title="సంక్రాంతి",
+        place="Main hall",
+        status="published",
+        reminder=EventReminderOut(
+            text="[te] " + reminder, language="te", translated=True, has_audio=True
+        ),
+    )
+    _write("event_out.json", seen)
+    _write("event_list.json", EventList(items=[seen]))
 
 
 if __name__ == "__main__":
