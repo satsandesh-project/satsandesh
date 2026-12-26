@@ -1071,3 +1071,45 @@ for is still unmeasured. **Owner:** M2, Week 11; (b) to (d) need the user's call
     on the list" for an id it never saw. Up to 12 seconds can pass between the end and the words.
     A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
     contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
+
+## Decisions: festival and event calendar (Week 14 design, 2026-12-26)
+
+62. **An event is one date, with an optional start time and place; no yearly repeat.** Most festivals
+    follow the lunar calendar and move each year, so an admin enters each one. Dates and times are
+    Asia/Kolkata. **Owner:** M2; **date:** 2026-12-26.
+
+63. **An event is for everyone, or for one circle** (then only its members see it or are reminded).
+    **Caveat (see 57):** any signed-in person can join any circle by id today, so "members only" is not
+    yet a wall. **Owner:** M2; M1 for circle invites.
+
+64. **Titles are typed by the admin per language (English required, Telugu and Hindi optional) and are
+    never machine-translated.** The Week 8 comparison turned "satsang" into "chess"
+    (`infra/ai/mt_compare/README.md`). A missing title falls back to English and the admin page warns.
+    **Owner:** M2.
+
+65. **The spoken reminder is one short English sentence written by the admin**, translated and spoken by
+    the render service. It cannot speak a typed Telugu sentence (M3's contract). This is the same
+    English-to-Hindi step that made the "chess" error, so the admin **reads and listens to every
+    language before publishing**; a draft is never seen or sent. Publishing with audio missing needs
+    `accept_missing_audio`. English has no audio. **Owner:** M2.
+
+66. **One reminder per event, by default at 6 pm the day before**, before the usual quiet hours (which
+    start at 20:00, `app/push.py`). The admin can change it; a time after the event's day is refused
+    (422). When the date changes, a default time follows it; a chosen time stays. **Owner:** M2.
+
+67. **Changing a published event returns it to draft until it is published again**, because "tomorrow"
+    may no longer be true. **Consequence:** until then elders do not see it at all. A patch that changes
+    nothing leaves it published. Once the reminder has gone out the event can only be cancelled.
+    **Owner:** M2.
+
+68. **A cancelled event stays visible, marked cancelled.** So an event that was ever published is
+    cancelled, not deleted: `DELETE` is for never-published drafts only, and cancelling a
+    never-published draft is refused (delete it). This is narrower than "delete drafts": without it, an
+    edited event (a draft again, 67) could be deleted and would silently vanish. **Owner:** M2.
+
+69. **Only site admins write, with a signed token** (`require_admin`, `app/admin_org.py`), as for
+    Thought for the Day. **Owner:** M2.
+
+70. **The API is `/events` and the elder page is `/calendar`.** The proxy sends `/events*` to the
+    gateway, so a page at `/events` could never open. The Caddy route comes with the gateway routes.
+    **Owner:** M2.
