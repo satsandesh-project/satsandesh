@@ -27,7 +27,7 @@ TYPES_BY_EXTENSION = {
 }
 LANGUAGES = ("te", "hi", "en")
 UPLOAD_ID = "library_file"
-PREVIEW_LIMIT = 2_000_000  # a recording or greeting larger than this is not embedded
+PREVIEW_LIMIT = 2_000_000  # a larger file is not embedded
 
 
 @dataclasses.dataclass
@@ -72,6 +72,7 @@ class LibraryState(rx.State):
     previews: dict[str, str] = {}  # item id -> data: URI, or words to show instead
     preview_kinds: dict[str, str] = {}  # item id -> "image", "audio" or "note"
     error: str = ""
+    source_label: str = ""
     busy: bool = False
 
     kind: str = "image"
@@ -119,6 +120,7 @@ class LibraryState(rx.State):
 
     def _reload(self) -> None:
         source = get_source()
+        self.source_label = source.label
         try:
             items = source.list_items()
             songs = source.list_karaoke_songs()
@@ -220,7 +222,7 @@ class LibraryState(rx.State):
                 except LibraryError:
                     continue
                 kind = "audio" if content_type.startswith("audio/") else "image"
-                if (row.kind == "greeting" or kind == "audio") and len(data) > PREVIEW_LIMIT:
+                if len(data) > PREVIEW_LIMIT:
                     kinds[row.id], kept[row.id] = "note", "preview too large"
                 else:
                     encoded = base64.b64encode(data).decode("ascii")

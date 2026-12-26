@@ -165,3 +165,16 @@ def test_the_page_builds_with_its_form_and_nav_entry(source) -> None:
     rendered = str(library_page().render())
     for words in ("Add item", "Waiting for approval", "Approved", "/library"):
         assert words in rendered
+
+
+def test_a_picture_over_two_megabytes_is_not_embedded(source) -> None:
+    state = _loaded()
+    _add(state, "poster.png", b"x" * (PREVIEW_LIMIT + 1))
+    item = state.items[0]
+    assert item.kind == "image" and state.previews[item.id] == "preview too large"
+    assert state.preview_kinds[item.id] == "note"
+
+
+def test_the_page_says_it_is_showing_sample_data(source) -> None:
+    assert _loaded().source_label == library_source.SampleLibrarySource.label
+    assert "source_label" in str(library_page().render())
