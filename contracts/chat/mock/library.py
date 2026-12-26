@@ -1,0 +1,100 @@
+"""
+The Curated Sharing Library in the mock chat gateway: the rules of
+contracts/chat/library.py. It does not check that a media_ref or karaoke song
+exists, and does not inspect uploaded bytes. In-memory.
+"""
+
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+
+from contracts.chat.library import (
+    LIBRARY_AUDIO_TYPES,
+    LIBRARY_IMAGE_TYPES,
+    MAX_LIBRARY_MEDIA_BYTES,
+    LibraryItem,
+    LibraryItemCreate,
+    LibraryItemList,
+    LibraryItemPatch,
+    LibraryItemSaved,
+    LibraryMediaOut,
+)
+from contracts.chat.mock import admin_org as mock_admin
+
+router = APIRouter(tags=["library"])
+
+_items: dict[str, LibraryItem] = {}
+_media: dict[str, tuple[bytes, str]] = {}
+
+
+def reset() -> None:
+    _items.clear()
+    _media.clear()
+
+
+@router.post("/admin/library", response_model=LibraryItemSaved, status_code=201)
+def add_item(
+    body: LibraryItemCreate, _admin: str = Depends(mock_admin._require_admin)
+) -> LibraryItemSaved:
+    now = datetime.now(timezone.utc)
+    item = LibraryItem(
+        **body.model_dump(exclude={"contract_version"}),
+        id=str(uuid.uuid4()),
+        approved=False,
+        created_at=now,
+        updated_at=now,
+    )
+    _items[item.id] = item
+    return LibraryItemSaved(item=item)
+
+
+@router.get("/admin/library", response_model=LibraryItemList)
+def list_items(_admin: str = Depends(mock_admin._require_admin)) -> LibraryItemList:
+    return LibraryItemList(items=list(reversed(_items.values())))
+
+
+@router.patch("/admin/library/{item_id}", response_model=LibraryItemSaved)
+def patch_item(
+    item_id: str, body: LibraryItemPatch, admin_id: str = Depends(mock_admin._require_admin)
+) -> LibraryItemSaved:
+    item = _items.get(item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Library item not found")
+    changes = body.model_dump(exclude={"contract_version"}, exclude_none=True)
+    if "approved" in changes:
+        if not changes["approved"]:
+            changes["approved_by"] = None
+        elif not item.approved:  # approving twice keeps the first approver
+            changes["approved_by"] = admin_id
+    if changes:
+        item = item.model_copy(update={**changes, "updated_at": datetime.now(timezone.utc)})
+        _items[item_id] = item
+    return LibraryItemSaved(item=item)
+
+
+@router.post("/admin/library/media", response_model=LibraryMediaOut, status_code=201)
+async def upload_media(
+    request: Request, _admin: str = Depends(mock_admin._require_admin)
+) -> LibraryMediaOut:
+    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if content_type not in LIBRARY_IMAGE_TYPES + LIBRARY_AUDIO_TYPES:
+        raise HTTPException(status_code=415, detail="Images and audio only")
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=422, detail="empty upload")
+    if len(data) > MAX_LIBRARY_MEDIA_BYTES:
+        raise HTTPException(status_code=413, detail="File too large")
+    ref = str(uuid.uuid4())
+    _media[ref] = (data, content_type)
+    return LibraryMediaOut(media_ref=f"library:{ref}", content_type=content_type)
+
+
+@router.get("/library/media/{ref}")
+def fetch_media(ref: str, x_mock_role: str | None = Header(default=None)) -> Response:
+    stored = _media.get(ref)
+    approved = any(i.approved and i.media_ref == f"library:{ref}" for i in _items.values())
+    if stored is None or not (approved or (x_mock_role or "").lower() == "admin"):
+        raise HTTPException(status_code=404, detail="media not found")
+    data, content_type = stored
+    return Response(content=data, media_type=content_type)

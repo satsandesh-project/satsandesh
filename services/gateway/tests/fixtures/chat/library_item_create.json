@@ -1,0 +1,12 @@
+{
+  "contract_version": "0.27.0",
+  "kind": "greeting",
+  "media_ref": "library:8a1f6c3e-2d47-4b9a-9c15-7e0b4d2a6f81",
+  "karaoke_song_id": null,
+  "titles": {
+    "en": "Good morning",
+    "te": "శుభోదయం",
+    "hi": "सुप्रभात"
+  },
+  "category": "Daily greetings"
+}
