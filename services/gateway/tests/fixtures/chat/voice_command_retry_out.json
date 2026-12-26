@@ -1,7 +1,7 @@
 {
   "choices": [],
   "confirm_token": null,
-  "contract_version": "0.27.0",
+  "contract_version": "0.31.0",
   "expires_at": null,
   "intent": null,
   "language": "en",

@@ -22,9 +22,11 @@ from contracts.chat.common import AudioFormat, MediaRef, MessageKind, MessageSta
 from contracts.chat.envelope import SyncBatch, SyncRequest
 from contracts.chat.errors import ErrorCode, ErrorPayload
 from contracts.chat.exemplars import ExemplarCreate, ExemplarOut
+from contracts.chat.family import FamilySetupIn, FamilySetupOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.metrics import Metric, MetricsOut
+from contracts.chat.people import PeopleList, Person, PhotoOut
 from contracts.chat.renderings import Rendering, RenderingDegradedReason
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
 from contracts.chat.voice import (
@@ -306,6 +308,50 @@ def main() -> None:
             uri="media:7c1e6e2a-9b0e-4c4a-8f2e-4a2e6b1c9d3a",
             format=AudioFormat.WEBM_OPUS,
             duration_ms=4200,
+        ),
+    )
+
+    # Week 13: family onboarding, and photos.
+    _write(
+        "family_setup_in.json",
+        FamilySetupIn(
+            client_request_id="6f1d2a40-7b1c-4e0a-9c53-0d2f4a9b1e77",
+            name="Lakshmi",
+            preferred_language="te",
+            circle_ids=["0190f0f0-0000-7000-8000-0000000000c1"],
+            photo_consent=True,
+            my_name="Ravi",
+        ),
+    )
+    _write(
+        "family_setup_out.json",
+        FamilySetupOut(
+            user_id="0190f0f0-0000-7000-8000-0000000000e1",
+            name="Lakshmi",
+            claim_code="q7Xk2mVn9RtYb4LwPzC8sHdJfG3aEu5oIxN1vBcT6yA",
+            expires_at="2026-12-31T10:00:00Z",
+            qr_png="data:image/png;base64,iVBORw0KGgo=",
+            circle_ids_joined=["0190f0f0-0000-7000-8000-0000000000c1"],
+        ),
+    )
+    _write(
+        "photo_out.json",
+        PhotoOut(
+            photo_url="/people/photo/0190f0f0-0000-7000-8000-0000000000f1?key=example",
+            expires_at="2026-12-27T00:00:00Z",
+        ),
+    )
+    _write(
+        "people_list.json",
+        PeopleList(
+            items=[
+                Person(
+                    id="0190f0f0-0000-7000-8000-0000000000e1",
+                    name="Lakshmi",
+                    photo_url="/people/photo/0190f0f0-0000-7000-8000-0000000000f1?key=example",
+                ),
+                Person(id="0190f0f0-0000-7000-8000-0000000000e2", name="Ravi", photo_url=None),
+            ]
         ),
     )
 
