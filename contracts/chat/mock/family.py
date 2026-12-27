@@ -52,6 +52,7 @@ class _Setup:
     name: str
     circle_ids: list[str]
     created_at: datetime
+    code: str = ""  # the code this setup last made; an admin's re-issue voids it
 
 
 _setups: dict[str, _Setup] = {}  # elder id -> the setup
@@ -101,23 +102,25 @@ def _out(setup: _Setup, code: str, expires_at: datetime) -> FamilySetupOut:
     )
 
 
+def _own_claim(setup: _Setup) -> mock_claims._Claim | None:
+    """The claim this setup made, while it is unused and no admin's code has replaced it."""
+    claim = mock_claims._claims.get(setup.code)
+    if claim is None or claim.used or claim.voided:
+        return None
+    return claim
+
+
 def _renew(setup: _Setup) -> tuple[str, datetime]:
-    """Replace the elder's code, only while an unused, unexpired one exists, and keep its expiry."""
-    now = _now()
-    for claim in list(mock_claims._claims.values()):
-        if (
-            claim.user_id == setup.elder_id
-            and not claim.used
-            and not claim.voided
-            and claim.expires_at > now
-        ):
-            claim.voided = True
-            fresh = secrets.token_urlsafe(32)
-            mock_claims._claims[fresh] = mock_claims._Claim(
-                user_id=setup.elder_id, expires_at=claim.expires_at
-            )
-            return fresh, claim.expires_at
-    raise HTTPException(status_code=409, detail=ASK_AN_ADMIN)
+    """Replace the setup's own code, only while it is unused and unexpired, and keep its expiry."""
+    claim = _own_claim(setup)
+    if claim is None or claim.expires_at <= _now():
+        raise HTTPException(status_code=409, detail=ASK_AN_ADMIN)
+    claim.voided = True
+    setup.code = secrets.token_urlsafe(32)
+    mock_claims._claims[setup.code] = mock_claims._Claim(
+        user_id=setup.elder_id, expires_at=claim.expires_at
+    )
+    return setup.code, claim.expires_at
 
 
 @router.post("/onboarding/family", response_model=FamilySetupOut, status_code=201)
@@ -180,8 +183,8 @@ def set_an_elder_up(
     )
     _setups[elder.id] = setup
     _by_request[(caller, request_id)] = elder.id
-    code, expires_at = mock_claims.issue(elder.id)
-    return _out(setup, code, expires_at)
+    setup.code, expires_at = mock_claims.issue(elder.id)
+    return _out(setup, setup.code, expires_at)
 
 
 @router.put("/onboarding/family/{elder_id}/photo", response_model=PhotoOut)
@@ -191,6 +194,12 @@ async def add_the_elders_photo(
     setup = _setup_of(elder_id, caller)
     if not setup.photo_consent:
         raise HTTPException(status_code=409, detail="No photo consent was given for this person")
+    if _own_claim(setup) is None:
+        raise HTTPException(
+            status_code=409,
+            detail="They have signed in, or have a new code from an admin: "
+            "the photo is theirs now.",
+        )
     return mock_people.set_photo(elder_id, await request.body())
 
 

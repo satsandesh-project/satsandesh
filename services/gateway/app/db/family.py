@@ -13,13 +13,14 @@ meet at the unique index: the loser's savepoint is rolled back (taking its half-
 it falls through to the same renewal. The code is stored only as a hash, so a retry cannot be shown the
 old code: it gets a NEW one, with the SAME expiry (a retry never gives more time).
 
-**Renewing.** `renew_claim` replaces the code ONLY while an unused, unexpired claim exists, as a single
-`UPDATE ... WHERE user_id = ... AND expires_at > now RETURNING expires_at` on `member_claims`. It does
-not use `issue_claim`, which is an INSERT ... ON CONFLICT and would bring back a claim for someone who
-has already used theirs. Redeeming is a `DELETE ... RETURNING` on the same row, so the two serialise on
-the row lock: a renewal that waits on a redemption finds nothing (`ClaimUnavailable`), and a redemption
-that waits on a renewal finds a different hash and loses. Either way nobody ends up with a way in that
-the other did not allow.
+**Renewing.** `renew_claim` replaces the code ONLY while the claim THIS SETUP made is unused and
+unexpired, as a single `UPDATE ... RETURNING expires_at` on `member_claims`. An admin's re-issue (the
+elder's new phone) is not the family's to replace: the setup's own claim carries the setup's
+`created_at`, renewing keeps it, and `issue_claim` changes it. It does not use `issue_claim`, which is
+an INSERT ... ON CONFLICT and would bring back a claim for someone who has already used theirs.
+Redeeming is a `DELETE ... RETURNING` on the same row, so the two serialise on the row lock: a renewal
+that waits on a redemption finds nothing (`ClaimUnavailable`), and a redemption that waits on a renewal
+finds a different hash and loses. Either way nobody ends up with a way in that the other did not allow.
 """
 
 from __future__ import annotations
@@ -90,8 +91,9 @@ class DailyLimitReached(SetupRefused):
 
 
 class ClaimUnavailable(Exception):
-    """No unused, unexpired claim: the elder has signed in, or it expired. Nobody but an admin can
-    bring one back. The message is the contract's "ask an admin"."""
+    """The setup's claim is not there to renew: the elder has signed in, it expired, or an admin has
+    issued a new code. Nobody but an admin can bring one back. The message is the contract's "ask an
+    admin"."""
 
 
 @dataclass(frozen=True)
@@ -128,16 +130,31 @@ def _check_circles(session: Session, set_up_by: uuid.UUID, circle_ids: Sequence[
         raise NoGroupCircle("at least one circle must be a group circle")
 
 
+def _made_by_the_setup(elder_id: uuid.UUID) -> tuple[sa.ColumnElement[bool], ...]:
+    """Conditions true of the claim the elder's setup made, and of no other."""
+    set_up_at = select(FamilySetup.created_at).where(FamilySetup.elder_id == elder_id)
+    return (
+        MemberClaim.user_id == elder_id,
+        MemberClaim.created_at == set_up_at.scalar_subquery(),
+    )
+
+
+def holds_setup_claim(session: Session, elder_id: uuid.UUID) -> bool:
+    """Whether the setup's own claim is still there: not used, and not replaced by an admin's."""
+    found = session.scalar(select(MemberClaim.user_id).where(*_made_by_the_setup(elder_id)))
+    return found is not None
+
+
 def renew_claim(
     session: Session, elder_id: uuid.UUID, *, now: datetime | None = None
 ) -> tuple[str, datetime]:
-    """A new code in place of the elder's current one, with the SAME expiry; ClaimUnavailable if there
-    is no unused, unexpired claim. One UPDATE ... RETURNING. The caller commits."""
+    """A new code in place of the one the setup made, with the SAME expiry; ClaimUnavailable if that
+    claim is used, expired or replaced by an admin's. One UPDATE ... RETURNING. The caller commits."""
     now = now or datetime.now(UTC)
     code = secrets.token_urlsafe(32)
     expires_at = session.execute(
         update(MemberClaim)
-        .where(MemberClaim.user_id == elder_id, MemberClaim.expires_at > now)
+        .where(*_made_by_the_setup(elder_id), MemberClaim.expires_at > now)
         .values(code_hash=hash_code(code))
         .returning(MemberClaim.expires_at)
     ).scalar_one_or_none()
