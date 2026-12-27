@@ -5,11 +5,15 @@ real model, so no model download, no HF_TOKEN and no inference are needed.
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 import pytest
 import services.ai.speech_indicconformer.app as ic_app
 from contracts.ai.errors import ErrorCode, PipelineError
 from contracts.ai.transcribe import TranscribeResponse
 from fastapi.testclient import TestClient
+from services.ai.speech.engine import _ffmpeg_executable
 from services.ai.speech_indicconformer.engine import (
     TranscriptionResult,
     UnsupportedLanguageError,
@@ -17,6 +21,32 @@ from services.ai.speech_indicconformer.engine import (
 from services.ai.speech_indicconformer.settings import Settings, SettingsError
 
 _FIXTURES = ic_app._WARMUP_AUDIO_PATH.parent
+
+
+def _make_webm(tmp_path: Path) -> Path:
+    """A small WebM/Opus file made at test time by remuxing the committed tone_2s.opus
+    (stream copy: no encoder needed). Nothing binary is committed for it."""
+    out = tmp_path / "tone_2s.webm"
+    subprocess.run(
+        [
+            _ffmpeg_executable(),
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(_FIXTURES / "tone_2s.opus"),
+            "-c:a",
+            "copy",
+            "-f",
+            "webm",
+            str(out),
+        ],
+        check=True,
+    )
+    return out
+
+
 TONE_URI = "file:///" + str(ic_app._WARMUP_AUDIO_PATH).replace("\\", "/")
 
 
@@ -129,11 +159,29 @@ def test_transcribe_wav_response_matches_contract(client: TestClient) -> None:
     assert parsed.degraded.active is False
 
 
-@pytest.mark.parametrize(("fmt", "fixture"), [("ogg_opus", "tone_2s.opus"), ("mp3", "tone_2s.mp3")])
+@pytest.mark.parametrize(
+    ("fmt", "fixture"),
+    [
+        ("ogg_opus", "tone_2s.opus"),
+        ("mp3", "tone_2s.mp3"),
+    ],
+)
 def test_transcribe_ffmpeg_formats(client: TestClient, fmt: str, fixture: str) -> None:
     resp = client.post("/v1/transcribe", json=_payload(fmt=fmt, uri=_uri(fixture)))
     assert resp.status_code == 200
     TranscribeResponse.model_validate(resp.json())
+
+
+@pytest.mark.parametrize("fmt", ["webm_opus", "ogg_opus"])  # ogg_opus: the label is not trusted
+def test_transcribe_webm_bytes(client: TestClient, tmp_path: Path, fmt: str) -> None:
+    resp = client.post("/v1/transcribe", json=_payload(fmt=fmt, uri=_make_webm(tmp_path).as_uri()))
+    assert resp.status_code == 200
+    TranscribeResponse.model_validate(resp.json())
+
+
+def test_transcribe_unknown_format_is_rejected(client: TestClient) -> None:
+    resp = client.post("/v1/transcribe", json=_payload(fmt="flac", uri=_uri("tone_2s.opus")))
+    assert resp.status_code == 422
 
 
 def test_transcribe_corrupt_file_is_pipeline_error(client: TestClient) -> None:

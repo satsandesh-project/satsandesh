@@ -389,6 +389,9 @@ def _run_stages(session: Session, client: AiClient, message: Message) -> None:
             decision = _ai(session, client.moderate, ModerationRequest(text=message.pivot_text_en))
         except AiCallError as exc:
             _fail_or_retry(exc)
+        from app.exemplars import apply_exemplars  # here to avoid an import cycle
+
+        decision = apply_exemplars(session, decision, message.pivot_text_en)
         notice, notice_language = None, None
         if decision.action is not ModerationAction.ALLOW and decision.nudge_text:
             notice, notice_language = _translate_notice(session, client, decision, author)

@@ -190,16 +190,16 @@ PHASES = [
 ]
 
 
-def test_english_and_telugu_have_exactly_the_same_keys_and_none_is_empty():
-    assert set(TEXTS["en"]) == set(TEXTS["te"])
-    for language in ("en", "te"):
+def test_every_language_has_exactly_the_same_keys_and_none_is_empty():
+    assert set(TEXTS["en"]) == set(TEXTS["te"]) == set(TEXTS["hi"])
+    for language in ("en", "te", "hi"):
         for key, value in TEXTS[language].items():
             assert value.strip(), (language, key)
 
 
 @pytest.mark.parametrize("phase", PHASES)
-def test_every_screen_the_elder_can_be_on_has_words_in_both_languages(phase):
-    for language in ("en", "te"):
+def test_every_screen_the_elder_can_be_on_has_words_in_every_language(phase):
+    for language in ("en", "te", "hi"):
         assert TEXTS[language][f"{phase}_title"], (language, phase)
         assert f"{phase}_body" in TEXTS[language]
 
@@ -215,21 +215,28 @@ def test_the_telugu_is_in_telugu_not_left_in_english():
         assert words <= allowed_latin, (key, words - allowed_latin)
 
 
+def test_the_hindi_is_in_devanagari_not_left_in_english():
+    allowed_latin = {"Chrome", "Android", "Safari", "iPhone", "SatSandesh"}
+    for key, value in TEXTS["hi"].items():
+        bare = re.sub(r"\{[a-z_]+\}", "", value)
+        letters = [c for c in bare if c.isalpha()]
+        devanagari = [c for c in letters if "\u0900" <= c <= "\u097f"]
+        assert devanagari or not letters, key
+        assert set(re.findall(r"[A-Za-z]+", bare)) <= allowed_latin, key
+
+
 def test_the_words_that_take_a_name_and_a_time_take_them():
-    for language in ("en", "te"):
+    for language in ("en", "te", "hi"):
         body = TEXTS[language]["scheduled_body"]
         assert "{speaker}" in body and "{when}" in body
         assert body.format(speaker="S", when="W")
-    for language in ("en", "te"):
+    for language in ("en", "te", "hi"):
         assert "{" not in TEXTS[language]["ended_body"]
 
 
 def test_an_unknown_language_reads_english_like_the_rest_of_the_app():
-    assert (
-        text_for("hi") is TEXTS["en"]
-        and text_for("te") is TEXTS["te"]
-        and text_for("") is TEXTS["en"]
-    )
+    assert text_for("kn") is TEXTS["en"] and text_for("") is TEXTS["en"]
+    assert text_for("te") is TEXTS["te"] and text_for("hi") is TEXTS["hi"]
 
 
 def test_a_late_joiner_and_a_listener_are_told_what_they_can_and_cannot_hear():
@@ -260,6 +267,11 @@ def test_a_good_list_becomes_items_with_a_when_label_and_a_stream_only_while_liv
     assert live["id"] == SID and live["stream_url"] == f"http://localhost/hls/{SID}.m3u8"
     assert soon["id"] == OTHER and soon["stream_url"] == ""
     assert live["when"] == "Wednesday 14 October, 6:30 pm"
+
+
+@pytest.mark.parametrize("sent, read", [("hi", "hi"), ("kn", "en"), (None, "en")])
+def test_the_screen_language_is_the_elders_when_there_are_words_for_it(sent, read):
+    assert parsed([item(SID, "live", -5)], lang=sent)["lang"] == read
 
 
 def test_the_live_one_is_listed_first_then_the_rest_soonest_first():
@@ -396,6 +408,14 @@ def test_the_answer_is_trimmed_to_what_the_screen_shows_and_carries_the_language
     }
     assert shown["when"]  # a label in the elder's own language and time zone
     assert "u-1" not in json.dumps(result) and "u-2" not in json.dumps(result)
+
+
+def test_a_hindi_elder_gets_hindi_and_a_hindi_date():
+    local = {**LOCAL, "sat_prefs": json.dumps({"lang": "hi"})}
+    out = run_js([js_load_sessions()], local=local, fetches=[{"status": 200, "body": GOOD_BODY}])
+    result = out["results"][0]
+    assert result["lang"] == "hi"
+    assert any("\u0900" <= c <= "\u097f" for c in result["items"][0]["when"])
 
 
 def test_the_time_is_written_in_the_elders_own_language_and_time_zone():
@@ -831,7 +851,7 @@ def test_elder_app_py_gained_an_import_two_add_page_lines_and_one_entry_line():
         re.findall(r"satsang_\w+", imports[0])
     )
     adds = [ln for ln in source.splitlines() if "app.add_page(" in ln and "satsang_" in ln]
-    assert len(adds) == 3, adds  # the admin page, the list, the listen screen
+    assert len(adds) == 4, adds  # the admin page, the list, the listen screen, the queue
     entries = [ln for ln in source.splitlines() if "satsang_upcoming.entry_card()" in ln]
     assert len(entries) == 1
     # and the Satsang TAB, which shows the circles list, is not touched

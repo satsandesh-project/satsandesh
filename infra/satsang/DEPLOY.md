@@ -77,6 +77,8 @@ $DC_OLD up -d --no-build --no-deps gateway
 **A downgrade deletes every satsang and every reminder rendering created since the deploy** (the tables are dropped). Take a
 `pg_dump` first if any matter. Nothing else is touched: the `users` rows and everything older stay.
 
+**Update 2026-12-16: the chain is longer than the one measured here.** `main` now also carries M1's karaoke tables (`4f7a2c9d1e36`, songs with their recordings), M4's sign-in claims (`1c97d27487b6`) and the questions tables (`e5b8c3a1d704`), so from `a7c2e91f4b36` the upgrade runs `bc32cd718b80`, `8e3234dc9fc8`, `4f7a2c9d1e36`, `1c97d27487b6`, `e5b8c3a1d704`, `d3a9f1c27b58` and, once #177 is in, `c8f2a6d41e93`. The rollback above would also drop the karaoke songs and their recordings, the claim codes and every question. **No measurement in this section was repeated on the longer chain.** Run `alembic current` on the server first: it may already be past some of these.
+
 ## The migration path, reversed and shown (measured on a real Postgres 16)
 
 `infra/satsang/migration_roundtrip.sh` on the shared server's own Postgres, in a throwaway database, from a throwaway checkout of
