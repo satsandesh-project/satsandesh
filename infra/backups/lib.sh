@@ -37,12 +37,27 @@ decrypt_to_stdout() {
   gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$BACKUP_PASSPHRASE_FILE" --decrypt "$1"
 }
 
-# "<number of files> <sha256 over every file's own sha256 and path>" for a volume: equal before and after a
-# restore means the same files with the same bytes at the same paths.
+# "<number of files> <sha256 over every file's own sha256 and path>": equal for a backup's archive and for
+# the volume restored from it means the same files with the same bytes at the same paths.
+TREE_SUMS='find . -type f -print0 | sort -z | xargs -0 -r sha256sum'
+
+digest_of_sums() {
+  local count
+  count="$(printf '%s' "$1" | grep -c . || true)"
+  printf '%s %s\n' "$count" "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"
+}
+
+# ...of a volume
 volume_tree_digest() {
-  local sums count
-  sums="$(docker run --rm -v "$1":/data:ro alpine:3 sh -c \
-    "cd /data && find . -type f -print0 | sort -z | xargs -0 -r sha256sum")"
-  count="$(printf '%s' "$sums" | grep -c . || true)"
-  printf '%s %s\n' "$count" "$(printf '%s' "$sums" | sha256sum | cut -d' ' -f1)"
+  local sums
+  sums="$(docker run --rm -v "$1":/data:ro alpine:3 sh -c "cd /data && $TREE_SUMS")"
+  digest_of_sums "$sums"
+}
+
+# ...of the tar stream on stdin, unpacked inside a container that is thrown away (it needs as much free
+# disk, for that moment, as the files take)
+tar_tree_digest() {
+  local sums
+  sums="$(docker run --rm -i alpine:3 sh -c "mkdir /x && tar -C /x -xf - && cd /x && $TREE_SUMS")"
+  digest_of_sums "$sums"
 }

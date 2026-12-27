@@ -48,10 +48,51 @@ db="$(docker exec "$PG_CONTAINER" printenv POSTGRES_DB)"
 dump="$BACKUP_DIR/db-$ts.dump.gpg"
 manifest="$BACKUP_DIR/db-$ts.manifest.json"
 
+# The manifest must describe the files it sits beside, on a stack that goes on being written to. So one
+# read-only transaction holds a snapshot: pg_dump reads THAT snapshot and the rows are counted inside it.
+coproc SNAPSHOT {
+  docker exec -i "$PG_CONTAINER" psql -U "$user" -d "$db" -X -At -q -F '|' -v ON_ERROR_STOP=1
+}
+snapshot_pid=$SNAPSHOT_PID
+
+ask() {  # run one statement in that session; the rows are left in $answer
+  local line
+  printf '%s;\nselect %s;\n' "$1" "'--end--'" >&"${SNAPSHOT[1]}"
+  answer=""
+  while IFS= read -r -t 120 line <&"${SNAPSHOT[0]}"; do
+    if [ "$line" = "--end--" ]; then
+      answer="${answer%$'\n'}"
+      return 0
+    fi
+    answer+="$line"$'\n'
+  done
+  echo "error: the database stopped answering" >&2
+  return 1
+}
+
+# the session sits idle while pg_dump runs: no timeout may end it
+ask "set idle_in_transaction_session_timeout = 0"
+ask "set statement_timeout = 0"
+ask "begin transaction isolation level repeatable read, read only"
+ask "select pg_export_snapshot()"
+snapshot="$answer"
+
 echo "backup: dumping database '$db' from container $PG_CONTAINER"
 docker exec "$PG_CONTAINER" pg_dump -U "$user" -d "$db" --format=custom --no-owner --no-privileges \
-  | encrypt_stdin "$dump.partial"
+  --snapshot="$snapshot" | encrypt_stdin "$dump.partial"
 mv "$dump.partial" "$dump"
+
+ask "$ROW_COUNTS_SQL"
+counts="$answer"
+revision=""
+ask "select to_regclass('public.alembic_version') is not null"
+if [ "$answer" = "t" ]; then
+  ask "select version_num from alembic_version limit 1"
+  revision="$answer"
+fi
+ask "commit"
+printf '\\q\n' >&"${SNAPSHOT[1]}"
+wait "$snapshot_pid"
 
 media_file=""
 media_tree=""
@@ -61,12 +102,10 @@ if [ -n "$MEDIA_VOLUME" ]; then
   echo "backup: archiving media volume '$MEDIA_VOLUME'"
   docker run --rm -v "$MEDIA_VOLUME":/data:ro alpine:3 tar -C /data -cf - . | encrypt_stdin "$media_file.partial"
   mv "$media_file.partial" "$media_file"
-  read -r media_files media_tree < <(volume_tree_digest "$MEDIA_VOLUME")
+  # from the archive, not the volume: a file uploaded since is not in this backup
+  tree="$(decrypt_to_stdout "$media_file" | tar_tree_digest)"
+  read -r media_files media_tree <<<"$tree"
 fi
-
-counts="$(docker exec "$PG_CONTAINER" psql -U "$user" -d "$db" -At -F '|' -c "$ROW_COUNTS_SQL")"
-revision="$(docker exec "$PG_CONTAINER" psql -U "$user" -d "$db" -At -c \
-  "select coalesce((select version_num from alembic_version limit 1), '')" 2>/dev/null || true)"
 
 COUNTS="$counts" REVISION="$revision" DB="$db" DUMP="$dump" MEDIA="$media_file" MEDIA_TREE="$media_tree" \
 MEDIA_FILES="$media_files" RETENTION="$RETENTION_DAYS" TS="$ts" python3 - >"$manifest" <<'PY'
