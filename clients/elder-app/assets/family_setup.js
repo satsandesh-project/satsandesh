@@ -251,8 +251,6 @@
       rootEl.appendChild(ui.para(T.need_id));
       return Promise.resolve();
     }
-    rootEl.appendChild(ui.para(T.loading));
-
     var circlesList = [];
     var S = fresh();
 
@@ -589,17 +587,33 @@
     }
 
     // ---- go
-    return api(cfg, "GET", "/circles")
-      .then(function (resp) {
-        return resp.ok ? resp.json() : [];
-      })
-      .catch(function () {
-        return [];
-      })
-      .then(function (list) {
-        circlesList = Array.isArray(list) ? list : [];
-        render();
-      });
+    return load();
+
+    // A list that did not come is not an empty one: "you are in no circle" would send them away.
+    function load() {
+      rootEl.textContent = "";
+      rootEl.appendChild(ui.para(T.loading));
+      return api(cfg, "GET", "/circles")
+        .then(function (resp) {
+          return resp.ok ? resp.json() : null;
+        })
+        .catch(function () {
+          return null;
+        })
+        .then(function (list) {
+          if (!Array.isArray(list)) return showLoadFailed();
+          circlesList = list;
+          render();
+        });
+    }
+
+    function showLoadFailed() {
+      rootEl.textContent = "";
+      rootEl.appendChild(ui.note("circles_failed", T.circles_failed));
+      var again = ui.button("reload", T.try_again, "plain", false);
+      again.addEventListener("click", load);
+      rootEl.appendChild(again);
+    }
   }
 
   // ---------------------------------------------------------------------------------- /my-photo
