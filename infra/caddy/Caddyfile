@@ -125,7 +125,15 @@
 	# goes to the same place, and the split was actively wrong (pointing
 	# at a port nothing binds in prod mode) until fixed here.
 	handle {
-		reverse_proxy elder-app:3000
+		reverse_proxy elder-app:3000 {
+			# A page address typed without its trailing slash (/sing) is answered with a 307 to an
+			# absolute http:// URL: Reflex's server does not learn that the browser used HTTPS, so
+			# behind HTTPS the browser then spoke plain HTTP to the TLS port and got a 400. Give the
+			# redirect the scheme the browser used (no change on plain HTTP). Do NOT make it
+			# relative instead: for "//sing" that leaves "//sing/", which a browser reads as
+			# another site, one called "sing".
+			header_down Location ^http:// {scheme}://
+		}
 	}
 }
 
