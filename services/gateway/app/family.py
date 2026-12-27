@@ -41,7 +41,6 @@ from app import photos
 from app.auth import get_current_user
 from app.config import get_settings
 from app.db.base import get_db
-from app.db.claims import MemberClaim
 from app.db.family import (
     ClaimUnavailable,
     DailyLimitReached,
@@ -49,6 +48,7 @@ from app.db.family import (
     NoGroupCircle,
     NotYourCircle,
     create_setup,
+    holds_setup_claim,
     renew_claim,
 )
 from app.db.models import Circle, Membership
@@ -241,10 +241,10 @@ async def add_the_elders_photo(
     setup = _own_setup(db, elder_id, user)
     if setup.photo_consent_at is None:
         raise HTTPException(status_code=409, detail="No photo was agreed to for this person.")
-    if db.get(MemberClaim, setup.elder_id) is None:
+    if not holds_setup_claim(db, setup.elder_id):  # used, or replaced by an admin's
         raise HTTPException(
             status_code=409,
-            detail="They have already signed in: they can change their own photo.",
+            detail="They have signed in, or have a new code from an admin: the photo is theirs now.",
         )
     data = await read_body_capped(request, get_settings().PHOTO_MAX_UPLOAD_BYTES)
     return _photo_out(photos.store_photo(db, setup.elder_id, data))
