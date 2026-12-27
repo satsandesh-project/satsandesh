@@ -100,7 +100,7 @@ def test_keeps_a_good_file_under_its_sniffed_type(client, db_session, admin, con
         ("image/jpeg", PNG, 415),
         ("audio/ogg", b"ID3\x04\x00xx", 415),
         ("image/png", b"", 422),
-        ("image/png", PNG.ljust(5 * 1024 * 1024 + 1, b"x"), 413),
+        ("image/png", PNG.ljust(5_000_001, b"x"), 413),
     ],
     ids=["wrong type", "pdf as jpg", "png as jpeg", "mp3 as ogg", "empty", "too big"],
 )
@@ -109,6 +109,11 @@ def test_refuses_a_bad_upload(client, db_session, tmp_path, admin, content_type,
     assert refused.status_code == status, refused.text
     assert "detail" in refused.json()
     assert _nothing_stored(db_session, tmp_path)
+
+
+def test_takes_a_file_of_exactly_the_limit(client, admin):
+    made = _upload(client, admin, PNG.ljust(5_000_000, b"x"))
+    assert made.status_code == 201, made.text
 
 
 def test_only_an_admin_uploads(client, db_session, tmp_path, elder):

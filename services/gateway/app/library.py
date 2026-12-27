@@ -16,6 +16,7 @@ import uuid
 from contracts.chat.library import (
     LIBRARY_AUDIO_TYPES,
     LIBRARY_IMAGE_TYPES,
+    MAX_LIBRARY_MEDIA_BYTES,
     LibraryItem,
     LibraryItemCreate,
     LibraryItemList,
@@ -45,7 +46,6 @@ from app.tokens import looks_like_jwt
 router = APIRouter(tags=["library"])
 
 _FIXED = ("kind", "media_ref", "karaoke_song_id")
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 class _Patch(LibraryItemPatch):
@@ -179,7 +179,7 @@ async def upload_media(
     declared = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if declared not in LIBRARY_IMAGE_TYPES + LIBRARY_AUDIO_TYPES:
         raise _refused_type()
-    data = await read_body_capped(request, MAX_UPLOAD_BYTES)
+    data = await read_body_capped(request, MAX_LIBRARY_MEDIA_BYTES)
     if not data:
         raise HTTPException(status_code=422, detail="empty upload")
     content_type = _sniff(data)
