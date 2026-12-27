@@ -2,6 +2,9 @@
 The Curated Sharing Library in the mock chat gateway: the rules of
 contracts/chat/library.py. It does not check that a media_ref or karaoke song
 exists, and does not inspect uploaded bytes. In-memory.
+
+"Signed in" here means any `Authorization: Bearer ...` header (the token is not checked), or
+`X-Mock-Role: admin`.
 """
 
 import uuid
@@ -31,6 +34,18 @@ _media: dict[str, tuple[bytes, str]] = {}
 _first_approvers: dict[str, str] = {}
 
 _FIXED = ("kind", "media_ref", "karaoke_song_id")
+
+
+def _signed_in(
+    authorization: str | None = Header(default=None),
+    x_mock_role: str | None = Header(default=None),
+) -> bool:
+    """Refuses a caller who is not signed in; says whether they are an admin."""
+    is_admin = (x_mock_role or "").lower() == "admin"
+    scheme, _, token = (authorization or "").partition(" ")
+    if not is_admin and not (scheme.lower() == "bearer" and token.strip()):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return is_admin
 
 
 class _Patch(LibraryItemPatch):
@@ -106,10 +121,10 @@ async def upload_media(
 
 
 @router.get("/library/media/{ref}")
-def fetch_media(ref: str, x_mock_role: str | None = Header(default=None)) -> Response:
+def fetch_media(ref: str, is_admin: bool = Depends(_signed_in)) -> Response:
     stored = _media.get(ref)
     approved = any(i.approved and i.media_ref == f"library:{ref}" for i in _items.values())
-    if stored is None or not (approved or (x_mock_role or "").lower() == "admin"):
+    if stored is None or not (approved or is_admin):
         raise HTTPException(status_code=404, detail="media not found")
     data, content_type = stored
     return Response(content=data, media_type=content_type)

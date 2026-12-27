@@ -20,6 +20,7 @@ from pydantic import ValidationError
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "chat"
 ADMIN = {"X-Mock-Role": "admin"}
+ELDER = {"Authorization": "Bearer elder-token"}
 
 IMAGE = {
     "kind": "image",
@@ -182,10 +183,12 @@ def test_elders_fetch_media_only_once_an_item_using_it_is_approved(client) -> No
     media_ref = _upload(client).json()["media_ref"]
     url = "/library/media/" + media_ref.removeprefix("library:")
     item_id = _add(client, {**IMAGE, "media_ref": media_ref}).json()["item"]["id"]
-    assert client.get(url).status_code == 404
+    assert client.get(url, headers=ELDER).status_code == 404
     assert client.get(url, headers=ADMIN).status_code == 200
     _patch(client, item_id, {"approved": True})
-    fetched = client.get(url)
+    for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Basic abc"}):
+        assert client.get(url, headers=headers).status_code == 401
+    fetched = client.get(url, headers=ELDER)
     assert fetched.content == b"png bytes" and fetched.headers["content-type"] == "image/png"
 
 
