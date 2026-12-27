@@ -74,6 +74,11 @@ try:
         p: get(p)
         for p in (
             "/me/settings",
+            "/consent",
+            "/me/consent",
+            "/me/export/archive",
+            "/me/erasure-request",
+            "/agree",
             "/messages",
             "/moderation/queue",
             "/moderation/messages/x/events",
@@ -107,6 +112,9 @@ try:
         got["/me/settings"].startswith("GATEWAY"),
         got["/me/settings"],
     )
+    for path in ("/consent", "/me/consent", "/me/export/archive", "/me/erasure-request"):
+        check(f"{path} reaches the gateway", got[path].startswith("GATEWAY"), got[path])
+    check("/agree (the app's consent page) stays the app's", got["/agree"].startswith("ELDER-APP"))
     check("/messages reaches the gateway", got["/messages"].startswith("GATEWAY"), got["/messages"])
     check(
         "/moderation/queue reaches the gateway (which refuses unsigned callers itself)",

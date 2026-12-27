@@ -1,4 +1,4 @@
-"""/consent: the first-run screen that says, in plain words and aloud, what SatSandesh does with
+"""/agree: the first-run screen that says, in plain words and aloud, what SatSandesh does with
 what a person writes and says, and asks them to agree (contracts/chat/consent.py).
 
 What a person sees: the words in their own language, a big **Listen** button that reads them out in
@@ -30,7 +30,9 @@ import os
 
 import reflex as rx
 
-ROUTE = "/consent"
+# Not "/consent": behind Caddy the app and the gateway share one address, and `GET /consent` is the
+# gateway's (the wording).
+ROUTE = "/agree"
 TITLE = "SatSandesh: before you start"
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
 BUTTON_MIN_HEIGHT = "80px"

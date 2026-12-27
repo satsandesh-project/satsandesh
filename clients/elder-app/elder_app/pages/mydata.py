@@ -2,9 +2,10 @@
 
 Reached from Settings. Two things, in big buttons and plain words:
 
-  * **Download my data** saves one file with what SatSandesh holds about them: their profile, what
-    they agreed to, the messages they sent, their circles, appeals, bhajan suggestions and
-    questions. It holds nothing of anyone else's and no password or token.
+  * **Download my data** saves one zip file with what SatSandesh holds about them: their profile,
+    what they agreed to, the messages they sent, their circles, appeals, bhajan suggestions and
+    questions, and their voice recordings. It holds nothing of anyone else's and no password or
+    token.
   * **Ask to be erased** asks twice (the first press only opens the question), then sends the
     request, with a reason if they wish. A person at the organisation decides; the page shows
     "waiting", and if it is declined, the note written for them. They can take a waiting request
@@ -38,10 +39,12 @@ WORDS: dict[str, tuple[str, str, str]] = {
     "back": ("వెనుకకు", "वापस", "Back"),
     "export_title": ("నా వివరాల కాపీ", "मेरी जानकारी की प्रति", "A copy of my data"),
     "export_hint": (
-        "మీరు పంపిన సందేశాలు, మీ సర్కిల్‌లు మరియు మీరు ఒప్పుకున్నవి ఒక ఫైల్‌లో వస్తాయి. ఇతరుల సందేశాలు ఉండవు.",
-        "आपके भेजे संदेश, आपके सर्कल और आपकी सहमति एक फ़ाइल में आएँगे। दूसरों के संदेश नहीं होंगे।",
-        "One file with the messages you sent, your circles and what you agreed to. "
-        "Nobody else's messages are in it.",
+        "మీరు పంపిన సందేశాలు, మీ స్వర రికార్డింగ్‌లు, మీ సర్కిల్‌లు మరియు మీరు ఒప్పుకున్నవి ఒక ఫైల్‌లో వస్తాయి. "
+        "ఇతరుల సందేశాలు ఉండవు.",
+        "आपके भेजे संदेश, आपकी आवाज़ की रिकॉर्डिंग, आपके सर्कल और आपकी सहमति एक फ़ाइल में आएँगे। "
+        "दूसरों के संदेश नहीं होंगे।",
+        "One file with the messages you sent, your voice recordings, your circles and what you "
+        "agreed to. Nobody else's messages are in it.",
     ),
     "export": ("నా వివరాలు డౌన్‌లోడ్ చేయండి", "मेरी जानकारी डाउनलोड करें", "Download my data"),
     "exported": ("ఫైల్ సేవ్ అయ్యింది", "फ़ाइल सहेज ली गई", "The file was saved"),
@@ -195,14 +198,14 @@ _EXPORT_JS = """
     const id = localStorage.getItem("satsandesh_my_id") || "";
     if (!id) return "error";
     try {
-        const resp = await fetch(__GATEWAY__ + "/me/export", {
+        const resp = await fetch(__GATEWAY__ + "/me/export/archive", {
             headers: { Authorization: "Bearer " + id },
         });
         if (!resp.ok) return "error";
         const url = URL.createObjectURL(await resp.blob());
         const link = document.createElement("a");
         link.href = url;
-        link.download = "satsandesh-my-data.json";
+        link.download = "satsandesh-my-data.zip";
         document.body.appendChild(link);
         link.click();
         link.remove();

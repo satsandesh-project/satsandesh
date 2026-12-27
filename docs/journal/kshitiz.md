@@ -551,3 +551,15 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** new tests for each fix, each fix deliberately broken to see a test fail; gateway, console and elder suites at the top of the stack (only the job-queue tests this laptop fails at random). **Not verified:** a staging run, the server image build, and transcription accuracy on the 20 kbps copy.
 
 **Where it ran:** local
+
+## 2026-12-27 — Consent and "my data" behind the web server
+
+**Asked for:** commit and push the fix to #279.
+
+**Found (my own bug, Week 15):** behind Caddy, the app and the gateway share one address, and the consent and "my data" paths were never sent to the gateway, so those screens got the app's "not found" page. The app's consent page was also on `/consent`, the gateway's own address. The tests missed it because they run without the web server.
+
+**Produced:** Caddy routes for consent and "my data" with matching checks in `tls_check.py`, the app's consent page moved to `/agree`, the download button now saves the zip with the voice recordings, and tests that read the Caddyfile.
+
+**Verified by:** the elder suite (678 passed, 2026-12-25) and the consent and "my data" tests again today; removing the `/me/export*` route made a test fail. **Not verified:** `tls_check.py`, a running Caddy, or a browser.
+
+**Where it ran:** local

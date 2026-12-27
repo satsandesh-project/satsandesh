@@ -29,6 +29,23 @@
 	handle /me/settings {
 		reverse_proxy gateway:8000
 	}
+	# Week 15: consent (GET /consent, its voice, /me/consent) and "my data" (/me/export*,
+	# /me/erasure-request). The app's own consent page is /agree, so /consent is free for these.
+	handle /consent {
+		reverse_proxy gateway:8000
+	}
+	handle /consent/audio/* {
+		reverse_proxy gateway:8000
+	}
+	handle /me/consent {
+		reverse_proxy gateway:8000
+	}
+	handle /me/export* {
+		reverse_proxy gateway:8000
+	}
+	handle /me/erasure-request {
+		reverse_proxy gateway:8000
+	}
 	# GET /audio-labels/{label} (Week 4, app/audio_labels.py). The elder app calls
 	# it for every hold-to-hear button and it was never routed here, so on any
 	# Caddy deployment those buttons reached the elder-app's 404 page.

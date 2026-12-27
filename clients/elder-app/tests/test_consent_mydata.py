@@ -1,9 +1,11 @@
-"""/consent (the first-run screen) and /mydata: the browser scripts run for real under Node, and the
+"""/agree (the first-run screen) and /mydata: the browser scripts run for real under Node, and the
 pages' state is driven the way the buttons drive it."""
 
 import json
+import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 from elder_app import elder_app as main
@@ -108,7 +110,7 @@ def test_settings_links_to_my_data_in_all_languages():
 
 
 def test_the_page_and_screen_are_registered_and_the_menu_words_unchanged():
-    assert {consent.ROUTE, mydata.ROUTE} <= {"/consent", "/mydata"}
+    assert {consent.ROUTE, mydata.ROUTE} <= {"/agree", "/mydata"}
     assert main.consent_page is consent and main.mydata_page is mydata
 
 
@@ -373,8 +375,8 @@ def test_withdrawing_deletes_the_request_and_clears_the_mark():
 
 def test_the_download_saves_a_file_named_for_the_person_to_find():
     out = run(mydata.export_js(), [ok({"profile": {}})])
-    assert out["result"] == "ok" and out["saved"][0]["name"] == "satsandesh-my-data.json"
-    assert out["calls"][0]["url"].endswith("/me/export")
+    assert out["result"] == "ok" and out["saved"][0]["name"] == "satsandesh-my-data.zip"
+    assert out["calls"][0]["url"].endswith("/me/export/archive")
     assert run(mydata.export_js(), [{"status": 500, "body": {}}])["result"] == "error"
 
 
@@ -487,3 +489,36 @@ def test_listen_fetches_the_path_the_gateway_gave_not_one_made_up_here():
     )
     assert "/media/abc" in str(state.listen())
     assert "/consent/audio" not in consent.play_js("/media/abc")
+
+
+# --- behind the web server (infra/caddy/Caddyfile) ---------------------------------------------
+
+_CADDYFILE = Path(__file__).resolve().parents[3] / "infra" / "caddy" / "Caddyfile"
+
+
+def _goes_to_the_gateway(path: str) -> bool:
+    patterns = re.findall(r"^\s*handle\s+(/\S*)\s*\{", _CADDYFILE.read_text(encoding="utf-8"), re.M)
+    return any(
+        path.startswith(p[:-1]) if p.endswith("*") else path == p
+        for p in patterns
+        if p not in ("/*", "/")
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/consent",
+        "/consent/audio/te",
+        "/me/consent",
+        "/me/erasure-request",
+        "/me/export/archive",
+    ],
+)
+def test_the_web_server_sends_what_these_screens_call_to_the_gateway(path):
+    assert _goes_to_the_gateway(path), f"{path} would get the app's own 404 page"
+
+
+def test_these_screens_are_not_on_addresses_the_gateway_takes():
+    for page in (consent, mydata):
+        assert not _goes_to_the_gateway(page.ROUTE), page.ROUTE

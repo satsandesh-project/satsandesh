@@ -54,7 +54,7 @@ The Telugu and Hindi sentences are unread by a native speaker.
 
 ## Consent and My data (Week 15)
 
-**`/consent`** is the first-run screen: the wording in the person's own language, a big **Listen**
+**`/agree`** is the first-run screen: the wording in the person's own language, a big **Listen**
 button (the voice is fetched only when it is pressed) and a big **Agree** button; nothing is
 pre-ticked. Once a person has a name, the main page asks `GET /me/consent` and sends them there if
 they have not agreed to the current wording, which includes everyone who joined before this existed;
