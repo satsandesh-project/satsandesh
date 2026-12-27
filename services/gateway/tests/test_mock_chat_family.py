@@ -246,6 +246,34 @@ def test_an_expired_code_cannot_be_renewed_either(client, clock) -> None:
     assert client.post(f"/onboarding/family/{out.user_id}/claim", headers=MOD).status_code == 409
 
 
+@pytest.mark.parametrize("signed_in_first", [True, False])
+def test_once_an_admin_issues_a_new_code_the_family_can_do_nothing_with_it(
+    client, signed_in_first
+) -> None:
+    circle_id = _circle(client)
+    body = _body([circle_id])
+    first = client.post("/onboarding/family", headers=MOD, json=body).json()
+    if signed_in_first:
+        client.post("/onboarding/claim", json={"claim_code": first["claim_code"]})
+    issued = client.post(f"/admin/users/{first['user_id']}/claim", headers=ADMIN)
+    assert issued.status_code == 201, issued.text
+
+    base = f"/onboarding/family/{first['user_id']}"
+    assert client.post(f"{base}/claim", headers=MOD).status_code == 409
+    assert client.post("/onboarding/family", headers=MOD, json=body).status_code == 409
+    assert client.put(f"{base}/photo", headers=MOD, content=JPEG).status_code == 409
+    admins_code = {"claim_code": issued.json()["claim_code"]}
+    assert client.post("/onboarding/claim", json=admins_code).status_code == 200
+
+
+def test_no_photo_once_the_elder_has_signed_in(client) -> None:
+    """The real route has always refused this; the mock let it through."""
+    first = _made(client, [_circle(client)])
+    client.post("/onboarding/claim", json={"claim_code": first.claim_code})
+    resp = client.put(f"/onboarding/family/{first.user_id}/photo", headers=MOD, content=JPEG)
+    assert resp.status_code == 409
+
+
 def test_only_the_person_who_set_the_elder_up_may_renew_or_add_a_photo(client) -> None:
     circle = _circle(client, members=("mod-1", "mod-2"))
     out = _made(client, [circle])
