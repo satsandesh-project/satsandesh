@@ -216,7 +216,7 @@ def test_yesterdays_thought_is_not_pushed_today(client, db_session, admin, clock
 def test_subscribing_after_publish_schedules_todays_thought(client, db_session, admin):
     late = _person(db_session, subscribed=False)
     _published(client, db_session, admin)
-    body = {"endpoint": "https://push/late", "keys": {"p256dh": "k", "auth": "a"}}
+    body = {"endpoint": "https://push.example/late", "keys": {"p256dh": "k", "auth": "a"}}
     for _ in range(2):
         assert client.post("/push/subscribe", json=body, headers=_as(client, late)).is_success
     rows = db_session.scalars(select(ThoughtDelivery)).all()

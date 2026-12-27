@@ -1,7 +1,7 @@
 """add the festival and event calendar: events, event_texts, event_deliveries (Week 14)
 
 Revision ID: a4c8e1f2b9d7
-Revises: 7b2f9d4c1a86
+Revises: b4d81e6f2a73
 Create Date: 2026-12-26
 
 See app/db/events.py. `circle_id` CASCADE (a circle's event means nothing without the circle),
@@ -17,7 +17,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "a4c8e1f2b9d7"
-down_revision: str | Sequence[str] | None = "7b2f9d4c1a86"
+down_revision: str | Sequence[str] | None = "b4d81e6f2a73"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

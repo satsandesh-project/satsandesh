@@ -98,7 +98,9 @@ def pushes(monkeypatch):
     monkeypatch.setattr(
         reminder,
         "send_push",
-        lambda session, *, user_id, title, body: calls.append((user_id, title, body)),
+        lambda session, *, user_id, title, body, data, ttl, only=None: calls.append(
+            (user_id, title, body)
+        ),
     )
     return calls
 
@@ -484,7 +486,7 @@ def test_one_dead_device_does_not_block_the_users_other_devices_or_other_users(
     attempted: list[str] = []
     dead: set[str] = set()
 
-    def fake_webpush(*, subscription_info, data, vapid_private_key, vapid_claims, timeout):
+    def fake_webpush(*, subscription_info, data, vapid_private_key, vapid_claims, timeout, ttl=0):
         endpoint = subscription_info["endpoint"]
         attempted.append(endpoint)
         if endpoint in dead:
