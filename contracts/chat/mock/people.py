@@ -55,7 +55,7 @@ def _key(photo_id: str, expires: datetime) -> str:
 
 def _key_is_good(photo_id: str, key: str) -> bool:
     stamp, _, _digest = key.partition(".")
-    if not stamp.isdigit():
+    if len(stamp) > 12 or not stamp.isascii() or not stamp.isdigit():
         return False
     expires = datetime.fromtimestamp(int(stamp), tz=timezone.utc)
     return key == _key(photo_id, expires) and expires > _now()

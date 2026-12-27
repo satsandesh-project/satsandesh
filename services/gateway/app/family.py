@@ -34,6 +34,7 @@ import qrcode
 from contracts.chat.family import FamilySetupIn, FamilySetupOut
 from contracts.chat.people import PeopleList, Person, PhotoOut
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased
 
@@ -110,15 +111,8 @@ def _setup_out(
     )
 
 
-@router.post("/onboarding/family", response_model=FamilySetupOut, status_code=201)
-def set_an_elder_up(
-    body: FamilySetupIn,
-    request: Request,
-    response: Response,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> FamilySetupOut:
-    setter_id = _uuid(user.id)
+def _require_setter(db: Session, setter_id: uuid.UUID | None) -> None:
+    """403 unless this person is a moderator or an admin NOW: asked every time a code is made."""
     # The role is the DATABASE's (`users.role`, which only an admin sets), not the caller's wire role:
     # in legacy sign-in mode (the elder app's own, where a person's id is their token) app/auth.py
     # builds every caller as an "elder" whatever their row says, so the wire role would refuse every
@@ -129,6 +123,18 @@ def set_an_elder_up(
         raise HTTPException(
             status_code=403, detail="Only a moderator or an admin may set someone up."
         )
+
+
+@router.post("/onboarding/family", response_model=FamilySetupOut, status_code=201)
+def set_an_elder_up(
+    body: FamilySetupIn,
+    request: Request,
+    response: Response,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FamilySetupOut:
+    setter_id = _uuid(user.id)
+    _require_setter(db, setter_id)
     origin = _claim_origin(request)
     if body.preferred_language not in _supported_languages():
         raise HTTPException(
@@ -207,6 +213,7 @@ def a_fresh_qr(
     db: Session = Depends(get_db),
 ) -> FamilySetupOut:
     setup = _own_setup(db, elder_id, user)
+    _require_setter(db, setup.set_up_by)
     origin = _claim_origin(request)
     try:
         code, expires_at = renew_claim(db, setup.elder_id)
@@ -247,7 +254,9 @@ async def add_the_elders_photo(
             detail="They have signed in, or have a new code from an admin: the photo is theirs now.",
         )
     data = await read_body_capped(request, get_settings().PHOTO_MAX_UPLOAD_BYTES)
-    return _photo_out(photos.store_photo(db, setup.elder_id, data))
+    # decoding and resizing are slow: in a worker thread, not on the loop every request shares
+    stored = await run_in_threadpool(photos.store_photo, db, setup.elder_id, data)
+    return _photo_out(stored)
 
 
 @router.get("/me/photo", response_model=PhotoOut)
@@ -272,7 +281,7 @@ async def put_my_photo(
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
     data = await read_body_capped(request, get_settings().PHOTO_MAX_UPLOAD_BYTES)
     try:
-        return _photo_out(photos.store_photo(db, me, data))
+        return _photo_out(await run_in_threadpool(photos.store_photo, db, me, data))
     except LookupError:
         raise HTTPException(status_code=404, detail=_NOT_FOUND) from None
 
