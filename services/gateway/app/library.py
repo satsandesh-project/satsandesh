@@ -1,6 +1,6 @@
 """The Curated Sharing Library (contracts/chat/library.py): list, add and change items, and
 upload and fetch their files. The `/admin` routes are for site admins (app/admin_org.py's
-`require_admin`).
+`require_admin`); `GET /library/items` is the approved items, for anyone signed in.
 
 One rule goes beyond the contract's mock: a patch naming `kind`, `media_ref` or
 `karaoke_song_id` is refused rather than ignored.
@@ -11,12 +11,15 @@ approving again does not replace them. The contract shows it only while the item
 
 from __future__ import annotations
 
+import logging
 import uuid
 
 from contracts.chat.library import (
     LIBRARY_AUDIO_TYPES,
     LIBRARY_IMAGE_TYPES,
     MAX_LIBRARY_MEDIA_BYTES,
+    LibraryElderItem,
+    LibraryElderList,
     LibraryItem,
     LibraryItemCreate,
     LibraryItemList,
@@ -24,6 +27,7 @@ from contracts.chat.library import (
     LibraryItemSaved,
     LibraryKind,
     LibraryMediaOut,
+    LibraryMediaType,
 )
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
@@ -44,6 +48,7 @@ from app.models import User
 from app.tokens import looks_like_jwt
 
 router = APIRouter(tags=["library"])
+logger = logging.getLogger(__name__)
 
 _FIXED = ("kind", "media_ref", "karaoke_song_id")
 
@@ -232,3 +237,45 @@ def fetch_media(
         media_type=file.content_type,
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private"},
     )
+
+
+def _media_type(db: Session, media_ref: str) -> LibraryMediaType | None:
+    """From the type sniffed at upload, or None when the file's row is gone."""
+    file = _find(db, store.LibraryFile, media_ref.removeprefix("library:"))
+    if file is None:
+        return None
+    if file.content_type in LIBRARY_IMAGE_TYPES:
+        return LibraryMediaType.IMAGE
+    return LibraryMediaType.AUDIO
+
+
+@router.get("/library/items", response_model=LibraryElderList)
+def list_approved(
+    kind: LibraryKind | None = None,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> LibraryElderList:
+    item = store.LibraryItem
+    query = select(item).where(item.approved).order_by(item.created_at.desc(), item.id.desc())
+    if kind is not None:
+        query = query.where(item.kind == kind.value)
+    shown = []
+    for row in db.scalars(query):
+        media_type = None
+        if row.media_ref is not None:
+            media_type = _media_type(db, row.media_ref)
+            if media_type is None:
+                logger.warning("library item %s left out: its file row is missing", row.id)
+                continue
+        shown.append(
+            LibraryElderItem(
+                id=str(row.id),
+                kind=row.kind,
+                titles=row.titles,
+                category=row.category,
+                media_ref=row.media_ref,
+                karaoke_song_id=None if row.karaoke_song_id is None else str(row.karaoke_song_id),
+                media_type=media_type,
+            )
+        )
+    return LibraryElderList(items=shown)

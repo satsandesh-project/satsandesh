@@ -171,4 +171,5 @@ def test_every_library_route_is_in_the_real_app():
         ("patch", "/admin/library/{item_id}"),
         ("post", "/admin/library/media"),
         ("get", "/library/media/{ref}"),
+        ("get", "/library/items"),
     }
