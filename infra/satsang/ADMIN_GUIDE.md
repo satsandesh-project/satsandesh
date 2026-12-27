@@ -37,22 +37,14 @@ media server accepts the key. Listeners press one large button. They hear the sp
 late** (predicted; measured once with ffmpeg as the listener, never on a phone). The address carries the key
 **in clear**, so publish from a network you trust (`infra/satsang/README.md`, OPEN_QUESTIONS #50).
 
-## 3. During: questions and cards (the speaker's own page)
+## 3. During: questions (the speaker's own page)
 
-- **`/satsang-queue`** (the speaker's signed token): the questions waiting, in order, and **Cards for listeners**.
+- **`/satsang-queue`** (the speaker's signed token): the questions waiting, in order.
   A question takes a minute or more to arrive, so it may be about something said a few minutes ago.
-- **A card** is a line of up to 200 letters, for a verse or a name. Write it, choose its language (default: the
-  speaker's own), press **Prepare the card**, check what each language will read (the box also shows the English
-  the translations were made from; **a verse is better sent as typed**: choose "Sanskrit or another"), then
-  **Show to listeners**. Listeners see it about 15 seconds later, in their own language, for two minutes or until
-  another card replaces it. **Take it down** removes it (also 15 seconds later for them). One card may be shown
-  every 10 seconds and one made every 5; at most 20 may wait.
-- A card made while the translation service is down shows listeners the speaker's own words, with a line saying
-  so, and is **not** translated later: make it again.
 
 ## 4. After
 
-**End this satsang** (a confirmation asks first) ends it for everyone and takes down any card; an ended satsang
+**End this satsang** (a confirmation asks first) ends it for everyone; an ended satsang
 cannot be restarted: schedule a new one. **Cancel** is for one that has not started. Both appear on the page next
 to each satsang.
 
