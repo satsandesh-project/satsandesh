@@ -54,20 +54,21 @@ route yet; the one that adds it should also call `enqueue_reminder`, which is sa
 is idempotent.
 
 **Sent once, and what a crash costs.** Each recipient has a row in `satsang_reminder_deliveries`:
-CLAIMED (committed) before their push, COMPLETED after it. A claim that is never completed belongs to a
-worker that died, and a run that finds it older than `CLAIM_LEASE` takes it over. So: a process that
-dies mid-push costs ONE duplicate (the user in flight), never a missing reminder and never a resend to
-everybody; two workers (a duplicate job) never push the same user twice, because the second finds the
-first's claim and moves on, leaving that user to a retry (`ReminderNotFinished`) if the first never
-finishes. `reminder_sent_at`, a timestamp not a flag, is stamped last, in the transaction the worker
-commits together with the job's completion (app/jobs.py), only when everybody is served; a second run
-sees it and sends nothing. The choice of at-least-once over at-most-once is deliberate: the reminder is
-how an elder who is not looking at the app learns of the discourse, so a duplicate "starts in 30
-minutes" is the cheaper mistake than a missing one, and the ledger keeps that mistake to one person
-per crash. (The code before this change was also at-least-once, but with the whole audience as the
+CLAIMED (committed) before their push, COMPLETED after it. A push that raises gives its claim back at
+once, because every retry of the job comes sooner than `CLAIM_LEASE`. A claim that is never completed
+belongs to a worker that died, and a run that finds it older than `CLAIM_LEASE` takes it over. So: a
+process that dies mid-push costs ONE duplicate (the user in flight), never a missing reminder and never
+a resend to everybody; two workers (a duplicate job) never push the same user twice, because the second
+finds the first's claim and moves on, leaving that user to a retry (`ReminderNotFinished`) if the first
+never finishes. `reminder_sent_at`, a timestamp not a flag, is stamped last, in the transaction the
+worker commits together with the job's completion (app/jobs.py), only when everybody is served; a second
+run sees it and sends nothing. The choice of at-least-once over at-most-once is deliberate: the reminder
+is how an elder who is not looking at the app learns of the discourse, so a duplicate "starts in 30
+minutes" is the cheaper mistake than a missing one, and the ledger keeps that mistake to one person per
+crash. (The code before this change was also at-least-once, but with the whole audience as the
 duplicate: a crash after some pushes rolled the batch back and the retry pushed all of them again.)
-`send_push` has a timeout (`PUSH_TIMEOUT_S`): without one a push service that accepts the connection
-and never answers wedged the worker for good, measured.
+`send_push` has a timeout (`PUSH_TIMEOUT_S`): without one a push service that accepts the connection and
+never answers wedged the worker for good, measured.
 
 **What is NOT here.** English readers get the text and NO audio: the real render service has no
 English voice (measured on 14 Oct: asked for `en` it answers `text_only`, "no TTS voice for this
@@ -88,7 +89,7 @@ from types import SimpleNamespace
 from contracts.ai.language import LanguageCode
 from contracts.ai.render import RenderRequest, RenderResult
 from pydantic import BaseModel
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -380,8 +381,9 @@ def _send_all(
 ) -> list[uuid.UUID]:
     """One recipient at a time: claim, push, record. See `SatsangReminderDelivery` for why the order is
     what it is. send_push never raises for a bad device; if it does raise (a bug, a dead database
-    connection) that recipient's claim is left un-completed, the others are still served, and the
-    handler is told who is left."""
+    connection) that recipient's claim is given back for the next retry, the others are still served,
+    and the handler is told who is left. If the push left and only recording it failed, the claim is
+    KEPT: they have the reminder, and a retry must not send it again."""
     pending: list[uuid.UUID] = []
     for user_id, body in to_serve:
         if not _still_wanted(session, session_id):
@@ -392,6 +394,7 @@ def _send_all(
         if state == "busy":
             pending.append(user_id)
             continue
+        pushed = False
         try:
             # where a tap goes: the listen screen (assets/sw.js opens only our own paths)
             send_push(
@@ -403,10 +406,13 @@ def _send_all(
                 # worth delivering to a sleeping phone until the satsang starts, not after
                 ttl=max(60, int((starts_at - _now()).total_seconds())),
             )
+            pushed = True
             _mark_sent(session, session_id, user_id)
         except Exception:
             logger.exception("satsang reminder %s: serving one recipient failed", session_id)
             session.rollback()
+            if not pushed:
+                _release_claim(session, session_id, user_id)
             pending.append(user_id)
     return pending
 
@@ -446,6 +452,24 @@ def _claim(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> str:
         state = "done" if sent_at is not None else "busy"
     session.commit()  # the claim is saved BEFORE the push, so a death mid-push leaves it behind
     return state
+
+
+def _release_claim(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Give back a claim whose push failed, so the job's next retry takes it at once. If even this
+    fails (the database is gone) the claim stays, and the lease still ends it."""
+    table = SatsangReminderDelivery
+    try:
+        session.execute(
+            delete(table).where(
+                table.session_id == session_id,
+                table.user_id == user_id,
+                table.sent_at.is_(None),
+            )
+        )
+        session.commit()
+    except Exception:
+        logger.exception("satsang reminder %s: a claim could not be given back", session_id)
+        session.rollback()
 
 
 def _mark_sent(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> None:

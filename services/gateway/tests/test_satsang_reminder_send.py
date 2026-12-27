@@ -43,6 +43,7 @@ from sqlalchemy.orm import Session
 import app.push as push_module
 import app.satsang_reminder as reminder
 from app.config import get_settings
+from app.db.repository import compute_backoff_seconds
 from app.db.satsang import SatsangReminderDelivery, SatsangSession
 from tests.test_satsang_reminder_delivery import (  # noqa: F401 (fixtures are used by name)
     LEAD,
@@ -335,6 +336,74 @@ def test_a_push_that_blows_up_does_not_stop_the_others_and_is_tried_again_later(
     _run(engine, sid)
     assert [pushes.count(u) for u in order] == [1, 1, 1, 1]
     assert _row(db_session, sid).reminder_sent_at is not None
+
+
+def _after_the_backoff(clock, attempt):
+    """As far on as the job worker waits before its next try."""
+    clock.at(clock.current + timedelta(seconds=compute_backoff_seconds(attempt)))
+
+
+def test_a_push_that_blows_up_is_tried_again_by_every_retry_of_the_job(
+    client, db_session, admin, swami, clock, pushes, engine
+):
+    """The retries come 5, 15, 35 and 75 s after the first run, all inside CLAIM_LEASE. A claim left
+    behind by the failure made every one of them find the user busy, and the job died with that person
+    never told."""
+    sid, order = _setup(client, db_session, admin, swami, clock)
+    tried: list[uuid.UUID] = []
+    pushes.on_call = tried.append
+    pushes.fail_for = order[1]
+    for attempt in (1, 2, 3):
+        with pytest.raises(reminder.ReminderNotFinished):
+            _run(engine, sid)
+        _after_the_backoff(clock, attempt)
+
+    pushes.fail_for = None
+    _run(engine, sid)
+    assert tried.count(order[1]) == 4, "every run reached them"
+    assert [pushes.count(u) for u in order] == [1, 1, 1, 1]
+    assert _row(db_session, sid).reminder_sent_at is not None
+
+
+def test_a_push_that_left_but_could_not_be_recorded_is_not_sent_again_by_a_retry(
+    client, db_session, admin, swami, clock, pushes, engine, monkeypatch
+):
+    """They have the reminder: giving that claim back would send it twice."""
+    sid, order = _setup(client, db_session, admin, swami, clock)
+    real_mark = reminder._mark_sent
+
+    def cannot_record_the_second(session, session_id, user_id):
+        if user_id == order[1]:
+            raise RuntimeError("the database hiccuped")
+        real_mark(session, session_id, user_id)
+
+    monkeypatch.setattr(reminder, "_mark_sent", cannot_record_the_second)
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    monkeypatch.setattr(reminder, "_mark_sent", real_mark)
+
+    _after_the_backoff(clock, 1)
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    assert [pushes.count(u) for u in order] == [1, 1, 1, 1]
+
+
+def test_a_claim_that_cannot_be_given_back_does_not_stop_the_others(
+    client, db_session, admin, swami, clock, pushes, engine, monkeypatch
+):
+    sid, order = _setup(client, db_session, admin, swami, clock)
+    asked = []
+
+    def no_database(*args, **kwargs):
+        asked.append(True)
+        raise RuntimeError("the database is gone")
+
+    monkeypatch.setattr(reminder, "delete", no_database, raising=False)
+    pushes.fail_for = order[1]
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    assert asked == [True], "it did try to give the claim back"
+    assert [pushes.count(u) for u in order] == [1, 0, 1, 1]
 
 
 def test_a_satsang_cancelled_during_the_pushes_stops_the_rest(
