@@ -37,6 +37,11 @@ gone out the event can only be cancelled.
   range over 62 days or ending before it starts. `/audio` is 404 whenever there is no reminder to
   play (not due yet, over, or no audio in this language; English has none).
 
+**The sending window.** A reminder can be sent from its time until the midnight that ends that day
+in India, and never after the event is over (`reminder_window_closes_at`): "tomorrow" is false the
+next morning. A time already past is accepted; `EventAdminOut.reminder_will_be_sent` says whether
+it can still go out (for a draft: if it is published now).
+
 `EventOut.reminder` is null until the reminder is due and after the event's day is over, because its
 words may say "tomorrow".
 """
@@ -73,6 +78,11 @@ def default_reminder_due_at(day: Date) -> datetime:
 def event_over_at(day: Date) -> datetime:
     """The midnight (in India) that ends the event's day."""
     return datetime.combine(day + timedelta(days=1), time(0), tzinfo=IST)
+
+
+def reminder_window_closes_at(due_at: datetime, day: Date) -> datetime:
+    """The midnight (IST) ending the reminder's own day, or the event's day if that is sooner."""
+    return min(event_over_at(due_at.astimezone(IST).date()), event_over_at(day))
 
 
 class EventStatus(str, Enum):
@@ -199,6 +209,10 @@ class EventAdminOut(VersionedModel):
     reminder_due_at: AwareDatetime
     status: EventStatus
     reminder_state: ReminderState
+    reminder_will_be_sent: bool = Field(
+        description="Still to go out: not sent, not cancelled, and its window has not closed. A "
+        "draft has to be published first."
+    )
     languages: list[EventLanguageOut]
     created_by: str
     created_at: datetime

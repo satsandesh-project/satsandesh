@@ -2,7 +2,8 @@
 
 **Its audio is a placeholder** (a few bytes of silent WAV header), and its "translation" is the
 English sentence with the language in front. It never sends anything: a published event's reminder
-counts as `sent` once its time passes, and as `missed` if it was published after that time. Admins
+counts as `sent` once its time passes, and as `missed` if it was published after its sending window
+had closed. Admins
 are `X-Mock-Role: admin`; a reader is `X-Mock-User-Id`, reading `X-Mock-Language` (default `te`).
 Put a language in `FAILING_LANGUAGES` to see an event whose audio could not be made. In memory.
 """
@@ -29,6 +30,7 @@ from contracts.chat.events import (
     ReminderState,
     default_reminder_due_at,
     event_over_at,
+    reminder_window_closes_at,
 )
 from contracts.chat.mock import admin_org as mock_admin
 from contracts.chat.renderings import RenderingDegradedReason
@@ -68,19 +70,31 @@ def reset() -> None:
     FAILING_LANGUAGES.clear()
 
 
+def _closes(event: _Event) -> datetime:
+    return reminder_window_closes_at(event.reminder_due_at, event.date)
+
+
 def _reminder_state(event: _Event) -> ReminderState:
-    if event.status is not EventStatus.PUBLISHED:
-        sent = event.published_at is not None and _was_sent(event)
-        return ReminderState.SENT if sent else ReminderState.NOT_SCHEDULED
     if _was_sent(event):
         return ReminderState.SENT
-    return ReminderState.MISSED if _now() >= event.reminder_due_at else ReminderState.SCHEDULED
+    if event.status is not EventStatus.PUBLISHED:
+        return ReminderState.NOT_SCHEDULED
+    return ReminderState.MISSED if _now() >= _closes(event) else ReminderState.SCHEDULED
 
 
 def _was_sent(event: _Event) -> bool:
-    """The mock sends nothing: "sent" means it was published in time and its time has passed."""
+    """The mock sends nothing: "sent" means it was published inside the window and its time has
+    passed."""
     published = event.published_at
-    return published is not None and published < event.reminder_due_at <= _now()
+    return published is not None and published < _closes(event) and event.reminder_due_at <= _now()
+
+
+def _will_be_sent(event: _Event) -> bool:
+    return (
+        event.status is not EventStatus.CANCELLED
+        and not _was_sent(event)
+        and _now() < _closes(event)
+    )
 
 
 def _languages(event: _Event) -> list[EventLanguageOut]:
@@ -119,6 +133,7 @@ def _admin_out(event: _Event) -> EventAdminOut:
         reminder_due_at=event.reminder_due_at,
         status=event.status,
         reminder_state=state,
+        reminder_will_be_sent=_will_be_sent(event),
         languages=_languages(event),
         created_by=event.created_by,
         created_at=event.created_at,
