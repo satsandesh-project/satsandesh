@@ -33,10 +33,13 @@ import threading
 import time
 import uuid
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
+import requests
 from cryptography.hazmat.primitives import serialization as ser
 from cryptography.hazmat.primitives.asymmetric import ec
+from pywebpush import WebPushException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -50,6 +53,8 @@ from tests.test_satsang_reminder_delivery import (  # noqa: F401 (fixtures are u
     _member,
     _row,
     _schedule,
+    _subscribe,
+    _user,
     admin,
     clock,
     swami,
@@ -72,7 +77,7 @@ class Pushes:
         self.fail_for: uuid.UUID | None = None
         self.on_call = None
 
-    def __call__(self, session, *, user_id, title, body, data=None, ttl=None):
+    def __call__(self, session, *, user_id, title, body, data=None, ttl=None, only=None):
         self.data.append(data)
         self.ttl.append(ttl)
         if self.on_call:
@@ -181,7 +186,7 @@ def test_no_transaction_is_left_open_across_a_push(
     seen = []
     with Session(engine) as own:
 
-        def fake(session, *, user_id, title, body, data, ttl):
+        def fake(session, *, user_id, title, body, data, ttl, only=None):
             seen.append(own.in_transaction())
 
         monkeypatch.setattr(reminder, "send_push", fake)
@@ -447,8 +452,6 @@ def test_a_push_service_that_accepts_the_connection_and_never_answers_cannot_hol
     """The real webpush over a real socket, nothing mocked but the key and the subscription lookup (no
     database is touched: a stuck call must not hold a transaction open for the test's teardown to
     wait on). The call used to block for ever."""
-    from types import SimpleNamespace
-
     from py_vapid import Vapid
 
     vapid = Vapid()
@@ -540,3 +543,186 @@ def test_a_reminder_stays_deliverable_until_the_satsang_starts_and_no_longer(
     sid, order = _setup(client, db_session, admin, swami, clock, n=2)
     _run(engine, sid)
     assert pushes.ttl == [int(LEAD.total_seconds())] * len(order)
+
+
+# --- 5. a device the push service turned away --------------------------------------------------------
+
+
+class PushService:
+    """Stands in for `webpush` only, so the real send_push decides what is worth another try. A
+    device answers what the test says: an HTTP status, or "unreachable"; otherwise it takes it."""
+
+    def __init__(self):
+        self.asked: list[str] = []
+        self.delivered: list[str] = []
+        self.answers: dict[str, int | str] = {}
+        self.on_ask = None
+
+    def __call__(self, *, subscription_info, **kwargs):
+        endpoint = subscription_info["endpoint"]
+        self.asked.append(endpoint)
+        if self.on_ask:
+            self.on_ask(endpoint)
+        answer = self.answers.get(endpoint)
+        if answer == "unreachable":
+            raise requests.exceptions.ConnectionError("refused")
+        if answer is not None:
+            raise WebPushException("refused", response=SimpleNamespace(status_code=answer))
+        self.delivered.append(endpoint)
+
+
+@pytest.fixture
+def service(monkeypatch):
+    fake = PushService()
+    monkeypatch.setattr(push_module, "webpush", fake)
+    return fake
+
+
+def _devices(client, db_session, admin, swami, clock, *counts):
+    """One member per count, with that many devices, and a satsang whose reminder is due. Returns
+    the satsang id and every device's endpoint, member by member."""
+    endpoints: list[str] = []
+    for i, n in enumerate(counts):
+        member = _user(db_session, f"D{i}", "ta")
+        endpoints += _subscribe(db_session, member, n)
+    made = _schedule(client, admin, swami)
+    clock.at(_row(db_session, made.session.id).scheduled_start_at - LEAD)
+    return made.session.id, endpoints
+
+
+@pytest.mark.parametrize("answer", [429, 500, 503, "unreachable"])
+def test_a_device_turned_away_is_tried_again_by_the_job_and_no_other_device_is_sent_it_twice(
+    client, db_session, admin, swami, clock, service, engine, answer
+):
+    sid, (phone, tablet, other) = _devices(client, db_session, admin, swami, clock, 2, 1)
+    service.answers[tablet] = answer
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    assert sorted(service.delivered) == sorted([phone, other])
+    assert _row(db_session, sid).reminder_sent_at is None
+
+    service.answers.clear()
+    _after_the_backoff(clock, 1)  # 5 s: well inside CLAIM_LEASE
+    _run(engine, sid)
+    assert sorted(service.delivered) == sorted([phone, tablet, other])
+    assert [service.asked.count(e) for e in (phone, tablet, other)] == [1, 2, 1]
+    assert _row(db_session, sid).reminder_sent_at is not None
+
+
+def test_each_retry_asks_only_the_devices_still_turned_away(
+    client, db_session, admin, swami, clock, service, engine
+):
+    sid, (a, b, c) = _devices(client, db_session, admin, swami, clock, 3)
+    service.answers.update({b: 503, c: 503})
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    del service.answers[b]
+    for attempt in (1, 2):
+        _after_the_backoff(clock, attempt)
+        with pytest.raises(reminder.ReminderNotFinished):
+            _run(engine, sid)
+    service.answers.clear()
+    _after_the_backoff(clock, 3)
+    _run(engine, sid)
+    assert [service.asked.count(e) for e in (a, b, c)] == [1, 2, 4]
+    assert sorted(service.delivered) == sorted([a, b, c])
+
+
+def test_a_retry_that_blows_up_still_knows_which_devices_are_left(
+    client, db_session, admin, swami, clock, service, engine, monkeypatch
+):
+    sid, (phone, tablet) = _devices(client, db_session, admin, swami, clock, 2)
+    service.answers[tablet] = 503
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    service.answers.clear()
+
+    real_list = push_module.list_push_subscriptions_for_user
+
+    def no_database(*args, **kwargs):
+        raise RuntimeError("the database hiccuped")
+
+    monkeypatch.setattr(push_module, "list_push_subscriptions_for_user", no_database)
+    _after_the_backoff(clock, 1)
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+
+    monkeypatch.setattr(push_module, "list_push_subscriptions_for_user", real_list)
+    _after_the_backoff(clock, 2)
+    _run(engine, sid)
+    assert [service.asked.count(e) for e in (phone, tablet)] == [1, 2]
+    assert sorted(service.delivered) == sorted([phone, tablet])
+
+
+def test_a_death_during_a_retry_still_sends_only_to_the_device_that_was_turned_away(
+    client, db_session, admin, swami, clock, service, engine
+):
+    sid, (phone, tablet) = _devices(client, db_session, admin, swami, clock, 2)
+    service.answers[tablet] = 503
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    service.answers.clear()
+
+    def die(endpoint):
+        raise Crash
+
+    service.on_ask = die
+    _after_the_backoff(clock, 1)
+    with pytest.raises(Crash):
+        _run(engine, sid)
+
+    service.on_ask = None
+    _after_the_lease(clock)
+    _run(engine, sid)
+    assert service.asked.count(phone) == 1
+    assert sorted(service.delivered) == sorted([phone, tablet])
+
+
+def test_a_second_worker_does_not_repeat_a_retry_that_is_in_flight(
+    client, db_session, admin, swami, clock, service, engine
+):
+    sid, (phone, tablet) = _devices(client, db_session, admin, swami, clock, 2)
+    service.answers[tablet] = 503
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    service.answers.clear()
+    second = []
+
+    def another_worker(endpoint):
+        service.on_ask = None
+        with pytest.raises(reminder.ReminderNotFinished):
+            _run(engine, sid)
+        second.append(True)
+
+    service.on_ask = another_worker
+    _after_the_backoff(clock, 1)
+    _run(engine, sid)
+    assert second == [True]
+    assert [service.asked.count(e) for e in (phone, tablet)] == [1, 2]
+
+
+@pytest.mark.parametrize("answer", [404, 410])
+def test_a_device_that_is_gone_by_the_retry_is_dropped_and_the_reminder_is_finished(
+    client, db_session, admin, swami, clock, service, engine, answer
+):
+    sid, (phone, tablet) = _devices(client, db_session, admin, swami, clock, 2)
+    service.answers[tablet] = 503
+    with pytest.raises(reminder.ReminderNotFinished):
+        _run(engine, sid)
+    service.answers[tablet] = answer
+    _after_the_backoff(clock, 1)
+    _run(engine, sid)
+    assert service.asked.count(phone) == 1
+    assert _row(db_session, sid).reminder_sent_at is not None
+    left = db_session.execute(text("select endpoint from push_subscriptions")).scalars().all()
+    assert left == [phone]
+
+
+def test_a_refusal_that_no_retry_can_fix_is_not_retried(
+    client, db_session, admin, swami, clock, service, engine
+):
+    sid, (phone, tablet) = _devices(client, db_session, admin, swami, clock, 2)
+    service.answers[tablet] = 400
+    _run(engine, sid)
+    assert [service.asked.count(e) for e in (phone, tablet)] == [1, 1]
+    assert _row(db_session, sid).reminder_sent_at is not None

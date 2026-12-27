@@ -33,6 +33,7 @@ import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -164,7 +165,10 @@ class SatsangReminderDelivery(Base):
     and completed when the push call has returned (`sent_at`). A claim whose `sent_at` stays empty for
     longer than `satsang_reminder.CLAIM_LEASE` belongs to a worker that died, and the next run takes it
     over: so a crash costs at most ONE duplicate push (the user in flight), never a missing reminder
-    and never a resend to everybody. `session_id` and `user_id` CASCADE: derived bookkeeping."""
+    and never a resend to everybody. `session_id` and `user_id` CASCADE: derived bookkeeping.
+
+    `retry_keys` is set when the push service turned some of the user's devices away for now: their
+    `push.endpoint_key`s, so that a retry sends to those only. NULL means every device."""
 
     __tablename__ = "satsang_reminder_deliveries"
 
@@ -176,3 +180,4 @@ class SatsangReminderDelivery(Base):
     )
     claimed_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
     sent_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    retry_keys: Mapped[list[str] | None] = mapped_column(ARRAY(sa.Text))

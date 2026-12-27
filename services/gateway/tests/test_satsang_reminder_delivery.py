@@ -98,7 +98,9 @@ def pushes(monkeypatch):
     monkeypatch.setattr(
         reminder,
         "send_push",
-        lambda session, *, user_id, title, body, data, ttl: calls.append((user_id, title, body)),
+        lambda session, *, user_id, title, body, data, ttl, only=None: calls.append(
+            (user_id, title, body)
+        ),
     )
     return calls
 

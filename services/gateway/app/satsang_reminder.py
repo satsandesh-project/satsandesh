@@ -55,7 +55,11 @@ is idempotent.
 
 **Sent once, and what a crash costs.** Each recipient has a row in `satsang_reminder_deliveries`:
 CLAIMED (committed) before their push, COMPLETED after it. A push that raises gives its claim back at
-once, because every retry of the job comes sooner than `CLAIM_LEASE`. A claim that is never completed
+once, because every retry of the job comes sooner than `CLAIM_LEASE`. A push that returns with devices
+the push service turned away (429, 5xx, not reachable) does the same and keeps their `endpoint_key`s in
+`retry_keys`, so a retry sends to those devices only, never to the ones that already have it. If they are
+still turned away when the job's attempts run out, the job dead-letters and `reminder_sent_at` stays
+empty. A claim that is never completed
 belongs to a worker that died, and a run that finds it older than `CLAIM_LEASE` takes it over. So: a
 process that dies mid-push costs ONE duplicate (the user in flight), never a missing reminder and never
 a resend to everybody; two workers (a duplicate job) never push the same user twice, because the second
@@ -114,11 +118,15 @@ SOURCE_LANGUAGE = "en"
 # app/push.py's PUSH_TIMEOUT_S) and stay under the job's own lease (JOB_LEASE_SECONDS, 300), so that by
 # the time a crashed job is retried, its claim has expired.
 CLAIM_LEASE = timedelta(minutes=2)
+# `claimed_at` of a claim given back with devices still to try: older than any lease, so the next run
+# takes it at once. The row is kept because it says which devices those are.
+_GIVEN_BACK = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 class ReminderNotFinished(Exception):
-    """Somebody is still unserved: another worker holds their claim, or their push blew up. Raised so the
-    queue retries later with its backoff; recipients already served are never pushed again."""
+    """Somebody is still unserved: another worker holds their claim, their push blew up, or one of their
+    devices was turned away for now. Raised so the queue retries later with its backoff; devices already
+    served are never pushed again."""
 
 
 _AUDIO_TYPES = {"wav_pcm16": "audio/wav", "ogg_opus": "audio/ogg", "mp3": "audio/mpeg"}
@@ -380,15 +388,16 @@ def _send_all(
     to_serve: list[tuple[uuid.UUID, str]],
 ) -> list[uuid.UUID]:
     """One recipient at a time: claim, push, record. See `SatsangReminderDelivery` for why the order is
-    what it is. send_push never raises for a bad device; if it does raise (a bug, a dead database
-    connection) that recipient's claim is given back for the next retry, the others are still served,
-    and the handler is told who is left. If the push left and only recording it failed, the claim is
-    KEPT: they have the reminder, and a retry must not send it again."""
+    what it is. send_push never raises for a bad device; it returns the devices worth another try, and
+    those are kept for the next retry. If it does raise (a bug, a dead database connection) that
+    recipient's claim is given back for the next retry. Either way the others are still served, and the
+    handler is told who is left. If the push left and only recording it failed, the claim is KEPT: a
+    retry must not send it again to a device that has it."""
     pending: list[uuid.UUID] = []
     for user_id, body in to_serve:
         if not _still_wanted(session, session_id):
             return []  # cancelled, ended, or finished by another worker: nobody is left to tell
-        state = _claim(session, session_id, user_id)
+        state, retry_keys = _claim(session, session_id, user_id)
         if state == "done":
             continue
         if state == "busy":
@@ -397,7 +406,7 @@ def _send_all(
         pushed = False
         try:
             # where a tap goes: the listen screen (assets/sw.js opens only our own paths)
-            send_push(
+            turned_away = send_push(
                 session,
                 user_id=user_id,
                 title=title,
@@ -405,14 +414,19 @@ def _send_all(
                 data={"url": f"/satsang/{session_id}"},
                 # worth delivering to a sleeping phone until the satsang starts, not after
                 ttl=max(60, int((starts_at - _now()).total_seconds())),
+                only=None if retry_keys is None else set(retry_keys),
             )
             pushed = True
-            _mark_sent(session, session_id, user_id)
+            if turned_away:
+                _keep_for_retry(session, session_id, user_id, turned_away)
+                pending.append(user_id)
+            else:
+                _mark_sent(session, session_id, user_id)
         except Exception:
             logger.exception("satsang reminder %s: serving one recipient failed", session_id)
             session.rollback()
             if not pushed:
-                _release_claim(session, session_id, user_id)
+                _release_claim(session, session_id, user_id, retry_keys)
             pending.append(user_id)
     return pending
 
@@ -427,10 +441,13 @@ def _still_wanted(session: Session, session_id: uuid.UUID) -> bool:
     return wanted
 
 
-def _claim(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> str:
+def _claim(
+    session: Session, session_id: uuid.UUID, user_id: uuid.UUID
+) -> tuple[str, list[str] | None]:
     """Take this recipient, atomically. "mine": push them. "done": already pushed. "busy": another worker
     claimed them less than CLAIM_LEASE ago and has not finished (a claim older than that is a dead
-    worker's, and is taken over here: the one case where a user can be pushed twice)."""
+    worker's, and is taken over here: the one case where a user can be pushed twice). With "mine" comes
+    the devices left to send to (None: all of them)."""
     now = _now()
     table = SatsangReminderDelivery
     won = session.execute(
@@ -441,31 +458,33 @@ def _claim(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> str:
             set_={"claimed_at": now},
             where=and_(table.sent_at.is_(None), table.claimed_at < now - CLAIM_LEASE),
         )
-        .returning(table.user_id)
+        .returning(table.retry_keys)
     ).first()
+    retry_keys = None
     if won is not None:
-        state = "mine"
+        state, retry_keys = "mine", won.retry_keys
     else:
         sent_at = session.scalar(
             select(table.sent_at).where(table.session_id == session_id, table.user_id == user_id)
         )
         state = "done" if sent_at is not None else "busy"
     session.commit()  # the claim is saved BEFORE the push, so a death mid-push leaves it behind
-    return state
+    return state, retry_keys
 
 
-def _release_claim(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> None:
-    """Give back a claim whose push failed, so the job's next retry takes it at once. If even this
-    fails (the database is gone) the claim stays, and the lease still ends it."""
+def _release_claim(
+    session: Session, session_id: uuid.UUID, user_id: uuid.UUID, retry_keys: list[str] | None
+) -> None:
+    """Give back a claim whose push failed, so the job's next retry takes it at once. A claim that
+    names the devices left is kept and aged, not deleted, or the retry would send to all of them. If
+    even this fails (the database is gone) the claim stays, and the lease still ends it."""
     table = SatsangReminderDelivery
+    mine = (table.session_id == session_id, table.user_id == user_id, table.sent_at.is_(None))
     try:
-        session.execute(
-            delete(table).where(
-                table.session_id == session_id,
-                table.user_id == user_id,
-                table.sent_at.is_(None),
-            )
-        )
+        if retry_keys is None:
+            session.execute(delete(table).where(*mine))
+        else:
+            session.execute(update(table).where(*mine).values(claimed_at=_GIVEN_BACK))
         session.commit()
     except Exception:
         logger.exception("satsang reminder %s: a claim could not be given back", session_id)
@@ -477,7 +496,20 @@ def _mark_sent(session: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> N
     session.execute(
         update(table)
         .where(table.session_id == session_id, table.user_id == user_id)
-        .values(sent_at=_now())
+        .values(sent_at=_now(), retry_keys=None)
+    )
+    session.commit()
+
+
+def _keep_for_retry(
+    session: Session, session_id: uuid.UUID, user_id: uuid.UUID, retry_keys: list[str]
+) -> None:
+    """The push left, but not for every device: give the claim back with the ones still to try."""
+    table = SatsangReminderDelivery
+    session.execute(
+        update(table)
+        .where(table.session_id == session_id, table.user_id == user_id)
+        .values(claimed_at=_GIVEN_BACK, retry_keys=retry_keys)
     )
     session.commit()
 
