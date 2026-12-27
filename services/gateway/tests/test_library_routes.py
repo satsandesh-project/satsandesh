@@ -181,8 +181,8 @@ def test_approving_again_keeps_the_first_approver(client, db_session, admin):
     assert approve(other) == (True, str(admin.id))
 
 
-def test_lists_unapproved_first_then_newest(client, db_session, admin):
+def test_lists_newest_first_whether_approved_or_not(client, db_session, admin):
     first, second, third, fourth = (_image(client, admin, db_session)["id"] for _ in range(4))
     for item_id in (second, fourth):
         _patch(client, admin, item_id, {"approved": True})
-    assert [i["id"] for i in _listed(client, admin)] == [third, first, fourth, second]
+    assert [i["id"] for i in _listed(client, admin)] == [fourth, third, second, first]

@@ -16,6 +16,7 @@ from app.digest import router as digest_router
 from app.exemplars import router as exemplars_router
 from app.jobs import register_handler, run_worker_loop, worker_id
 from app.karaoke import router as karaoke_router
+from app.library import router as library_router
 from app.media import router as media_router
 from app.messages import router as messages_router
 from app.metrics import router as metrics_router
@@ -130,6 +131,7 @@ app.include_router(satsang_questions_router)
 app.include_router(exemplars_router)
 app.include_router(metrics_router)
 app.include_router(digest_router)
+app.include_router(library_router)
 
 
 @app.get("/health")

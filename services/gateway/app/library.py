@@ -1,8 +1,9 @@
-"""The Curated Sharing Library, admin side (contracts/chat/library.py): list, add and change
-items. All three routes are for site admins (app/admin_org.py's `require_admin`).
+"""The Curated Sharing Library (contracts/chat/library.py): list, add and change items, and
+upload and fetch their files. The `/admin` routes are for site admins (app/admin_org.py's
+`require_admin`).
 
-Two rules go beyond the contract's mock: the list shows unapproved items first, and a patch
-naming `kind`, `media_ref` or `karaoke_song_id` is refused rather than ignored.
+One rule goes beyond the contract's mock: a patch naming `kind`, `media_ref` or
+`karaoke_song_id` is refused rather than ignored.
 
 `approved_by` in the table keeps the FIRST approver even after approval is withdrawn, so
 approving again does not replace them. The contract shows it only while the item is approved.
@@ -13,6 +14,7 @@ from __future__ import annotations
 import uuid
 
 from contracts.chat.library import (
+    LIBRARY_AUDIO_TYPES,
     LIBRARY_IMAGE_TYPES,
     LibraryItem,
     LibraryItemCreate,
@@ -20,21 +22,30 @@ from contracts.chat.library import (
     LibraryItemPatch,
     LibraryItemSaved,
     LibraryKind,
+    LibraryMediaOut,
 )
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.admin_org import require_admin
+from app.auth import bearer, get_current_user
 from app.db import library as store
 from app.db.base import get_db
 from app.db.karaoke import KaraokeSong
 from app.db.models import User as DbUser
+from app.id import generate_uuid7
+from app.media import read_body_capped
+from app.media_storage import get_media_storage
+from app.models import User
+from app.tokens import looks_like_jwt
 
 router = APIRouter(tags=["library"])
 
 _FIXED = ("kind", "media_ref", "karaoke_song_id")
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 
 class _Patch(LibraryItemPatch):
@@ -86,7 +97,7 @@ def list_items(
     _admin: DbUser = Depends(require_admin), db: Session = Depends(get_db)
 ) -> LibraryItemList:
     item = store.LibraryItem
-    rows = db.scalars(select(item).order_by(item.approved, item.created_at.desc(), item.id.desc()))
+    rows = db.scalars(select(item).order_by(item.created_at.desc(), item.id.desc()))
     return LibraryItemList(items=[_item_out(row) for row in rows])
 
 
@@ -133,3 +144,91 @@ def patch_item(
     db.commit()
     db.refresh(row)
     return LibraryItemSaved(item=_item_out(row))
+
+
+def _sniff(data: bytes) -> str | None:
+    """The type the file's own first bytes say it is, if it is one the library takes."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    # MP3: an ID3 tag, or straight into a frame (eleven set bits).
+    if data.startswith(b"ID3") or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+        return "audio/mpeg"
+    if data.startswith(b"OggS"):
+        return "audio/ogg"
+    if data[4:8] == b"ftyp":
+        return "audio/mp4"
+    if data.startswith(b"\x1a\x45\xdf\xa3"):
+        return "audio/webm"
+    return None
+
+
+def _refused_type() -> HTTPException:
+    return HTTPException(status_code=415, detail="Images and audio only, matching Content-Type")
+
+
+@router.post("/admin/library/media", response_model=LibraryMediaOut, status_code=201)
+async def upload_media(
+    request: Request,
+    _admin: DbUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> LibraryMediaOut:
+    declared = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if declared not in LIBRARY_IMAGE_TYPES + LIBRARY_AUDIO_TYPES:
+        raise _refused_type()
+    data = await read_body_capped(request, MAX_UPLOAD_BYTES)
+    if not data:
+        raise HTTPException(status_code=422, detail="empty upload")
+    content_type = _sniff(data)
+    if content_type != declared:
+        raise _refused_type()
+
+    file_id = generate_uuid7()
+    storage = get_media_storage()
+    storage.put(str(file_id), data)
+    try:
+        db.add(
+            store.LibraryFile(
+                id=file_id,
+                content_type=content_type,
+                size_bytes=len(data),
+                storage_key=str(file_id),
+            )
+        )
+        db.commit()
+    except Exception:
+        storage.delete(str(file_id))  # never leave bytes that no row points at
+        raise
+    return LibraryMediaOut(media_ref=f"library:{file_id}", content_type=content_type)
+
+
+@router.get("/library/media/{ref}")
+def fetch_media(
+    ref: str,
+    user: User = Depends(get_current_user),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+) -> Response:
+    # As on the /admin routes, an admin needs a SIGNED token: in legacy mode a bare UUID is
+    # "that user", which must not open unapproved files.
+    is_admin = user.role == "admin" and creds is not None and looks_like_jwt(creds.credentials)
+    file = _find(db, store.LibraryFile, ref)
+    if file is not None and not is_admin:
+        item = store.LibraryItem
+        used = select(item.id).where(item.media_ref == f"library:{file.id}", item.approved)
+        if db.scalars(used.limit(1)).first() is None:
+            file = None
+    # Unknown and not-yet-approved answer alike, so an id cannot be probed.
+    if file is None:
+        raise HTTPException(status_code=404, detail="media not found")
+    data = get_media_storage().get(file.storage_key)
+    if data is None:
+        raise HTTPException(status_code=500, detail="media row exists but its bytes are missing")
+    return Response(
+        content=data,
+        media_type=file.content_type,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private"},
+    )
