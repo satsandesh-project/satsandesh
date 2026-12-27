@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import model_validator
 
 from contracts.chat.library import (
     LIBRARY_AUDIO_TYPES,
@@ -26,11 +27,25 @@ router = APIRouter(tags=["library"])
 
 _items: dict[str, LibraryItem] = {}
 _media: dict[str, tuple[bytes, str]] = {}
+# Kept through a withdrawal, which the item itself cannot show: approved_by is None there.
+_first_approvers: dict[str, str] = {}
+
+_FIXED = ("kind", "media_ref", "karaoke_song_id")
+
+
+class _Patch(LibraryItemPatch):
+    @model_validator(mode="before")
+    @classmethod
+    def _what_it_points_at_is_fixed(cls, data: object) -> object:
+        if isinstance(data, dict) and (sent := [name for name in _FIXED if name in data]):
+            raise ValueError(f"{', '.join(sent)} cannot be changed")
+        return data
 
 
 def reset() -> None:
     _items.clear()
     _media.clear()
+    _first_approvers.clear()
 
 
 @router.post("/admin/library", response_model=LibraryItemSaved, status_code=201)
@@ -56,17 +71,17 @@ def list_items(_admin: str = Depends(mock_admin._require_admin)) -> LibraryItemL
 
 @router.patch("/admin/library/{item_id}", response_model=LibraryItemSaved)
 def patch_item(
-    item_id: str, body: LibraryItemPatch, admin_id: str = Depends(mock_admin._require_admin)
+    item_id: str, body: _Patch, admin_id: str = Depends(mock_admin._require_admin)
 ) -> LibraryItemSaved:
     item = _items.get(item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Library item not found")
     changes = body.model_dump(exclude={"contract_version"}, exclude_none=True)
     if "approved" in changes:
-        if not changes["approved"]:
-            changes["approved_by"] = None
-        elif not item.approved:  # approving twice keeps the first approver
-            changes["approved_by"] = admin_id
+        # Approving again, withdrawn in between or not, keeps the first approver.
+        changes["approved_by"] = (
+            _first_approvers.setdefault(item_id, admin_id) if changes["approved"] else None
+        )
     if changes:
         item = item.model_copy(update={**changes, "updated_at": datetime.now(timezone.utc)})
         _items[item_id] = item

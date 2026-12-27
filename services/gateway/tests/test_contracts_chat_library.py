@@ -145,10 +145,30 @@ def test_approving_records_who_and_withdrawing_clears_it(client) -> None:
 
 def test_a_patch_changes_only_what_it_sends(client) -> None:
     item = _add(client).json()["item"]
-    changed = _patch(client, item["id"], {"category": "Daily", "kind": "bhajan"}).json()["item"]
+    changed = _patch(client, item["id"], {"category": "Daily"}).json()["item"]
     assert changed["category"] == "Daily"
     assert changed["titles"] == item["titles"] and changed["kind"] == "image"
     assert _patch(client, "nothing", {"approved": True}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"kind": "bhajan"}, {"media_ref": "library:other"}, {"karaoke_song_id": "song-2"}],
+)
+def test_a_patch_naming_what_an_item_points_at_is_refused(client, change) -> None:
+    item = _add(client).json()["item"]
+    assert _patch(client, item["id"], {"category": "Daily", **change}).status_code == 422
+    assert client.get("/admin/library", headers=ADMIN).json()["items"] == [item]
+
+
+def test_approving_after_a_withdrawal_keeps_the_first_approver(client) -> None:
+    item_id = _add(client).json()["item"]["id"]
+    first = {**ADMIN, "X-Mock-User-Id": "asha"}
+    other = {**ADMIN, "X-Mock-User-Id": "ravi"}
+    _patch(client, item_id, {"approved": True}, first)
+    _patch(client, item_id, {"approved": False}, other)
+    again = _patch(client, item_id, {"approved": True}, other).json()["item"]
+    assert again["approved"] is True and again["approved_by"] == "asha"
 
 
 def test_only_images_and_audio_of_a_sensible_size_are_uploaded(client) -> None:
