@@ -185,7 +185,10 @@ def verify_key(photo_id: str, key: str, *, now: datetime | None = None) -> bool:
     """True only for a key this server made for THIS photo that has not expired. Nonsense is False,
     never an exception."""
     stamp_text, dot, signature = (key or "").partition(".")
-    if not dot or not stamp_text.isascii() or not stamp_text.isdigit() or not signature:
+    # the length first: int() raises on a number of thousands of digits
+    if not dot or len(stamp_text) > 12 or not stamp_text.isascii() or not stamp_text.isdigit():
+        return False
+    if not signature:
         return False
     stamp = int(stamp_text)
     if not hmac.compare_digest(
