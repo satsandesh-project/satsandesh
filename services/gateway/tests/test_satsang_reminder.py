@@ -498,7 +498,7 @@ def pushes(monkeypatch):
     monkeypatch.setattr(
         reminder,
         "send_push",
-        lambda session, *, user_id, title, body: calls.append((user_id, title, body)),
+        lambda session, *, user_id, title, body, data, ttl: calls.append((user_id, title, body)),
     )
     # who is pushed is this fixture's subject, not the translation: no AI call (see the delivery tests)
     monkeypatch.setattr(reminder, "render_for_languages", lambda text, languages: {})

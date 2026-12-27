@@ -9,12 +9,17 @@ it, so it can be read before the app knows the elder's language.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import reflex as rx
 
 from elder_app.pages.satsang_common import (
     COLOR,
+    GATEWAY_PUBLIC_URL,
+    JS_REMIND_CHECK,
+    JS_REMIND_STATUS,
+    LISTEN_TICK_MS,
     TEXTS,
     TICK_MS,
     UPCOMING_EVERY_TICKS,
@@ -26,6 +31,8 @@ from elder_app.pages.satsang_common import (
 ROUTE = "/satsang"
 TITLE = "Satsang"
 FONT = "Mulish, 'Noto Sans Telugu', system-ui, sans-serif"
+# what assets/satsang_remind.js reports that has words here; until then nothing is said
+_REMIND = {"off", "working", "on", "denied", "unsupported", "unavailable", "failed"}
 
 
 class SatsangUpcomingState(rx.State):
@@ -38,11 +45,27 @@ class SatsangUpcomingState(rx.State):
     empty_text: str = TEXTS["en"]["empty"]
     error_text: str = ""
     error_body: str = ""
+    remind_text: str = ""
+    remind_button: bool = False
+    remind_label: str = TEXTS["en"]["remind_button"]
     _ticks: int = 0
 
     def boot(self):
         self.reset()  # Reflex keeps state between visits; this screen starts from nothing
-        return self.refresh()
+        return [rx.call_script(JS_REMIND_CHECK), self.refresh()]
+
+    def remind_tick(self, _now: str = ""):
+        return rx.call_script(JS_REMIND_STATUS, callback=SatsangUpcomingState.after_remind)
+
+    def after_remind(self, raw: str):
+        try:
+            state = json.loads(raw).get("state")
+        except (TypeError, ValueError, AttributeError):
+            return
+        known = state in _REMIND
+        self.remind_text = self.t[f"remind_{state}"] if known else ""
+        self.remind_button = state in ("off", "failed")
+        self.remind_label = self.t["remind_button"]
 
     def refresh(self):
         return rx.call_script(js_load_sessions(), callback=SatsangUpcomingState.after_load)
@@ -164,9 +187,51 @@ def _list() -> rx.Component:
     )
 
 
+def _reminder() -> rx.Component:
+    """The "Remind me" card. The click is the browser's own (assets/satsang_remind.js)."""
+    return rx.cond(
+        S.remind_text != "",
+        rx.vstack(
+            rx.cond(
+                S.remind_button,
+                rx.button(
+                    S.remind_label,
+                    type="button",
+                    custom_attrs={"onClick": rx.Var("() => window.satsangRemind.enable()")},
+                    style={
+                        "min_height": "88px",
+                        "width": "100%",
+                        "font_size": "30px",
+                        "font_weight": "800",
+                        "border_radius": "20px",
+                        "cursor": "pointer",
+                        "background": COLOR["green"],
+                        "color": COLOR["white"],
+                    },
+                ),
+                rx.fragment(),
+            ),
+            rx.text(S.remind_text, style={"font_size": "24px", "line_height": "1.4"}),
+            spacing="3",
+            width="100%",
+            style={
+                "padding": "16px 20px",
+                "box_sizing": "border-box",
+                "border_radius": "20px",
+                "background": COLOR["gold"],
+                "color": COLOR["ink"],
+            },
+        ),
+        rx.fragment(),
+    )
+
+
 def page() -> rx.Component:
     return rx.box(
+        rx.script(src="/satsang_remind.js"),
+        rx.el.div(id="satsang-remind-config", custom_attrs={"data-gateway": GATEWAY_PUBLIC_URL}),
         rx.moment(interval=TICK_MS, on_change=S.tick, style={"display": "none"}),
+        rx.moment(interval=LISTEN_TICK_MS, on_change=S.remind_tick, style={"display": "none"}),
         rx.vstack(
             rx.link(
                 S.t["back_home"],
@@ -188,6 +253,7 @@ def page() -> rx.Component:
                 rx.text(S.t["loading_title"], style={"font_size": "26px"}),
                 rx.cond(S.status == "error", _message(S.error_text, S.error_body), _list()),
             ),
+            _reminder(),
             spacing="5",
             width="100%",
             style={"max_width": "560px", "margin": "0 auto", "padding": "24px 16px 64px"},

@@ -4,7 +4,7 @@
 //
 //   stdin  : {"hls": "supported" | "unsupported", "native": bool, "no_audio": bool, "no_url": bool,
 //             "play_rejects": null | "NotAllowedError", "steps": [step, ...]}
-//   step   : {"call": "play" | "stop" | "status"} | {"audio": "playing" | "waiting" | "stalled" | "error"}
+//   step   : {"set": {"currentTime": 40, "bufferedEnd": 52}} | {"call": "play" | "stop" | "finish" | "status"} | {"audio": "playing" | "waiting" | "stalled" | "error"}
 //            | {"hls": ["manifestLoadError" | ..., {...data}]} | {"advance_s": 9} | {"fire_timers": true}
 //   stdout : {"results": [status snapshot | null per step], "log": [...], "timers": [ms], "audio": {...}}
 const vm = require("vm");
@@ -22,6 +22,12 @@ const audio = {
   dataset: input.no_url ? {} : { url: "https://stream.example/hls/abc.m3u8" },
   src: "",
   paused: true,
+  currentTime: 0,
+  bufferedEnd: 0,
+  get buffered() {
+    const end = this.bufferedEnd;
+    return { length: end > 0 ? 1 : 0, start: () => 0, end: () => end };
+  },
   addEventListener(type, fn) {
     (handlers[type] = handlers[type] || []).push(fn);
   },
@@ -114,7 +120,9 @@ const snapshot = () => JSON.parse(JSON.stringify(ctx.satsang.status()));
   for (const step of input.steps) {
     if (step.call === "play") ctx.satsang.play();
     else if (step.call === "stop") ctx.satsang.stop();
+    else if (step.call === "finish") ctx.satsang.finish();
     else if (step.audio) fire(step.audio);
+    else if (step.set) Object.assign(audio, step.set);
     else if (step.hls) {
       const hls = hlsInstances[hlsInstances.length - 1];
       const [detailsOrKind, data] = step.hls;
