@@ -51,7 +51,6 @@ from elder_app.elder_app import (
     chat_screen,
     join_screen,
     language_screen,
-    mic_button,
     settings_card,
     ui_language_for,
 )
@@ -80,10 +79,7 @@ def test_all_five_hold_buttons_keep_their_on_click():
     # this affordance at all). bottom_tabs() and chat_screen() contain
     # more than one -- walk their children to find the ones that carry
     # the audio-label hold affordance specifically (on_mouse_down wired
-    # to start_audio_label_hold, not mic_button's own
-    # on_mouse_down=start_recording, which legitimately has no on_click
-    # -- it's a press-and-hold record control, not a tap action), and
-    # assert each still has on_click too.
+    # to start_audio_label_hold), and assert each still has on_click too.
     def hold_buttons(component):
         found = []
         if _on_mouse_down_handler_name(component) == "start_audio_label_hold":
@@ -350,7 +346,7 @@ def _components_with_hold_marker(component) -> list:
     return found
 
 
-def test_touch_hold_markers_cover_every_hold_button_and_the_mic():
+def test_touch_hold_markers_cover_every_hold_button_and_chat_has_no_mic():
     # Reflex has no touch triggers, so TOUCH_HOLD_SHIM_JS finds its targets by the
     # data-sat-hold attribute. A hold button without it silently stays mouse-only
     # (it works on a laptop, so nobody notices) -- the exact gap this guards.
@@ -361,7 +357,7 @@ def test_touch_hold_markers_cover_every_hold_button_and_the_mic():
         + _components_with_hold_marker(chat_screen())
     )
     assert [_hold_marker(c) for c in marked].count("label") == 5
-    assert _hold_marker(mic_button().children[0]) == "press"
+    assert "press" not in [_hold_marker(c) for c in marked]  # voice goes by the round button
 
 
 def test_touch_shim_is_installed_on_bootstrap_and_covers_both_modes():
