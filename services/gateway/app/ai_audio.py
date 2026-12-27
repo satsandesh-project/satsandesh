@@ -7,16 +7,18 @@ Two facts, both read from services/ai/ rather than assumed:
    understand the gateway's own `media:<id>` scheme -- handing it that gets a
    422 `AUDIO_FETCH_FAILED` for every note. The mock never opens the file,
    which is why this was invisible until the real services were read.
-2. contracts/ai/common.AudioFormat has no `webm_opus`, which is what a
-   browser actually records.
+2. A browser records WebM/Opus. contracts/ai had no `webm_opus` until 0.2.0
+   (PR #248), so until then it was either refused or mislabelled; now it is
+   sent as `webm_opus`.
 
-Neither is settled (both are M3's call -- see OPEN_QUESTIONS.md), so each has
-a switch whose default preserves today's behaviour:
+The first is still M3's call (see OPEN_QUESTIONS.md), so it has a switch whose
+default preserves today's behaviour; the second keeps its old switch only for
+an AI service that has not been updated to 0.2.0 yet:
 
 - `mount_root` (AI_AUDIO_MOUNT_ROOT): where the ASR service sees the media
   store. Set -> a `file://` URI the ASR can open. Unset -> `media:<id>`.
-- `webm_as_ogg_opus` (AI_ACCEPT_WEBM_AS_OGG_OPUS): label WebM/Opus as
-  ogg_opus. Off -> webm_opus is refused.
+- `webm_as_ogg_opus` (AI_ACCEPT_WEBM_AS_OGG_OPUS): the OLD stopgap, label
+  WebM/Opus as ogg_opus. Off (the default) -> the honest `webm_opus`.
 
 Plain functions over plain values, no settings object and no database, so
 they test without either.
@@ -31,18 +33,18 @@ from typing import Protocol
 from contracts.ai.common import AudioFormat as AiAudioFormat
 from contracts.ai.common import AudioRef
 
-# contracts/chat's format enum and contracts/ai's don't fully agree: webm_opus
-# is a real, storable format here with no counterpart there.
 _AI_FORMAT_BY_CHAT_FORMAT: dict[str, AiAudioFormat] = {
     "wav_pcm16": AiAudioFormat.WAV_PCM16,
     "ogg_opus": AiAudioFormat.OGG_OPUS,
     "mp3": AiAudioFormat.MP3,
+    "webm_opus": AiAudioFormat.WEBM_OPUS,
 }
 
 
 class UnsupportedAudioFormatError(ValueError):
-    """No honest contracts.ai AudioFormat exists for this stored format. A
-    retry cannot change that, so callers treat it as permanent."""
+    """No honest contracts.ai AudioFormat exists for this stored format (a format
+    one contract knows and the other does not). A retry cannot change that, so
+    callers treat it as permanent."""
 
 
 class _StoredMedia(Protocol):
