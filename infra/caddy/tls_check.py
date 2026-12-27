@@ -11,7 +11,8 @@ Proves four things about the HTTPS endpoint, and prints one line each:
   4. the same routes answer as on plain HTTP (/me/settings and /moderation -> gateway, everything
      else -> the elder-app catch-all), proving the transform did not change routing; and that
      /hls reaches the satsang media server, /sessions reaches the gateway, and the RTMP hooks
-     (/sessions/ingest/*) are refused with a 404 however the path is spelled
+     (/sessions/ingest/*) are refused with a 404 however the path is spelled; and that the
+     calendar's /events routes reach the gateway while Reflex's own /_event does not
 Exits 0 only if every check passed.
 """
 
@@ -83,6 +84,11 @@ try:
             "/hls/some-session.m3u8",
             "/sessions",
             "/sessions/manage",
+            "/events",
+            "/events/manage",
+            "/events/some-id/audio",
+            "/_event/?EIO=4&transport=polling",
+            "/calendar/some-id",
             "/",
         )
     }
@@ -139,6 +145,14 @@ try:
         got["/sessions/manage"].startswith("GATEWAY"),
         got["/sessions/manage"],
     )
+    for path in ("/events", "/events/manage", "/events/some-id/audio"):
+        check(f"{path} reaches the gateway", got[path].startswith("GATEWAY"), got[path])
+    for path in ("/_event/?EIO=4&transport=polling", "/calendar/some-id"):
+        check(
+            f"{path} still reaches the elder-app (/events* must not take it)",
+            got[path].startswith("ELDER-APP"),
+            got[path],
+        )
     # The RTMP server's hooks must never be reachable from outside, however the path is spelled:
     # the gateway decodes %69 to "i" and resolves "." and ".." itself, so Caddy must refuse them
     # first, on the path as a client can write it. Both methods, because a refusal that only

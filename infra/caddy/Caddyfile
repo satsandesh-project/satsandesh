@@ -113,6 +113,13 @@
 		reverse_proxy gateway:8000
 	}
 
+	# The festival and event calendar (services/gateway/app/events.py). The elders' page is /calendar,
+	# served by the elder app below. A path matcher starts at the slash, so Reflex's own /_event is not
+	# caught by this; tls_check.py checks both.
+	handle /events* {
+		reverse_proxy gateway:8000
+	}
+
 	# Everything else -- both the elder-app frontend itself (compiled
 	# pages, JS bundles) AND Reflex's own internal backend paths (/ping,
 	# /_event*, /_upload*, /_health, /_all_routes -- its state sync, not
