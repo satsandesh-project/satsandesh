@@ -463,6 +463,29 @@ def test_only_the_person_who_set_the_elder_up_may_renew_or_add_a_photo(
         )
 
 
+@pytest.mark.parametrize("signed_in_first", [True, False])
+def test_once_an_admin_issues_a_new_code_the_family_can_do_nothing_with_it(
+    client, db_session, mod, group, signed_in_first
+):
+    """The elder's new phone: the admin's code is for them, not for whoever set them up."""
+    body = _body([group])
+    first = client.post("/onboarding/family", headers=_as(mod), json=body).json()
+    if signed_in_first:
+        client.post("/onboarding/claim", json={"claim_code": first["claim_code"]})
+    admin = _user(db_session, "Admin", "admin")
+    issued = client.post(f"/admin/users/{first['user_id']}/claim", headers=_as(admin))
+    assert issued.status_code == 201, issued.text
+
+    base = f"/onboarding/family/{first['user_id']}"
+    assert client.post(f"{base}/claim", headers=_as(mod)).status_code == 409
+    assert client.post("/onboarding/family", headers=_as(mod), json=body).status_code == 409
+    assert client.put(f"{base}/photo", headers=_as(mod), content=_jpeg()).status_code == 409
+    db_session.expire_all()
+    assert db_session.get(DbUser, uuid.UUID(first["user_id"])).photo is None
+    admins_code = {"claim_code": issued.json()["claim_code"]}
+    assert client.post("/onboarding/claim", json=admins_code).status_code == 200
+
+
 # --- the elder's photo ---------------------------------------------------------------------------
 
 

@@ -28,9 +28,10 @@ must be a `group` circle, or the elder would see nobody. At most 5 setups per pe
   that does not exist counts as not yours: one answer for both, so the route cannot be used to find
   out which circles exist); 422 a bad body, a language the pipeline cannot render, an `Origin` the
   gateway does not trust, or no `group` circle among the circles; 429 over the daily limit;
-- 409 on a retry or on `.../claim` when the elder has already signed in or the code has expired:
-  there is no way back in for the family member, so "ask an admin". Without this a family member
-  could mint a way into an elder's account at any later time;
+- 409 on a retry or on `.../claim` when the elder has already signed in, the code has expired, or
+  an admin has issued a new code: there is no way back in for the family member, so "ask an admin".
+  Without this a family member could mint a way into an elder's account at any later time. After a
+  sign-in or an admin's new code, `.../photo` is a 409 too;
 - on `.../photo` and `.../claim`: 404 for anyone but the person who set that elder up (and for an
   unknown id: the route does not say which ids exist). `.../photo` is 409 when `photo_consent` was
   false at setup, 413 over `MAX_PHOTO_UPLOAD_BYTES` and 422 for a file that is not an image.

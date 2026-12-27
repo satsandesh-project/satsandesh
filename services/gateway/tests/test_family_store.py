@@ -7,6 +7,7 @@ What must hold, each a test below:
   stored only as a hash, so a retry gets a fresh code (with the same expiry);
 - a renewal replaces the code ONLY while an unused, unexpired claim exists, in one UPDATE, and so
   loses cleanly to a redemption running at the same moment, in either order;
+- it replaces only the claim the setup made: once an admin has issued a new code, that one stays;
 - the setter must be in every circle named, and at least one must be a group circle.
 """
 
@@ -20,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import family as family_store
-from app.db.claims import CLAIM_TTL, MemberClaim, hash_code, redeem_claim
+from app.db.claims import CLAIM_TTL, MemberClaim, hash_code, issue_claim, redeem_claim
 from app.db.family import (
     ClaimUnavailable,
     DailyLimitReached,
@@ -416,6 +417,86 @@ def test_a_redemption_waiting_on_a_renewal_loses_because_the_code_changed(db_ses
 
     assert outcome["value"] is None, "the old code no longer opens anything"
     assert redeem_claim(db_session, new_code) == first.elder_id
+
+
+# --- an admin's new code is not the family's to replace ------------------------------------------
+
+
+def _admins_code(session, elder_id):
+    """What `POST /admin/users/{id}/claim` does: a new code for this person (a new phone, say)."""
+    code, _ = issue_claim(session, elder_id)
+    session.commit()
+    return code
+
+
+@pytest.mark.parametrize("signed_in_first", [True, False])
+def test_a_renewal_never_replaces_an_admins_code(db_session, signed_in_first):
+    _, first = _made(db_session)
+    if signed_in_first:
+        assert redeem_claim(db_session, first.code) == first.elder_id
+        db_session.commit()
+    admins = _admins_code(db_session, first.elder_id)
+
+    with pytest.raises(ClaimUnavailable):
+        renew_claim(db_session, first.elder_id)
+    db_session.rollback()
+
+    assert redeem_claim(db_session, admins) == first.elder_id, "the admin's code still works"
+
+
+def test_a_retry_of_the_setup_never_replaces_an_admins_code(db_session):
+    setter = _user(db_session)
+    circle = _circle(db_session, setter, members=[setter])
+    request_id = uuid.uuid4()
+    first = _setup(db_session, setter, [circle], request_id=request_id)
+    db_session.commit()
+    admins = _admins_code(db_session, first.elder_id)
+
+    with pytest.raises(ClaimUnavailable):
+        _setup(db_session, setter, [circle], request_id=request_id)
+    db_session.rollback()
+
+    assert redeem_claim(db_session, admins) == first.elder_id
+
+
+def test_a_renewal_waiting_on_an_admins_new_code_finds_nothing(db_session, engine):
+    _, first = _made(db_session)
+    outcome = {}
+
+    def renew():
+        with Session(engine) as session:
+            try:
+                outcome["value"] = renew_claim(session, first.elder_id)
+                session.commit()
+            except ClaimUnavailable as exc:
+                outcome["value"] = exc
+
+    with Session(engine) as admin:
+        admins, _ = issue_claim(admin, first.elder_id)  # takes the row's lock, not committed
+        thread = threading.Thread(target=renew)
+        thread.start()
+        time.sleep(0.5)
+        assert thread.is_alive(), "the renewal is waiting on the admin's lock"
+        admin.commit()
+    thread.join(timeout=15)
+
+    assert isinstance(outcome["value"], ClaimUnavailable)
+    assert redeem_claim(db_session, admins) == first.elder_id
+
+
+def test_the_setups_own_code_is_open_until_it_is_used_or_replaced(db_session):
+    _, used = _made(db_session)
+    assert family_store.holds_setup_claim(db_session, used.elder_id)
+    renew_claim(db_session, used.elder_id)
+    db_session.commit()
+    assert family_store.holds_setup_claim(db_session, used.elder_id), "renewing keeps it ours"
+    _admins_code(db_session, used.elder_id)
+    assert not family_store.holds_setup_claim(db_session, used.elder_id)
+
+    _, signed_in = _made(db_session)
+    redeem_claim(db_session, signed_in.code)
+    db_session.commit()
+    assert not family_store.holds_setup_claim(db_session, signed_in.elder_id)
 
 
 def test_the_daily_limit_stops_a_new_elder_but_never_a_retry(db_session):
