@@ -7,6 +7,8 @@ import pytest
 from contracts.chat.common import CONTRACTS_VERSION
 from contracts.chat.library import (
     MAX_LIBRARY_MEDIA_BYTES,
+    LibraryElderItem,
+    LibraryElderList,
     LibraryItemCreate,
     LibraryItemList,
     LibraryItemPatch,
@@ -20,6 +22,7 @@ from pydantic import ValidationError
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "chat"
 ADMIN = {"X-Mock-Role": "admin"}
+ELDER = {"Authorization": "Bearer elder-token"}
 
 IMAGE = {
     "kind": "image",
@@ -43,6 +46,7 @@ BHAJAN = {
         ("library_item_saved", LibraryItemSaved),
         ("library_item_list", LibraryItemList),
         ("library_media_out", LibraryMediaOut),
+        ("library_elder_list", LibraryElderList),
     ],
 )
 def test_golden_fixture_round_trips(name, model) -> None:
@@ -145,10 +149,30 @@ def test_approving_records_who_and_withdrawing_clears_it(client) -> None:
 
 def test_a_patch_changes_only_what_it_sends(client) -> None:
     item = _add(client).json()["item"]
-    changed = _patch(client, item["id"], {"category": "Daily", "kind": "bhajan"}).json()["item"]
+    changed = _patch(client, item["id"], {"category": "Daily"}).json()["item"]
     assert changed["category"] == "Daily"
     assert changed["titles"] == item["titles"] and changed["kind"] == "image"
     assert _patch(client, "nothing", {"approved": True}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"kind": "bhajan"}, {"media_ref": "library:other"}, {"karaoke_song_id": "song-2"}],
+)
+def test_a_patch_naming_what_an_item_points_at_is_refused(client, change) -> None:
+    item = _add(client).json()["item"]
+    assert _patch(client, item["id"], {"category": "Daily", **change}).status_code == 422
+    assert client.get("/admin/library", headers=ADMIN).json()["items"] == [item]
+
+
+def test_approving_after_a_withdrawal_keeps_the_first_approver(client) -> None:
+    item_id = _add(client).json()["item"]["id"]
+    first = {**ADMIN, "X-Mock-User-Id": "asha"}
+    other = {**ADMIN, "X-Mock-User-Id": "ravi"}
+    _patch(client, item_id, {"approved": True}, first)
+    _patch(client, item_id, {"approved": False}, other)
+    again = _patch(client, item_id, {"approved": True}, other).json()["item"]
+    assert again["approved"] is True and again["approved_by"] == "asha"
 
 
 def test_only_images_and_audio_of_a_sensible_size_are_uploaded(client) -> None:
@@ -162,10 +186,12 @@ def test_elders_fetch_media_only_once_an_item_using_it_is_approved(client) -> No
     media_ref = _upload(client).json()["media_ref"]
     url = "/library/media/" + media_ref.removeprefix("library:")
     item_id = _add(client, {**IMAGE, "media_ref": media_ref}).json()["item"]["id"]
-    assert client.get(url).status_code == 404
+    assert client.get(url, headers=ELDER).status_code == 404
     assert client.get(url, headers=ADMIN).status_code == 200
     _patch(client, item_id, {"approved": True})
-    fetched = client.get(url)
+    for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Basic abc"}):
+        assert client.get(url, headers=headers).status_code == 401
+    fetched = client.get(url, headers=ELDER)
     assert fetched.content == b"png bytes" and fetched.headers["content-type"] == "image/png"
 
 
@@ -176,3 +202,66 @@ def test_only_an_admin_uses_the_admin_routes(client) -> None:
         assert client.get("/admin/library", headers=headers).status_code == 403
         assert _patch(client, "anything", {"approved": True}, headers).status_code == 403
         assert _upload(client, headers=headers).status_code == 403
+
+
+def _approved(client, body) -> str:
+    item_id = _add(client, body).json()["item"]["id"]
+    assert _patch(client, item_id, {"approved": True}).status_code == 200
+    return item_id
+
+
+def _elder_list(client, query="", headers=ELDER):
+    return client.get("/library/items" + query, headers=headers)
+
+
+def test_elders_see_only_approved_items_newest_first(client) -> None:
+    ref = _upload(client, content_type="audio/mpeg").json()["media_ref"]
+    image = _approved(client, IMAGE)
+    _add(client)  # never approved
+    bhajan = _approved(client, BHAJAN)
+    greeting = _approved(client, {**IMAGE, "kind": "greeting", "media_ref": ref})
+    withdrawn = _approved(client, IMAGE)
+    _patch(client, withdrawn, {"approved": False})
+
+    items = _elder_list(client).json()["items"]
+    assert [i["id"] for i in items] == [greeting, bhajan, image]
+    assert [i["media_type"] for i in items] == ["audio", None, "image"]
+    hidden = {"approved", "approved_by", "created_at", "updated_at"}
+    assert not any(hidden & set(i) for i in items)
+
+
+@pytest.mark.parametrize("kind", ["image", "greeting", "bhajan"])
+def test_the_elder_list_can_be_one_kind(client, kind) -> None:
+    for body in (IMAGE, {**IMAGE, "kind": "greeting"}, BHAJAN):
+        _approved(client, body)
+    items = _elder_list(client, f"?kind={kind}").json()["items"]
+    assert [i["kind"] for i in items] == [kind]
+
+
+def test_the_elder_list_needs_a_sign_in_and_a_known_kind(client) -> None:
+    assert _elder_list(client, headers={}).status_code == 401
+    assert _elder_list(client, headers=ADMIN).status_code == 200
+    assert _elder_list(client, "?kind=video").status_code == 422
+
+
+ELDER_IMAGE = {**IMAGE, "id": "1", "media_type": "image"}
+
+
+@pytest.mark.parametrize("extra", [{"approved": True}, {"approved_by": "a"}, {"other": 1}])
+def test_the_elder_models_drop_unknown_fields(extra) -> None:
+    item = LibraryElderItem.model_validate({**ELDER_IMAGE, **extra})
+    listed = LibraryElderList.model_validate({"items": [], **extra})
+    assert not set(extra) & (set(item.model_dump()) | set(listed.model_dump()))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {**ELDER_IMAGE, "media_type": None},
+        {**ELDER_IMAGE, "media_type": "audio"},
+        {**BHAJAN, "id": "1", "media_type": "audio"},
+    ],
+)
+def test_the_media_type_fits_the_kind(bad) -> None:
+    with pytest.raises(ValidationError):
+        LibraryElderItem.model_validate(bad)
