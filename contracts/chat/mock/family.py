@@ -204,7 +204,12 @@ async def add_the_elders_photo(
 
 
 @router.post("/onboarding/family/{elder_id}/claim", response_model=FamilySetupOut)
-def a_fresh_qr(elder_id: str, caller: str = Depends(_caller)) -> FamilySetupOut:
-    setup = _setup_of(elder_id, caller)
+def a_fresh_qr(
+    elder_id: str,
+    caller: str = Depends(_caller),
+    x_mock_role: str | None = Header(default=None),
+) -> FamilySetupOut:
+    setup = _setup_of(elder_id, caller)  # 404 before anything about the caller's role
+    _may_set_up(x_mock_role, caller)  # still a moderator or admin today
     code, expires_at = _renew(setup)
     return _out(setup, code, expires_at)

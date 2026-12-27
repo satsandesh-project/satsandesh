@@ -266,6 +266,15 @@ def test_once_an_admin_issues_a_new_code_the_family_can_do_nothing_with_it(
     assert client.post("/onboarding/claim", json=admins_code).status_code == 200
 
 
+def test_a_demoted_moderator_can_no_longer_renew_the_code(client) -> None:
+    out = _made(client, [_circle(client)])
+    demoted = {"X-Mock-User-Id": MOD["X-Mock-User-Id"]}  # the same person, no site role now
+    assert (
+        client.post(f"/onboarding/family/{out.user_id}/claim", headers=demoted).status_code == 403
+    )
+    assert client.post("/onboarding/claim", json={"claim_code": out.claim_code}).status_code == 200
+
+
 def test_no_photo_once_the_elder_has_signed_in(client) -> None:
     """The real route has always refused this; the mock let it through."""
     first = _made(client, [_circle(client)])
@@ -354,9 +363,10 @@ def test_a_wrong_missing_or_unknown_key_all_answer_the_same_404(client) -> None:
         client.get(path),
         client.get(path, params={"key": "nope"}),
         client.get(f"/people/photo/{uuid.uuid4()}", params={"key": "x"}),
+        client.get(path, params={"key": "1" * 5000 + ".x"}),
     ]
-    assert [r.status_code for r in bad] == [404, 404, 404]
-    assert len({r.text for r in bad}) == 1, "the three refusals read the same"
+    assert [r.status_code for r in bad] == [404, 404, 404, 404]
+    assert len({r.text for r in bad}) == 1, "the refusals read the same"
 
 
 def test_my_own_photo_can_be_read_back(client) -> None:

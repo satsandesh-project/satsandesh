@@ -161,6 +161,22 @@ test("a person with no circles is told so on the FIRST screen and cannot go on",
   assert.equal(action(ctx, "next").disabled, true);
 });
 
+for (const [what, failure] of [["the network is down", { throw: true }], ["the sign-in is refused", { status: 401, body: {} }]]) {
+  test(`when ${what} it says the circles did not load, not that there are none`, async () => {
+    let failing = true;
+    const ctx = await boot({ routes: { "GET /circles": () => (failing ? failure : { status: 200, body: [GROUP] }) } });
+    assert.equal($(ctx, '[data-note="no_circles"]'), null);
+    assert.ok($(ctx, '[data-note="circles_failed"]'));
+    assert.ok(text(ctx).includes(ctx.T("circles_failed")));
+    assert.equal($(ctx, '[data-field="name"]'), null, "nothing to fill in until they are known");
+
+    failing = false;
+    await click(action(ctx, "reload"));
+    assert.equal(step(ctx), "name");
+    assert.equal($(ctx, '[data-note="circles_failed"]'), null);
+  });
+}
+
 test("a blank or spaces-only name cannot go on", async () => {
   const ctx = await boot();
   assert.equal(action(ctx, "next").disabled, true);

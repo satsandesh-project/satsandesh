@@ -16,6 +16,7 @@ What must hold, each a test below:
 End to end at the bottom: family setup -> photo -> /onboarding/claim -> /people as the elder.
 """
 
+import asyncio
 import io
 import logging
 import re
@@ -386,7 +387,8 @@ def test_a_retry_is_the_same_elder_with_a_fresh_code_and_the_old_one_stops_worki
     assert (first.status_code, again.status_code) == (201, 200)
     one, two = first.json(), again.json()
     assert one["user_id"] == two["user_id"] and one["claim_code"] != two["claim_code"]
-    assert one["expires_at"] == two["expires_at"]
+    # the same moment, however the database's time zone writes it
+    assert datetime.fromisoformat(one["expires_at"]) == datetime.fromisoformat(two["expires_at"])
     assert (
         client.post("/onboarding/claim", json={"claim_code": one["claim_code"]}).status_code == 410
     )
@@ -713,6 +715,43 @@ def test_a_bad_expired_or_unknown_key_all_answer_the_same_404(client, db_session
     assert len({r.text for r in refused}) == 1, "the five refusals read the same"
     assert client.get(photo.photo_url).status_code == 200
     assert query.startswith("key=")
+
+
+def test_a_key_with_an_absurdly_long_stamp_is_the_same_404(client, db_session, mod):
+    """int() refuses more than a few thousand digits with a ValueError, which was a 500."""
+    path = _my_photo(client, db_session, mod).photo_url.partition("?")[0]
+    assert client.get(path, params={"key": "1" * 5000 + ".x"}).status_code == 404
+
+
+@pytest.mark.parametrize("who", ["elder", "me"])
+def test_a_photo_is_resized_off_the_event_loop(client, mod, group, monkeypatch, who):
+    """Decoding and resizing on the loop holds up every other request the gateway is serving."""
+    real = photos.store_photo
+    on_the_loop = []
+
+    def watched(*args):
+        try:
+            asyncio.get_running_loop()
+            on_the_loop.append(True)
+        except RuntimeError:
+            on_the_loop.append(False)
+        return real(*args)
+
+    monkeypatch.setattr(photos, "store_photo", watched)
+    path = "/me/photo"
+    if who == "elder":
+        path = f"/onboarding/family/{_made(client, mod, [group]).user_id}/photo"
+    assert client.put(path, headers=_as(mod), content=_jpeg()).status_code == 200
+    assert on_the_loop == [False]
+
+
+def test_a_demoted_moderator_can_no_longer_renew_the_code(client, db_session, mod, group):
+    out = _made(client, mod, [group])
+    mod.role = "elder"
+    db_session.commit()
+    resp = client.post(f"/onboarding/family/{out.user_id}/claim", headers=_as(mod))
+    assert resp.status_code == 403
+    assert client.post("/onboarding/claim", json={"claim_code": out.claim_code}).status_code == 200
 
 
 def test_a_key_for_one_photo_does_not_open_another(client, db_session, mod):
