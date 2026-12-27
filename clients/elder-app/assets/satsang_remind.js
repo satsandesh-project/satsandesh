@@ -131,6 +131,7 @@
     if (!identity()) return set("no_identity");
     if (root.Notification.permission === "denied") return set("denied");
     if (root.Notification.permission !== "granted") return set("off");
+    set("checking"); // the script outlives a visit: not the last visit's answer
     root.navigator.serviceWorker
       .getRegistration("/")
       .then(function (registration) {

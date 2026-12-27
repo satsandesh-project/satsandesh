@@ -100,15 +100,17 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 (async () => {
   const states = [];
   const reminders = [];
+  const immediate = []; // the state the moment each step returns
   for (const step of input.steps) {
     const [name, arg] = Array.isArray(step) ? step : [step];
     ctx.satsangRemind[name](arg);
+    immediate.push(ctx.satsangRemind.status().state);
     if (name === "enable" || name === "hear") log.push("tap-returned");
     for (let i = 0; i < 20; i++) await settle();
     states.push(ctx.satsangRemind.status().state);
     reminders.push(JSON.parse(JSON.stringify(ctx.satsangRemind.reminderStatus())));
   }
-  process.stdout.write(JSON.stringify({ log, states, reminders, posts }));
+  process.stdout.write(JSON.stringify({ log, states, immediate, reminders, posts }));
 })().catch((e) => {
   process.stdout.write(JSON.stringify({ error: String((e && e.stack) || e) }));
   process.exit(1);

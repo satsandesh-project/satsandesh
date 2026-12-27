@@ -140,6 +140,31 @@ def test_the_button_is_the_browsers_own_click_and_the_script_is_on_the_page():
     assert "satsang-remind-config" in text
 
 
+@pytest.mark.parametrize("state", [s for s in STATES if s != "working"] + ["no_identity"])
+def test_once_the_answer_is_settled_the_screen_stops_asking(state):
+    assert screen(state).remind_waiting is False
+
+
+@pytest.mark.parametrize("raw", ["", '{"state": "checking"}', '{"state": "working"}'])
+def test_until_the_answer_is_settled_the_screen_keeps_asking(raw):
+    s = SatsangUpcomingState(_reflex_internal_init=True)
+    s.after_remind(raw)
+    assert s.remind_waiting is True
+
+
+def test_a_tap_starts_the_asking_again():
+    s = screen("off")
+    s.remind_tapped()
+    assert s.remind_waiting is True
+    assert "remind_tapped" in str(satsang_upcoming.page())
+
+
+def test_a_new_check_is_not_answered_with_the_last_one():
+    """The page's script outlives a visit: a second look must not read the first one's answer."""
+    out = run("enable", "check", permission="granted")
+    assert out["states"] == ["on", "on"] and out["immediate"][1] == "checking"
+
+
 # --- hearing the reminder (the screen a tapped notification opens) -----------------------------
 
 SID = "0199aaaa-1111-7000-8000-000000000001"

@@ -360,3 +360,29 @@ def test_a_push_waits_for_a_phone_that_is_not_reachable_right_now(
     push_module.send_push(db_session, user_id=user.id, title="t", body="b", **given)
 
     assert seen == [sent]
+
+
+def test_a_phone_that_changes_hands_gets_only_the_new_persons_notifications(
+    db_session, monkeypatch
+):
+    """One browser has one endpoint. The second person to sign in on it takes it over, so the first
+    person's messages stop arriving there."""
+    import app.push as push_module
+
+    first, second = _make_user(db_session, "First"), _make_user(db_session, "Second")
+    endpoint = "https://fcm.googleapis.com/fcm/send/one-phone"
+    for user in (first, second):
+        upsert_push_subscription(
+            db_session, user_id=user.id, endpoint=endpoint, p256dh="p", auth="a"
+        )
+    sent: list[str] = []
+    monkeypatch.setattr(
+        push_module,
+        "webpush",
+        lambda subscription_info, data=None, **kw: sent.append(json.loads(data)["title"]),
+    )
+
+    send_push(db_session, user_id=first.id, title="for the first", body="private")
+    send_push(db_session, user_id=second.id, title="for the second", body="b")
+
+    assert sent == ["for the second"]

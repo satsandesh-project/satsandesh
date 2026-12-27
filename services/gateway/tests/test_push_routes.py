@@ -14,6 +14,7 @@ with a 404 (no such route registered on app.main.app) until Step 2's
 implementation lands.
 """
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models import PushSubscription
@@ -155,3 +156,62 @@ def test_post_push_unsubscribe_does_not_remove_another_users_subscription(
     )
     assert len(rows) == 1
     assert rows[0].user_id == bob.id
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "http://fcm.googleapis.com/fcm/send/x",
+        "ftp://push.example/x",
+        "not a url",
+        "https://",
+        "https://localhost/x",
+        "https://localhost./x",
+        "https://gateway:8000/x",
+        "https://postgres:5432/x",
+        "https://speech.internal/x",
+        "https://printer.local/x",
+        "https://127.0.0.1/x",
+        "https://127.1/x",
+        "https://2130706433/x",
+        "https://0x7f.0.0.0x1/x",
+        "https://10.110.11.31/x",
+        "https://192.168.0.1/x",
+        "https://169.254.169.254/latest",
+        "https://[::1]/x",
+        "https://[::ffff:127.0.0.1]/x",
+        "https://push.example@127.0.0.1/x",
+        "https://127.0.0.1\\@push.example/x",
+    ],
+)
+def test_an_endpoint_that_is_not_a_public_https_address_is_refused(
+    client, db_session, login_as, endpoint
+):
+    """The gateway sends a request to whatever is stored here."""
+    login_as(_make_db_user(db_session, "Alice"))
+
+    response = client.post(
+        "/push/subscribe", json={"endpoint": endpoint, "keys": {"p256dh": "p", "auth": "a"}}
+    )
+
+    assert response.status_code == 422
+    assert db_session.execute(select(PushSubscription)).scalars().all() == []
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://fcm.googleapis.com/fcm/send/abc",
+        "https://updates.push.services.mozilla.com/wpush/v2/abc",
+        "https://web.push.apple.com/abc",
+        "https://wns2-par02p.notify.windows.com/w/?token=abc",
+    ],
+)
+def test_the_push_services_browsers_use_are_accepted(client, db_session, login_as, endpoint):
+    login_as(_make_db_user(db_session, "Alice"))
+
+    response = client.post(
+        "/push/subscribe", json={"endpoint": endpoint, "keys": {"p256dh": "p", "auth": "a"}}
+    )
+
+    assert response.status_code == 200

@@ -10,6 +10,7 @@ already established for the WS fan-out case.
 """
 
 import hashlib
+import ipaddress
 import json
 import logging
 import re
@@ -21,9 +22,11 @@ from zoneinfo import ZoneInfo
 import requests
 from contracts.chat.push import VAPID_PUBLIC_KEY_PATTERN, VapidPublicKeyOut
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from pywebpush import WebPushException, webpush
 from sqlalchemy.orm import Session
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
 
 from app.auth import get_current_user
 from app.config import get_settings
@@ -252,9 +255,41 @@ class PushSubscriptionKeysIn(BaseModel):
     auth: str
 
 
+# a dotted name whose last part starts with a letter: no single-label host (a neighbour on the compose
+# network), and no number a resolver would read as an address
+_PUBLIC_NAME = re.compile(r"([a-z0-9-]+\.)+[a-z][a-z0-9-]*")
+_PRIVATE_SUFFIXES = (".home.arpa", ".internal", ".lan", ".local", ".localhost")
+
+
+def _is_public_https(endpoint: str) -> bool:
+    """A push service is https on a public name. The gateway sends a request to whatever is stored,
+    so anything else would let a signed-in caller aim it at a machine only it can reach. Not covered:
+    a public name that resolves, or redirects, to a private address."""
+    if "\\" in endpoint:
+        return False
+    try:
+        url = parse_url(endpoint)  # the parser `requests` itself uses, so both read the same host
+    except LocationParseError:
+        return False
+    host = (url.host or "").strip("[]").rstrip(".").lower()
+    if url.scheme != "https" or not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return bool(_PUBLIC_NAME.fullmatch(host)) and not host.endswith(_PRIVATE_SUFFIXES)
+
+
 class PushSubscribeIn(BaseModel):
     endpoint: str
     keys: PushSubscriptionKeysIn
+
+    @field_validator("endpoint")
+    @classmethod
+    def _a_push_service(cls, endpoint: str) -> str:
+        if not _is_public_https(endpoint):
+            raise ValueError("the endpoint must be a public https address")
+        return endpoint
 
 
 class PushUnsubscribeIn(BaseModel):

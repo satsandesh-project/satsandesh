@@ -48,6 +48,7 @@ class SatsangUpcomingState(rx.State):
     remind_text: str = ""
     remind_button: bool = False
     remind_label: str = TEXTS["en"]["remind_button"]
+    remind_waiting: bool = True  # the script has not settled on an answer: keep asking
     _ticks: int = 0
 
     def boot(self):
@@ -63,9 +64,14 @@ class SatsangUpcomingState(rx.State):
         except (TypeError, ValueError, AttributeError):
             return
         known = state in _REMIND
+        self.remind_waiting = not (state == "no_identity" or (known and state != "working"))
         self.remind_text = self.t[f"remind_{state}"] if known else ""
         self.remind_button = state in ("off", "failed")
         self.remind_label = self.t["remind_button"]
+
+    def remind_tapped(self):
+        """The button's tap reaches here too: something new is about to happen."""
+        self.remind_waiting = True
 
     def refresh(self):
         return rx.call_script(js_load_sessions(), callback=SatsangUpcomingState.after_load)
@@ -194,20 +200,26 @@ def _reminder() -> rx.Component:
         rx.vstack(
             rx.cond(
                 S.remind_button,
-                rx.button(
-                    S.remind_label,
-                    type="button",
-                    custom_attrs={"onClick": rx.Var("() => window.satsangRemind.enable()")},
-                    style={
-                        "min_height": "88px",
-                        "width": "100%",
-                        "font_size": "30px",
-                        "font_weight": "800",
-                        "border_radius": "20px",
-                        "cursor": "pointer",
-                        "background": COLOR["green"],
-                        "color": COLOR["white"],
-                    },
+                # the button's own click asks the phone; the same click, passed up to this box,
+                # tells the page to start asking how it went
+                rx.box(
+                    rx.button(
+                        S.remind_label,
+                        type="button",
+                        custom_attrs={"onClick": rx.Var("() => window.satsangRemind.enable()")},
+                        style={
+                            "min_height": "88px",
+                            "width": "100%",
+                            "font_size": "30px",
+                            "font_weight": "800",
+                            "border_radius": "20px",
+                            "cursor": "pointer",
+                            "background": COLOR["green"],
+                            "color": COLOR["white"],
+                        },
+                    ),
+                    on_click=S.remind_tapped,
+                    width="100%",
                 ),
                 rx.fragment(),
             ),
@@ -231,7 +243,11 @@ def page() -> rx.Component:
         rx.script(src="/satsang_remind.js"),
         rx.el.div(id="satsang-remind-config", custom_attrs={"data-gateway": GATEWAY_PUBLIC_URL}),
         rx.moment(interval=TICK_MS, on_change=S.tick, style={"display": "none"}),
-        rx.moment(interval=LISTEN_TICK_MS, on_change=S.remind_tick, style={"display": "none"}),
+        rx.cond(
+            S.remind_waiting,
+            rx.moment(interval=LISTEN_TICK_MS, on_change=S.remind_tick, style={"display": "none"}),
+            rx.fragment(),
+        ),
         rx.vstack(
             rx.link(
                 S.t["back_home"],

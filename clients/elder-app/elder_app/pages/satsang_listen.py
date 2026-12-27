@@ -191,7 +191,6 @@ class SatsangListenState(rx.State):
             self._show()
             return rx.call_script(JS_FINISH)
         return self.stop()
-        return None
 
     def after_status(self, raw: str):
         try:
