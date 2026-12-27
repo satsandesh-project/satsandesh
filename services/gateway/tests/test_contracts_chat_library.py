@@ -7,6 +7,8 @@ import pytest
 from contracts.chat.common import CONTRACTS_VERSION
 from contracts.chat.library import (
     MAX_LIBRARY_MEDIA_BYTES,
+    LibraryElderItem,
+    LibraryElderList,
     LibraryItemCreate,
     LibraryItemList,
     LibraryItemPatch,
@@ -44,6 +46,7 @@ BHAJAN = {
         ("library_item_saved", LibraryItemSaved),
         ("library_item_list", LibraryItemList),
         ("library_media_out", LibraryMediaOut),
+        ("library_elder_list", LibraryElderList),
     ],
 )
 def test_golden_fixture_round_trips(name, model) -> None:
@@ -199,3 +202,66 @@ def test_only_an_admin_uses_the_admin_routes(client) -> None:
         assert client.get("/admin/library", headers=headers).status_code == 403
         assert _patch(client, "anything", {"approved": True}, headers).status_code == 403
         assert _upload(client, headers=headers).status_code == 403
+
+
+def _approved(client, body) -> str:
+    item_id = _add(client, body).json()["item"]["id"]
+    assert _patch(client, item_id, {"approved": True}).status_code == 200
+    return item_id
+
+
+def _elder_list(client, query="", headers=ELDER):
+    return client.get("/library/items" + query, headers=headers)
+
+
+def test_elders_see_only_approved_items_newest_first(client) -> None:
+    ref = _upload(client, content_type="audio/mpeg").json()["media_ref"]
+    image = _approved(client, IMAGE)
+    _add(client)  # never approved
+    bhajan = _approved(client, BHAJAN)
+    greeting = _approved(client, {**IMAGE, "kind": "greeting", "media_ref": ref})
+    withdrawn = _approved(client, IMAGE)
+    _patch(client, withdrawn, {"approved": False})
+
+    items = _elder_list(client).json()["items"]
+    assert [i["id"] for i in items] == [greeting, bhajan, image]
+    assert [i["media_type"] for i in items] == ["audio", None, "image"]
+    hidden = {"approved", "approved_by", "created_at", "updated_at"}
+    assert not any(hidden & set(i) for i in items)
+
+
+@pytest.mark.parametrize("kind", ["image", "greeting", "bhajan"])
+def test_the_elder_list_can_be_one_kind(client, kind) -> None:
+    for body in (IMAGE, {**IMAGE, "kind": "greeting"}, BHAJAN):
+        _approved(client, body)
+    items = _elder_list(client, f"?kind={kind}").json()["items"]
+    assert [i["kind"] for i in items] == [kind]
+
+
+def test_the_elder_list_needs_a_sign_in_and_a_known_kind(client) -> None:
+    assert _elder_list(client, headers={}).status_code == 401
+    assert _elder_list(client, headers=ADMIN).status_code == 200
+    assert _elder_list(client, "?kind=video").status_code == 422
+
+
+ELDER_IMAGE = {**IMAGE, "id": "1", "media_type": "image"}
+
+
+@pytest.mark.parametrize("extra", [{"approved": True}, {"approved_by": "a"}, {"other": 1}])
+def test_the_elder_models_drop_unknown_fields(extra) -> None:
+    item = LibraryElderItem.model_validate({**ELDER_IMAGE, **extra})
+    listed = LibraryElderList.model_validate({"items": [], **extra})
+    assert not set(extra) & (set(item.model_dump()) | set(listed.model_dump()))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {**ELDER_IMAGE, "media_type": None},
+        {**ELDER_IMAGE, "media_type": "audio"},
+        {**BHAJAN, "id": "1", "media_type": "audio"},
+    ],
+)
+def test_the_media_type_fits_the_kind(bad) -> None:
+    with pytest.raises(ValidationError):
+        LibraryElderItem.model_validate(bad)

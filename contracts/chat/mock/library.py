@@ -17,12 +17,16 @@ from contracts.chat.library import (
     LIBRARY_AUDIO_TYPES,
     LIBRARY_IMAGE_TYPES,
     MAX_LIBRARY_MEDIA_BYTES,
+    LibraryElderItem,
+    LibraryElderList,
     LibraryItem,
     LibraryItemCreate,
     LibraryItemList,
     LibraryItemPatch,
     LibraryItemSaved,
+    LibraryKind,
     LibraryMediaOut,
+    LibraryMediaType,
 )
 from contracts.chat.mock import admin_org as mock_admin
 
@@ -128,3 +132,27 @@ def fetch_media(ref: str, is_admin: bool = Depends(_signed_in)) -> Response:
         raise HTTPException(status_code=404, detail="media not found")
     data, content_type = stored
     return Response(content=data, media_type=content_type)
+
+
+def _elder_item(item: LibraryItem) -> LibraryElderItem:
+    media_type = None
+    if item.media_ref is not None:
+        stored = _media.get(item.media_ref.removeprefix("library:"))
+        # A greeting whose ref was never uploaded here counts as a picture.
+        audio = item.kind is LibraryKind.GREETING and stored and stored[1] in LIBRARY_AUDIO_TYPES
+        media_type = LibraryMediaType.AUDIO if audio else LibraryMediaType.IMAGE
+    shown = {"id", "kind", "titles", "category", "media_ref", "karaoke_song_id"}
+    return LibraryElderItem(**item.model_dump(include=shown), media_type=media_type)
+
+
+@router.get("/library/items", response_model=LibraryElderList)
+def list_approved(
+    kind: LibraryKind | None = None, _admin: bool = Depends(_signed_in)
+) -> LibraryElderList:
+    return LibraryElderList(
+        items=[
+            _elder_item(item)
+            for item in reversed(_items.values())
+            if item.approved and (kind is None or item.kind is kind)
+        ]
+    )
