@@ -83,7 +83,7 @@ def render(monkeypatch, tmp_path, db_session):
 def _make(db, admin, day=None, **over):
     fields = {
         "created_by": admin.id,
-        "date": day or date.today() + timedelta(days=7),
+        "date": day or datetime.now(IST).date() + timedelta(days=7),
         "start_time": None,
         "titles": {"en": "Sankranti"},
         "place": None,
