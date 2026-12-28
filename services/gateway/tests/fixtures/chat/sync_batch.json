@@ -3,6 +3,7 @@
   "has_more": false,
   "messages": [
     {
+      "appeal_status": null,
       "author_id": "user-elder-42",
       "contract_version": "0.28.0",
       "created_at": "2026-08-17T09:00:00Z",
@@ -15,6 +16,7 @@
       },
       "moderation_notice": null,
       "moderation_notice_language": null,
+      "quarantine_until": null,
       "renderings": [],
       "status": "delivered",
       "target_id": "circle-satsang-evening",
