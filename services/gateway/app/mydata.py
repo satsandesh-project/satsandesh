@@ -25,6 +25,7 @@ import anyio
 from contracts.chat.mydata import (
     EXPORT_ARCHIVE_NAME,
     EXPORT_DATA_FILE,
+    NEEDS_SIGN_IN_DETAIL,
     ErasureDecideIn,
     ErasureDecideOut,
     ErasureQueueItem,
@@ -45,12 +46,13 @@ from contracts.chat.mydata import (
 )
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.admin_org import require_admin
-from app.auth import get_current_user
+from app.auth import bearer, get_current_user
 from app.consent import status_for
 from app.cursors import decode_cursor, encode_cursor
 from app.db.admin_actions import record_admin_action
@@ -74,6 +76,7 @@ from app.erasure import CannotErase, delete_files, erase_user, impact
 from app.media_storage import get_media_storage
 from app.messages import _parse_uuid
 from app.models import User
+from app.tokens import looks_like_jwt
 from app.users import _out as settings_out
 from app.users import _row_for
 from app.ws import manager
@@ -82,6 +85,21 @@ router = APIRouter(tags=["my-data"])
 admin_router = APIRouter(prefix="/admin/erasure-requests", tags=["my-data"])
 
 _ONE_PENDING = "uq_erasure_requests_one_pending"
+
+
+def _signed_in_properly(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    _user: User = Depends(get_current_user),
+) -> None:
+    """A person's whole data, and asking to erase it, need proof of who is asking. With the
+    legacy sign-in (the default AUTH_MODE) a bare id is "that user" and members can see each
+    other's ids, so these stay off until the person has a signed token. get_current_user runs
+    first, so an erased account is told it was removed rather than told to sign in."""
+    if creds is not None and not looks_like_jwt(creds.credentials):
+        raise HTTPException(status_code=403, detail=NEEDS_SIGN_IN_DETAIL)
+
+
+_PROPER_SIGN_IN = [Depends(_signed_in_properly)]
 
 
 def _request_out(row: ErasureRequest) -> ErasureRequestOut:
@@ -122,7 +140,12 @@ def _latest(db: Session, user_id: uuid.UUID) -> ErasureRequest | None:
 # --- the person ----------------------------------------------------------------------------------
 
 
-@router.post("/me/erasure-request", response_model=ErasureRequestOut, status_code=201)
+@router.post(
+    "/me/erasure-request",
+    response_model=ErasureRequestOut,
+    status_code=201,
+    dependencies=_PROPER_SIGN_IN,
+)
 def ask_to_be_erased(
     body: ErasureRequestCreate,
     user: User = Depends(get_current_user),
@@ -143,7 +166,7 @@ def ask_to_be_erased(
     return _request_out(row)
 
 
-@router.get("/me/erasure-request", response_model=ErasureRequestOut)
+@router.get("/me/erasure-request", response_model=ErasureRequestOut, dependencies=_PROPER_SIGN_IN)
 def my_erasure_request(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> ErasureRequestOut:
@@ -153,7 +176,9 @@ def my_erasure_request(
     return _request_out(row)
 
 
-@router.delete("/me/erasure-request", response_model=ErasureRequestOut)
+@router.delete(
+    "/me/erasure-request", response_model=ErasureRequestOut, dependencies=_PROPER_SIGN_IN
+)
 def withdraw_erasure_request(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> ErasureRequestOut:
@@ -185,7 +210,7 @@ NOTES = [
 ]
 
 
-@router.get("/me/export", response_model=MyDataExport)
+@router.get("/me/export", response_model=MyDataExport, dependencies=_PROPER_SIGN_IN)
 def export_my_data(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> MyDataExport:
@@ -310,7 +335,7 @@ def _chunks(file) -> Iterator[bytes]:
             yield chunk
 
 
-@router.get("/me/export/archive", response_class=StreamingResponse)
+@router.get("/me/export/archive", response_class=StreamingResponse, dependencies=_PROPER_SIGN_IN)
 def export_archive(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> StreamingResponse:
