@@ -547,6 +547,7 @@ def _queue_item(message: MessageOut) -> ModerationQueueItem:
         latest_event=trail[-1],
         event_count=len(trail),
         created_at=message.created_at,
+        quarantine_until=_quarantine_until(message),
     )
 
 
