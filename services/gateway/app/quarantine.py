@@ -3,6 +3,7 @@
 A held or blocked message keeps its original for 72 hours (`messages.quarantine_until`). Past that,
 with no appeal open, this deletes the CONTENT and keeps the row: the text, the English pivot, the
 transcript, the voice note's audio (bytes and `media_objects` row) and every rendering and its audio.
+Audio that another message still carries is kept (the same upload is one row).
 What stays is the message row (author, target, kind, status, times), marked `purged_at` and
 soft-deleted so it leaves every list and the review queue, and the moderation trail, which holds no
 message text, plus a SYSTEM event saying what happened and when. "Never a silent deletion" is kept
@@ -24,11 +25,11 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import delete, exists, select, union, update
 from sqlalchemy.orm import Session
 
 from app.db.base import SessionLocal
-from app.db.models import Appeal, MediaObject, Message, MessageRendering
+from app.db.models import Appeal, MediaObject, Message, MessageRendering, ThoughtRendering
 from app.db.moderation import latest_moderation_event, record_moderation_event
 from app.media_storage import get_media_storage
 
@@ -86,6 +87,38 @@ def _lock_if_still_due(session: Session, message_id: uuid.UUID, now: datetime) -
     return message
 
 
+def _delete_unused_media(session: Session, media_ids: set[uuid.UUID]) -> list[uuid.UUID]:
+    """Delete the rows of the media nothing else carries, and return their ids.
+
+    An upload is one row per author and content, so the same recording (or the same synthesised
+    audio) can be on other messages too; those keep it. An undone or deleted message does not
+    count: nobody can hear it there."""
+    if not media_ids:
+        return []
+    # Lock first: a message or rendering being written against one of these rows holds it, so this
+    # waits, and the question below sees what it committed.
+    session.execute(
+        select(MediaObject.id)
+        .where(MediaObject.id.in_(media_ids))
+        .order_by(MediaObject.id)
+        .with_for_update()
+    )
+    live = (Message.deleted_at.is_(None), Message.status != "cancelled")
+    in_use = union(
+        select(Message.media_object_id).where(Message.media_object_id.in_(media_ids), *live),
+        select(MessageRendering.audio_media_object_id)
+        .join(Message, Message.id == MessageRendering.message_id)
+        .where(MessageRendering.audio_media_object_id.in_(media_ids), *live),
+        select(ThoughtRendering.audio_media_object_id).where(
+            ThoughtRendering.audio_media_object_id.in_(media_ids)
+        ),
+    )
+    unused = media_ids - set(session.execute(in_use).scalars())
+    if unused:
+        session.execute(delete(MediaObject).where(MediaObject.id.in_(unused)))
+    return list(unused)
+
+
 def _purge_one(session: Session, message: Message, now: datetime) -> list[uuid.UUID]:
     """Delete one message's content and return the media ids whose BYTES the caller must remove
     after the commit (bytes after rows would leave a row pointing at nothing if the commit failed;
@@ -119,8 +152,7 @@ def _purge_one(session: Session, message: Message, now: datetime) -> list[uuid.U
             deleted_at=now,
         )
     )
-    if media_ids:
-        session.execute(delete(MediaObject).where(MediaObject.id.in_(media_ids)))
+    removed = _delete_unused_media(session, media_ids)
     if latest is not None:
         record_moderation_event(
             session,
@@ -131,7 +163,7 @@ def _purge_one(session: Session, message: Message, now: datetime) -> list[uuid.U
             rationale="The original was deleted: 72 hours passed with no appeal open.",
             policy_version=_SYSTEM_POLICY_VERSION,
         )
-    return list(media_ids)
+    return removed
 
 
 def purge_expired_quarantine(*, now: datetime | None = None, limit: int = 200) -> list[str]:

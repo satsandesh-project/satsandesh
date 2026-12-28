@@ -666,3 +666,79 @@ def test_a_later_block_starts_the_72_hours_again(client, db_session, login_as, m
     db_session.expire_all()
     left = db_session.get(Message, message_id).quarantine_until - datetime.now(UTC)
     assert timedelta(hours=71) < left <= timedelta(hours=72)
+
+
+def _copy_of(db_session, message_id, author, *, status):
+    """The same recording on a second message: uploads are one row per author and content."""
+    original = db_session.get(Message, message_id)
+    copy = create_message(
+        db_session,
+        author_id=author.id,
+        target_type="user",
+        target_user_id=original.target_user_id,
+        kind="voice",
+        source_lang="te",
+        client_msg_id=uuid.uuid4(),
+        undo_expires_at=datetime.now(UTC) - timedelta(seconds=5),
+        original_media_ref=original.original_media_ref,
+        media_object_id=original.media_object_id,
+        media_format="webm_opus",
+        media_duration_ms=4200,
+    )
+    db_session.commit()
+    set_message_status(db_session, copy.id, new_status=status, expected="pending")
+    db_session.commit()
+    return copy.id
+
+
+def _audio_exists(engine, media_id):
+    with Session(engine) as fresh:
+        row = fresh.get(MediaObject, media_id)
+    stored = get_media_storage().get(str(media_id))
+    assert (row is None) == (stored is None), "the row and the file must go together"
+    return row is not None
+
+
+def test_the_purge_keeps_audio_another_message_still_uses(db_session, engine, purge_session):
+    message_id, author, _ = _held(db_session, kind="voice")
+    media_id = db_session.get(Message, message_id).media_object_id
+    sent_id = _copy_of(db_session, message_id, author, status="sent")
+    _age(db_session, message_id, hours=1)
+
+    assert str(message_id) in purge_expired_quarantine()
+
+    assert _audio_exists(engine, media_id)
+    with Session(engine) as fresh:
+        assert fresh.get(Message, sent_id).media_object_id == media_id
+        assert fresh.get(Message, message_id).media_object_id is None
+
+
+def test_audio_shared_by_two_blocked_messages_goes_with_the_last(db_session, engine, purge_session):
+    first, author, _ = _held(db_session, kind="voice")
+    media_id = db_session.get(Message, first).media_object_id
+    second = _copy_of(db_session, first, author, status="blocked")
+    db_session.execute(
+        update(Message)
+        .where(Message.id == second)
+        .values(quarantine_until=datetime.now(UTC) + timedelta(hours=1))
+    )
+    db_session.commit()
+    _age(db_session, first, hours=1)
+
+    assert purge_expired_quarantine() == [str(first)]
+    assert _audio_exists(engine, media_id)
+
+    _age(db_session, second, hours=1)
+    assert purge_expired_quarantine() == [str(second)]
+    assert not _audio_exists(engine, media_id)
+
+
+def test_an_undone_copy_does_not_keep_blocked_audio(db_session, engine, purge_session):
+    message_id, author, _ = _held(db_session, kind="voice")
+    media_id = db_session.get(Message, message_id).media_object_id
+    _copy_of(db_session, message_id, author, status="cancelled")
+    _age(db_session, message_id, hours=1)
+
+    purge_expired_quarantine()
+
+    assert not _audio_exists(engine, media_id)
