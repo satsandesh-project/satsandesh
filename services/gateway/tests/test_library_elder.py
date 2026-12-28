@@ -65,7 +65,15 @@ def _item(db_session, kind="image", approved=True, **target) -> str:
 
 
 def _bhajan(db_session, admin) -> str:
-    song = KaraokeSong(title="G", language="hi", duration_s=60.0, lines=[], created_by=admin.id)
+    song = KaraokeSong(
+        title="G",
+        language="hi",
+        duration_s=60.0,
+        lines=[],
+        created_by=admin.id,
+        audio=b"OggS",
+        audio_type="audio/ogg",
+    )
     db_session.add(song)
     db_session.commit()
     return _item(db_session, "bhajan", karaoke_song_id=song.id)

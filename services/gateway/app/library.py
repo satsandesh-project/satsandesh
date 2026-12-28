@@ -2,8 +2,9 @@
 upload and fetch their files. The `/admin` routes are for site admins (app/admin_org.py's
 `require_admin`); `GET /library/items` is the approved items, for anyone signed in.
 
-One rule goes beyond the contract's mock: a patch naming `kind`, `media_ref` or
-`karaoke_song_id` is refused rather than ignored.
+Two rules go beyond the contract's mock: a patch naming `kind`, `media_ref` or
+`karaoke_song_id` is refused rather than ignored, and a bhajan whose song has no recording
+cannot be approved (409) and is never in the elders' list.
 
 `approved_by` in the table keeps the FIRST approver even after approval is withdrawn, so
 approving again does not replace them. The contract shows it only while the item is approved.
@@ -32,7 +33,7 @@ from contracts.chat.library import (
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import model_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.admin_org import require_admin
@@ -138,6 +139,10 @@ def patch_item(
         raise HTTPException(status_code=404, detail="Library item not found")
     # Locked, so two admins approving at once cannot both be recorded as first.
     db.refresh(row, with_for_update=True)
+    # Checked before anything changes, so a refused patch changes nothing.
+    song_id = row.karaoke_song_id
+    if body.approved and song_id and db.get(KaraokeSong, song_id).audio_type is None:
+        raise HTTPException(status_code=409, detail="The song has no recording yet")
     if body.titles is not None:
         row.titles = body.titles
     if body.category is not None:
@@ -257,6 +262,9 @@ def list_approved(
 ) -> LibraryElderList:
     item = store.LibraryItem
     query = select(item).where(item.approved).order_by(item.created_at.desc(), item.id.desc())
+    # A bhajan approved before its song had to have a recording is left out too.
+    recorded = select(KaraokeSong.id).where(KaraokeSong.audio_type.is_not(None))
+    query = query.where(or_(item.karaoke_song_id.is_(None), item.karaoke_song_id.in_(recorded)))
     if kind is not None:
         query = query.where(item.kind == kind.value)
     shown = []
