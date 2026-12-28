@@ -18,9 +18,11 @@ import pytest
 from contracts.chat.common import AudioFormat
 from contracts.chat.consent import CONSENT_VERSION
 from contracts.chat.mydata import (
+    ACCOUNT_REMOVED_DETAIL,
     ERASED_DISPLAY_NAME,
     EXPORT_ARCHIVE_NAME,
     EXPORT_DATA_FILE,
+    NEEDS_SIGN_IN_DETAIL,
     ErasureDecideOut,
     ErasureQueueOut,
     ErasureRequestOut,
@@ -846,3 +848,40 @@ def test_a_recording_no_longer_stored_is_left_out_not_an_error(client, db_sessio
 
 def test_the_archive_needs_a_sign_in(client):
     assert client.get("/me/export/archive").status_code in (401, 403)
+
+
+# --- the legacy sign-in: the id is the token, so these stay off (decided 2026-12-28) ---------------
+
+_OWN_ROUTES = [
+    ("get", "/me/export"),
+    ("get", "/me/export/archive"),
+    ("post", "/me/erasure-request"),
+    ("get", "/me/erasure-request"),
+    ("delete", "/me/erasure-request"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), _OWN_ROUTES)
+def test_knowing_someones_id_is_not_enough_for_their_data(client, db_session, world, method, path):
+    legacy = {"Authorization": f"Bearer {world.person.id}"}
+    body = {"json": {}} if method == "post" else {}
+
+    resp = client.request(method.upper(), path, headers=legacy, **body)
+
+    assert resp.status_code == 403 and resp.json()["detail"] == NEEDS_SIGN_IN_DETAIL
+    assert db_session.scalar(select(ErasureRequest)) is None
+
+
+def test_consent_still_works_with_the_legacy_sign_in(client, world):
+    legacy = {"Authorization": f"Bearer {world.person.id}"}
+    assert client.get("/me/consent", headers=legacy).status_code == 200
+
+
+def test_an_erased_account_is_told_so_and_only_it_is(client, db_session, admin, world):
+    _approve(client, admin, world)
+    for headers in (_as(world.person), {"Authorization": f"Bearer {world.person.id}"}):
+        for path in ("/me/consent", "/me/erasure-request"):
+            resp = client.get(path, headers=headers)
+            assert (resp.status_code, resp.json()["detail"]) == (401, ACCOUNT_REMOVED_DETAIL)
+    stranger = {"Authorization": f"Bearer {issue_token(uuid.uuid4())}"}
+    assert client.get("/me/consent", headers=stranger).json()["detail"] == "Invalid token"

@@ -887,6 +887,14 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.
 ---
 
+55. **"Download my data" and erasure requests are off until there is a proper sign-in. DECIDED
+    2026-12-28.** With `AUTH_MODE=legacy` the id is the token and members see each other's ids, so
+    anyone could take a person's data and recordings in one zip, or ask for their erasure. The five
+    `/me/export*` and `/me/erasure-request` routes now need a signed token. Consent is not affected.
+    The elder app sends the id, so both are off there until it holds a signed token; a person asks
+    someone at the organisation instead, and there is no route for an admin to start an erasure.
+    *Reopen when:* sign-in gives the elder app a signed token. **Owner:** M1.
+
 ## Decisions: a listener's question to the speaker (Week 11 design, 2026-12-11)
 
 Design only: no code, no contract, no migration is in the PR that carries this. It was written from

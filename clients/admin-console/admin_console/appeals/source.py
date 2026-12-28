@@ -156,6 +156,7 @@ def _sample(
             latest_event=event,
             event_count=1,
             created_at=held_at - timedelta(minutes=1),
+            quarantine_until=held_at + QUARANTINE,
         ),
         quarantine_until=held_at + QUARANTINE,
     )
