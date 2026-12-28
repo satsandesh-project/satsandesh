@@ -316,3 +316,20 @@ def test_a_moderator_deciding_their_own_appeal_is_told_who_can(mock):
 
     with pytest.raises(SourceError, match="your own appeal. Another moderator or admin"):
         source.resolve(item.appeal.id, "overturned", None)
+
+
+def test_the_queue_row_counts_from_the_servers_time_not_the_latest_event():
+    item = FixtureQueueSource().fetch_queue().items[0]
+    now = datetime.now(UTC)
+    fresh_event = item.latest_event.model_copy(update={"created_at": now})
+    upheld = item.model_copy(
+        update={"latest_event": fresh_event, "quarantine_until": now + timedelta(hours=9)}
+    )
+    row = queue._to_row(upheld)
+    assert row.time_left == "about 9 hours left" and row.time_urgent
+
+
+def test_a_queue_row_without_the_servers_time_does_not_guess():
+    item = FixtureQueueSource().fetch_queue().items[0]
+    row = queue._to_row(item.model_copy(update={"quarantine_until": None}))
+    assert row.time_left == "time left not known" and not row.time_urgent
