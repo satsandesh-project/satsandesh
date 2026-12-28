@@ -205,6 +205,8 @@ def big_button(label, **props) -> rx.Component:
         "padding": "8px 16px",
         "font_size": "1.5rem",
         "font_weight": "800",
+        "line_height": "1.4",
+        "max_width": "100%",
         "white_space": "normal",
         "border_radius": "16px",
         "cursor": "pointer",
@@ -217,7 +219,7 @@ def big_button(label, **props) -> rx.Component:
 
 def message(title, body, *more) -> rx.Component:
     return rx.vstack(
-        rx.text(title, style={"font_size": "1.75rem", "font_weight": "800"}),
+        rx.text(title, style={"font_size": "1.75rem", "font_weight": "800", "line_height": "1.4"}),
         rx.text(body, style={"font_size": "1.5rem", "line_height": "1.4"}),
         *more,
         spacing="3",
@@ -293,7 +295,9 @@ _SEVEN = {
 def _grid() -> rx.Component:
     weekday = {
         "text_align": "center",
-        "font_size": "0.8rem",
+        # seven names share the width of a phone, so they stop growing before they collide;
+        # each card below spells its weekday out at full size
+        "font_size": "min(0.8rem, 4vw)",
         "font_weight": "700",
         "overflow": "hidden",
         "white_space": "nowrap",
@@ -373,7 +377,12 @@ def _month() -> rx.Component:
         rx.heading(
             S.t["this_month"],
             as_="h2",
-            style={"font_size": "1.5rem", "margin": "8px 0 0", "color": COLOR["ink"]},
+            style={
+                "font_size": "1.5rem",
+                "line_height": "1.4",
+                "margin": "8px 0 0",
+                "color": COLOR["ink"],
+            },
         ),
         rx.cond(
             S.items.length() > 0,
@@ -427,7 +436,9 @@ def _reminder() -> rx.Component:
 
 
 def page() -> rx.Component:
-    arrow = {"font_size": "1.25rem", "background": COLOR["primary"]}
+    # side by side, and one under the other when large text no longer fits
+    arrow = {"font_size": "1.25rem", "background": COLOR["primary"], "flex": "1 1 9rem"}
+    arrow["padding"] = "8px 4px"
     return rx.box(
         rx.script(src="/satsang_remind.js"),
         rx.script(src="/calendar.js"),
@@ -454,6 +465,7 @@ def page() -> rx.Component:
                 big_button(S.t["next"], on_click=S.next_month, style=arrow),
                 spacing="3",
                 width="100%",
+                wrap="wrap",
             ),
             rx.cond(
                 S.status == "loading",
@@ -471,7 +483,7 @@ def page() -> rx.Component:
             _reminder(),
             spacing="4",
             width="100%",
-            style={"max_width": "560px", "margin": "0 auto", "padding": "20px 12px 64px"},
+            style={"max_width": "560px", "margin": "0 auto", "padding": "20px 12px 128px"},
         ),
         on_mount=S.boot,
         custom_attrs={"lang": S.lang},

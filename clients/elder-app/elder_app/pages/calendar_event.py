@@ -131,7 +131,8 @@ def _ready() -> rx.Component:
             S.title,
             as_="h1",
             style={
-                "font_size": "2.75rem",
+                # very large, but never so large that a word has to be cut in two
+                "font_size": "clamp(2rem, 14vw, 2.75rem)",
                 "line_height": "1.3",
                 "margin": "0",
                 "overflow_wrap": "anywhere",
@@ -219,7 +220,7 @@ def page() -> rx.Component:
             ),
             spacing="4",
             width="100%",
-            style={"max_width": "560px", "margin": "0 auto", "padding": "24px 16px 64px"},
+            style={"max_width": "560px", "margin": "0 auto", "padding": "24px 16px 128px"},
         ),
         on_mount=S.boot,
         on_unmount=S.leave,

@@ -358,6 +358,9 @@ def _button(label, kind: str = "primary", **props) -> rx.Component:
         "padding": "8px 20px",
         "font_size": _TEXT,
         "font_weight": "700",
+        "line_height": "1.4",
+        "max_width": "100%",
+        "flex_shrink": "1",
         "white_space": "normal",
         "border_radius": "14px",
         "cursor": "pointer",
@@ -383,7 +386,9 @@ def _words(value, **style) -> rx.Component:
 
 
 def _title(value) -> rx.Component:
-    return rx.heading(value, as_="h2", style={"font_size": "1.6rem", "margin": "0"})
+    return rx.heading(
+        value, as_="h2", style={"font_size": "1.6rem", "line_height": "1.4", "margin": "0"}
+    )
 
 
 def _card(*children, **props) -> rx.Component:
@@ -744,7 +749,11 @@ def page() -> rx.Component:
         rx.script(src="/calendar.js"),
         rx.el.div(id="calendar-config", custom_attrs={"data-gateway": GATEWAY_PUBLIC_URL}),
         rx.vstack(
-            rx.heading(tr("title"), as_="h1", style={"font_size": "2rem", "margin": "0"}),
+            rx.heading(
+                tr("title"),
+                as_="h1",
+                style={"font_size": "2rem", "line_height": "1.4", "margin": "0"},
+            ),
             _language_switch(),
             _banner(),
             rx.cond(
@@ -761,7 +770,7 @@ def page() -> rx.Component:
             ),
             spacing="4",
             width="100%",
-            style={"max_width": "720px", "margin": "0 auto", "padding": "20px 12px 64px"},
+            style={"max_width": "720px", "margin": "0 auto", "padding": "20px 12px 128px"},
         ),
         on_mount=S.boot,
         on_unmount=rx.call_script(
