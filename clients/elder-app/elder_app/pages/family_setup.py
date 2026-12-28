@@ -65,6 +65,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "err_network": "It did not go. Check your connection and press again.",
         "err_generic": "Something went wrong. Please press again.",
         "err_claim_gone": "This code was already used or has run out. Ask an admin for a new one.",
+        "already_made": (
+            "An earlier try had already made {name}. "
+            "Anything you changed after it may not be saved."
+        ),
         "mp_title": "My photo",
         "mp_none": "You have no photo yet.",
         "mp_change": "Change",
@@ -107,6 +111,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "err_network": "వెళ్లలేదు. కనెక్షన్ చూసి మళ్లీ నొక్కండి.",
         "err_generic": "ఏదో లోపం జరిగింది. దయచేసి మళ్లీ నొక్కండి.",
         "err_claim_gone": "ఈ కోడ్ ఇప్పటికే వాడబడింది లేదా గడువు ముగిసింది. కొత్తది కోసం అడ్మిన్‌ను అడగండి.",
+        "already_made": "ఇంతకు ముందు ప్రయత్నంలోనే {name} ఖాతా తయారైంది. ఆ తర్వాత మీరు చేసిన మార్పులు సేవ్ కాకపోవచ్చు.",
         "mp_title": "నా ఫోటో",
         "mp_none": "మీకు ఇంకా ఫోటో లేదు.",
         "mp_change": "మార్చండి",
@@ -149,6 +154,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "err_network": "नहीं गया। कनेक्शन देखकर फिर दबाइए।",
         "err_generic": "कुछ गड़बड़ हुई। कृपया फिर दबाइए।",
         "err_claim_gone": "यह कोड पहले ही इस्तेमाल हो चुका है या खत्म हो गया है। नया कोड एडमिन से माँगिए।",
+        "already_made": (
+            "पहले वाली कोशिश में ही {name} का खाता बन गया था। "
+            "उसके बाद किए गए आपके बदलाव शायद सेव न हुए हों।"
+        ),
         "mp_title": "मेरी फ़ोटो",
         "mp_none": "आपकी अभी कोई फ़ोटो नहीं है।",
         "mp_change": "बदलिए",

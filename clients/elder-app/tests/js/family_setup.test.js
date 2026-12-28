@@ -354,6 +354,43 @@ test("a retry after the network failed sends the SAME request id, and Set up ano
   assert.equal(last.json.client_request_id, "request-2");
 });
 
+// A failed send may still have reached the gateway: the retry then answers 200 with the FIRST person.
+async function failedThenSentAgain(second, rename) {
+  let attempt = 0;
+  const ctx = await boot({ routes: { "POST /onboarding/family": () => (++attempt === 1 ? { throw: true } : second) } });
+  await toCircles(ctx);
+  await tick(ctx, $(ctx, `[data-circle="${GROUP.id}"]`));
+  await click(action(ctx, "submit"));
+  if (rename) {
+    await click(action(ctx, "back"));
+    await click(action(ctx, "back"));
+    await click(action(ctx, "back"));
+    await typeInto(ctx, $(ctx, '[data-field="name"]'), rename);
+    await click(action(ctx, "next"));
+    await click(action(ctx, "skip"));
+    await click($(ctx, '[data-action="language"][data-lang="te"]'));
+  }
+  await click(action(ctx, "submit"));
+  assert.equal(step(ctx), "qr");
+  const posts = ctx.calls.filter((c) => c.method === "POST" && c.path === "/onboarding/family");
+  assert.deepEqual(posts.map((p) => p.json.client_request_id), ["request-1", "request-1"], "never a second person");
+  return ctx;
+}
+
+test("an edit after a failed send that had arrived says whose code this is and that the edit may be lost", async () => {
+  const ctx = await failedThenSentAgain({ status: 200, body: setupOut({ name: "Lakshmi" }) }, "Saraswati");
+  const note = $(ctx, '[data-note="already_made"]');
+  assert.ok(note, "the screen says so");
+  assert.equal(note.textContent, ctx.T("already_made").replace("{name}", "Lakshmi"));
+});
+
+test("there is no such warning when nothing changed, or when the retry made the person", async () => {
+  const same = await failedThenSentAgain({ status: 200, body: setupOut() }, null);
+  assert.equal($(same, '[data-note="already_made"]'), null);
+  const made = await failedThenSentAgain({ status: 201, body: setupOut({ name: "Saraswati" }) }, "Saraswati");
+  assert.equal($(made, '[data-note="already_made"]'), null);
+});
+
 for (const [status, note] of [[403, "err_forbidden"], [429, "err_limit"], [409, "err_claim_gone"], [422, "err_generic"], [500, "err_generic"]]) {
   test(`a ${status} from the gateway says ${note} in words and leaves the circles screen ready`, async () => {
     const ctx = await boot({ routes: { "POST /onboarding/family": { status, body: { detail: "x" } } } });

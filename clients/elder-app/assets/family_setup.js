@@ -257,7 +257,7 @@
     function fresh() {
       return {
         step: "name", name: "", photo: null, photoUrl: "", consent: false, lang: "",
-        ticked: {}, requestId: "", busy: false, result: null, photoFailed: false, codeDead: false, note: "",
+        ticked: {}, requestId: "", sent: [], alreadyMade: false, busy: false, result: null, photoFailed: false, codeDead: false, note: "",
       };
     }
 
@@ -475,6 +475,8 @@
       };
       var me = myName();
       if (me) body.my_name = me;
+      var raw = JSON.stringify(body);
+      if (S.sent.indexOf(raw) < 0) S.sent.push(raw);
       var resp;
       try {
         resp = await api(cfg, "POST", "/onboarding/family", { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -489,6 +491,9 @@
         }
         S.photoFailed = false;
         S.codeDead = false;
+        // 200 is the person an earlier try made. If what was sent has changed since, say so: the
+        // gateway keeps what it was first given, and a new request id would make a second person.
+        S.alreadyMade = resp.status === 200 && S.sent.length > 1;
         if (S.photo && S.consent) await sendPhoto();
         S.busy = false;
         S.step = "qr";
@@ -517,6 +522,7 @@
     // ---- 5. the QR
     function drawQr(screen) {
       var res = S.result;
+      if (S.alreadyMade) screen.appendChild(ui.note("already_made", tr(T.already_made, { name: res.name })));
       if (!S.codeDead) {
         screen.appendChild(ui.title(T.qr_title));
         screen.appendChild(
