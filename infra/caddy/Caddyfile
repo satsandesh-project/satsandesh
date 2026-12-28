@@ -109,7 +109,10 @@
 	}
 	# Bhajan karaoke sessions (services/gateway/app/karaoke.py): songs, sessions, suggestions and
 	# the clock. The elders' page is /sing, served by the elder app below.
-	handle /karaoke* {
+	# `/karaoke/*`, not `/karaoke*`: the elder app's own /karaoke.js, /karaoke_admin.js and
+	# /karaoke_tap.js (what /sing and /sing-admin load) start the same way. Every gateway route is
+	# under /karaoke/, none is the bare /karaoke.
+	handle /karaoke/* {
 		reverse_proxy gateway:8000
 	}
 
