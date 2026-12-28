@@ -174,7 +174,13 @@ through Caddy on port 80 — no other ports need to be open):
 ```bash
 curl http://localhost/health         # -> {"status":"ok"}               gateway
 curl http://localhost/health/ready   # -> {"status":"ok","checks":...}  gateway, confirms Postgres reachable
-curl http://localhost/ai/health      # -> {"status":"ok","service":...} ai-services
+```
+
+The AI services have no public route: only the gateway reaches them, over the compose network. To
+check the `ai-services` stub, ask inside its container:
+
+```bash
+docker compose exec ai-services python -c "import urllib.request as u; print(u.urlopen('http://localhost:8001/health').read())"
 ```
 
 Data persists across restarts via the named `pgdata` volume:

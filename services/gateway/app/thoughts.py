@@ -68,6 +68,12 @@ router = APIRouter(tags=["thoughts"])
 
 RENDER_JOB = "thought_render"
 DELIVERY_JOB = "thought_delivery"
+PUSH_RETRY_JOB = "thought_push_retry"
+PUSH_RETRY_DELAYS_S = (60, 300, 900)
+# After a render fails, deliveries stop asking for this long and send the source text: otherwise
+# a render outage costs one slow call per reader, all on the one job worker.
+RENDER_COOLDOWN = timedelta(minutes=10)
+_render_failed_at: dict[uuid.UUID, datetime] = {}
 SOURCE_LANGUAGE = "en"
 SPOKEN_LANGUAGES = ("te", "hi")
 DEFAULT_ZONE = "Asia/Kolkata"
@@ -133,6 +139,7 @@ def render_missing(db: Session, thought_id: uuid.UUID) -> list[str]:
             RenderRequest(pivot_text=text, target_languages=[LanguageCode(c) for c in wanted])
         )
     except AiCallError as exc:
+        _render_failed_at[thought_id] = _now()
         logger.warning("thought %s: render unavailable: %s", thought_id, exc)
         return wanted
     finally:
@@ -225,7 +232,10 @@ def handle_thought_delivery(session: Session, payload: dict) -> None:
     thought_id = delivery.thought_id
     user = session.get(DbUser, delivery.user_id)
     language = _language_of(user)
-    if language in SPOKEN_LANGUAGES and language not in _renderings_of(session, thought_id):
+    failed_at = _render_failed_at.get(thought_id)
+    cooling = failed_at is not None and _now() - failed_at < RENDER_COOLDOWN
+    missing = language in SPOKEN_LANGUAGES and language not in _renderings_of(session, thought_id)
+    if missing and not cooling:
         render_missing(session, thought_id)  # one more try; the source text goes out if it fails
 
     delivery = session.get(
@@ -262,7 +272,42 @@ def handle_thought_delivery(session: Session, payload: dict) -> None:
     delivery.status = "delivered"
     delivery.delivered_at = now
     session.commit()  # before the push: never twice
-    send_push(session, user_id=user_id, title=title, body=body)
+    failed = send_push(session, user_id=user_id, title=title, body=body)
+    if failed:
+        _enqueue_push_retry(session, delivery_id, attempt=1, keys=failed)
+
+
+def _enqueue_push_retry(db: Session, delivery_id: uuid.UUID, *, attempt: int, keys: list) -> None:
+    enqueue_job(
+        db,
+        job_type=PUSH_RETRY_JOB,
+        payload={"delivery_id": str(delivery_id), "attempt": attempt, "keys": keys},
+        next_attempt_at=_now() + timedelta(seconds=PUSH_RETRY_DELAYS_S[attempt - 1]),
+    )
+
+
+def handle_thought_push_retry(session: Session, payload: dict) -> None:
+    """Send again to the devices the push service refused for now. Stops after the last delay,
+    and once the day has passed for that person."""
+    delivery = session.get(ThoughtDelivery, _thought_id(payload, "delivery_id"))
+    if delivery is None or delivery.status != "delivered":
+        return
+    user = session.get(DbUser, delivery.user_id)
+    thought = session.get(Thought, delivery.thought_id)
+    if thought.date < _today_for(user, _now()):
+        return
+    language = _language_of(user)
+    own = _renderings_of(session, thought.id).get(language)
+    failed = send_push(
+        session,
+        user_id=user.id,
+        title=_PUSH_TITLES.get(language, _PUSH_TITLES[SOURCE_LANGUAGE]),
+        body=own.text if own is not None else thought.text,
+        only=set(payload["keys"]),
+    )
+    attempt = payload["attempt"] + 1
+    if failed and attempt <= len(PUSH_RETRY_DELAYS_S):
+        _enqueue_push_retry(session, delivery.id, attempt=attempt, keys=failed)
 
 
 # --- what a reader sees ------------------------------------------------------------------------

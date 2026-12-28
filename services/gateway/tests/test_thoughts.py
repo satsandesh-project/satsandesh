@@ -20,6 +20,7 @@ TODAY = NOW.date()
 
 @pytest.fixture(autouse=True)
 def clock(monkeypatch):
+    thoughts._render_failed_at.clear()
     moment = {"now": NOW}
     monkeypatch.setattr(thoughts, "_now", lambda: moment["now"])
     return moment
@@ -228,3 +229,104 @@ def test_only_an_admin_with_a_signed_token_writes(client, db_session):
     assert client.post("/admin/thoughts", json=body, headers=_as(client, elder)).status_code == 403
     legacy = {"Authorization": f"Bearer {elder.id}"}
     assert client.post("/admin/thoughts", json=body, headers=legacy).status_code == 401
+
+
+# --- found by the load test (tools/load/thought_delivery.py) ----------------------------------
+def test_a_render_outage_costs_one_call_not_one_per_reader(
+    client, db_session, admin, clock, pushes, render
+):
+    elders = [_person(db_session) for _ in range(5)]
+    render["fail"] = True
+    thought_id = _save(client, admin).json()["thought"]["id"]
+    client.post(f"/admin/thoughts/{thought_id}/publish", headers=_as(client, admin))
+    clock["now"] = _seven()
+
+    for elder in elders:
+        _deliver(db_session, elder)
+
+    assert render["count"] == 1
+    assert [p["body"] for p in pushes] == ["Be kind."] * 5
+
+
+def test_after_the_cooldown_a_delivery_tries_to_render_again(
+    client, db_session, admin, clock, pushes, render
+):
+    first, second = _person(db_session), _person(db_session)
+    render["fail"] = True
+    thought_id = _save(client, admin).json()["thought"]["id"]
+    client.post(f"/admin/thoughts/{thought_id}/publish", headers=_as(client, admin))
+    clock["now"] = _seven()
+    _deliver(db_session, first)
+
+    render["fail"] = False
+    clock["now"] = _seven() + thoughts.RENDER_COOLDOWN + timedelta(seconds=1)
+    _deliver(db_session, second)
+
+    assert pushes[-1]["body"] == "[te] Be kind."
+
+
+def _retry_jobs(db):
+    return db.scalars(
+        select(Job).where(Job.job_type == thoughts.PUSH_RETRY_JOB).order_by(Job.created_at)
+    ).all()
+
+
+def test_a_refused_push_is_tried_again_later_for_those_devices_only(
+    client, db_session, admin, clock, monkeypatch
+):
+    elder = _person(db_session)
+    calls = []
+
+    def refuse_once(db, **kw):
+        calls.append(kw)
+        return ["device-1"] if len(calls) == 1 else []
+
+    monkeypatch.setattr(thoughts, "send_push", refuse_once)
+    _published(client, db_session, admin)
+    clock["now"] = _seven()
+    delivery = _deliver(db_session, elder)
+
+    (job,) = _retry_jobs(db_session)
+    assert job.payload == {"delivery_id": str(delivery.id), "attempt": 1, "keys": ["device-1"]}
+    assert job.next_attempt_at == _seven() + timedelta(seconds=60)
+
+    clock["now"] = job.next_attempt_at
+    thoughts.handle_thought_push_retry(db_session, job.payload)
+    db_session.commit()
+
+    assert calls[1]["only"] == {"device-1"} and calls[1]["body"] == "[te] Be kind."
+    assert len(_retry_jobs(db_session)) == 1  # it got through: nothing more queued
+
+
+def test_a_push_that_keeps_failing_is_given_up_after_three_retries(
+    client, db_session, admin, clock, monkeypatch
+):
+    elder = _person(db_session)
+    calls = []
+    monkeypatch.setattr(thoughts, "send_push", lambda db, **kw: calls.append(kw) or ["device-1"])
+    _published(client, db_session, admin)
+    clock["now"] = _seven()
+    _deliver(db_session, elder)
+
+    for index in range(10):
+        jobs = _retry_jobs(db_session)
+        if index >= len(jobs):
+            break
+        thoughts.handle_thought_push_retry(db_session, jobs[index].payload)
+        db_session.commit()
+
+    assert len(calls) == 4 and [j.payload["attempt"] for j in _retry_jobs(db_session)] == [1, 2, 3]
+
+
+def test_a_retry_the_next_day_sends_nothing(client, db_session, admin, clock, monkeypatch):
+    elder = _person(db_session)
+    calls = []
+    monkeypatch.setattr(thoughts, "send_push", lambda db, **kw: calls.append(kw) or ["device-1"])
+    _published(client, db_session, admin)
+    clock["now"] = _seven()
+    _deliver(db_session, elder)
+
+    clock["now"] = _seven() + timedelta(days=1)
+    thoughts.handle_thought_push_retry(db_session, _retry_jobs(db_session)[0].payload)
+
+    assert len(calls) == 1
