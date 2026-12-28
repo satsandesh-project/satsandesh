@@ -26,6 +26,8 @@ coverage==7.15.4
 cryptography==50.0.0
 ecdsa==0.19.2
 fastapi==0.141.1
+fonttools==4.69.1
+fpdf2==2.9.0
 frozenlist==1.8.0
 greenlet==3.5.5
 h11==0.16.0
@@ -67,6 +69,7 @@ starlette==1.6.0
 typing-inspection==0.4.4
 typing_extensions==4.16.0
 tzdata==2026.2
+uharfbuzz==0.57.0
 urllib3==2.7.0
 uvicorn==0.52.3
 watchfiles==1.2.0

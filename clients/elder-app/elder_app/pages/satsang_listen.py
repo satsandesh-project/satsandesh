@@ -13,6 +13,9 @@ the list and the player, and the page. Two things are deliberate:
 
 The session id comes from the address (`/satsang/<id>`) and is checked before use; the elder's own
 id is read by the browser script and only ever sent as the Authorization header.
+
+Asking the speaker a question is `satsang_ask.py`; this screen only tells it whether the satsang is
+live (`is_live`) and which one it is.
 """
 
 from __future__ import annotations
@@ -23,8 +26,10 @@ from typing import Any
 
 import reflex as rx
 
+from elder_app.pages import satsang_ask
 from elder_app.pages.satsang_common import (
     COLOR,
+    GATEWAY_PUBLIC_URL,
     JS_STATUS,
     JS_STOP,
     LIST_EVERY_TICKS,
@@ -82,6 +87,8 @@ class SatsangListenState(rx.State):
     show_check: bool = False
     show_home: bool = False
     valid_id: bool = False
+    is_live: bool = False  # the latest list says this satsang is on the air
+    ask_session: str = ""  # the checked id, for the recorder
     _sid: str = ""
     _ticks: int = 0
 
@@ -90,6 +97,7 @@ class SatsangListenState(rx.State):
         once, so no other code has to check it again."""
         self.valid_id = bool(_VALID_ID.fullmatch(session_id))
         self._sid = session_id if self.valid_id else ""
+        self.ask_session = self._sid
 
     # -- loading and polling ----------------------------------------------------------------
 
@@ -162,6 +170,7 @@ class SatsangListenState(rx.State):
 
     def _show(self) -> None:
         status = self.item.get("status") if self.listed else None
+        self.is_live = status == "live"
         self.phase = phase_for(
             load_state=self.load_state,
             load_error=self.load_error,
@@ -293,6 +302,7 @@ def page() -> rx.Component:
     return rx.box(
         rx.script(src="/vendor/hls.min.js"),
         rx.script(src="/satsang_player.js"),
+        satsang_ask.recorder(S.ask_session, GATEWAY_PUBLIC_URL),
         rx.el.audio(
             id="satsang-audio",
             custom_attrs={"data-url": S.stream_url},
@@ -322,6 +332,7 @@ def page() -> rx.Component:
             ),
             rx.cond(S.show_play, play_button(), rx.fragment()),
             rx.cond(S.show_stop, stop_button(), rx.fragment()),
+            satsang_ask.panel(S.is_live),
             rx.cond(S.show_check, _text_button(S.t["check_again"], S.check_again), rx.fragment()),
             rx.cond(S.show_retry, _text_button(S.t["try_again"], S.check_again), rx.fragment()),
             rx.cond(S.show_home, _home_link(), rx.fragment()),

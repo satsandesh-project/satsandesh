@@ -169,11 +169,12 @@ class Settings(BaseSettings):
     # other is a contract change that is M3's call (OPEN_QUESTIONS.md).
     AI_AUDIO_MOUNT_ROOT: str | None = None
 
-    # Stopgap for the webm_opus gap: label a browser WebM/Opus note as
-    # ogg_opus when calling the AI services. ffmpeg sniffs the container from
-    # the bytes, so it decodes (checked against a real WebM/Opus file), but it
-    # IS a mislabel in the request. Off by default; whether to add webm_opus
-    # to contracts/ai or transcode here is M3's decision (OPEN_QUESTIONS.md #2).
+    # The OLD stopgap for the webm_opus gap: label a browser WebM/Opus note as
+    # ogg_opus when calling the AI services. contracts/ai 0.2.0 (PR #248) has
+    # `webm_opus`, so by default (off) the honest label is sent; turn this on
+    # only for an AI service that has not been updated to 0.2.0 yet. ffmpeg
+    # sniffs the container from the bytes, so the mislabel decodes, but it IS a
+    # mislabel in the request (OPEN_QUESTIONS.md #2).
     AI_ACCEPT_WEBM_AS_OGG_OPUS: bool = False
 
     # Week 8: how a bearer token becomes a user (app/auth.py, app/tokens.py).
@@ -244,17 +245,6 @@ class Settings(BaseSettings):
     # tests/conftest.py disables it so a TestClient's lifespan doesn't scan
     # the test database.
     STARTUP_RECOVERY_ENABLED: bool = True
-
-    # Bhajan rooms (app/rooms.py, app/livekit.py): the audio runs on LiveKit, the gateway decides
-    # who may speak. All four unset = rooms work without audio (the token route answers 503).
-    # The key and secret are LiveKit's API pair (the same as its own `keys:` setting); the secret
-    # is never logged or returned. PUBLIC_URL is what the APP connects to (wss://..., normally
-    # through Caddy's /livekit path); INTERNAL_URL is how the GATEWAY reaches LiveKit's admin API
-    # on the compose network (http://livekit:7880).
-    LIVEKIT_API_KEY: str | None = None
-    LIVEKIT_API_SECRET: str | None = None
-    LIVEKIT_PUBLIC_URL: str | None = None
-    LIVEKIT_INTERNAL_URL: str | None = None
 
     # Satsang broadcast (app/satsang.py). The RTMP server calls the gateway's ingest hooks; they are
     # not a user route, so the caller is authenticated by a shared secret instead of a token. UNSET

@@ -103,9 +103,10 @@ Measured with a stubbed MT engine and real Piper:
 | Live render, hi (2.7 s of audio), stub MT + Piper | ~0.99 s |
 | Live render, te (3.9 s of audio), stub MT + Piper | ~1.37 s |
 
-**MT load, warm-up and translation timing are NOT measured yet.** The en-indic model
-could not be downloaded with the available token (see the gate section above), so that
-half has only been tested against a stub. It has never been run against the real model.
+Timing with the real MT model and both real voices is in
+[`docs/AI_LATENCY_REPORT.md`](../../../docs/AI_LATENCY_REPORT.md), measured on a different
+(shared, CPU-only) server: median warm render time was 5.2-5.7 s for Telugu or Hindi source
+notes, and 12.8 s for English source notes, which need two voices.
 
 ## Tests
 

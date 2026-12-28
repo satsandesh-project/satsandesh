@@ -25,8 +25,9 @@ SatSandesh is a private, invitation-only communication app that differs by desig
    devotional and free of disputes, commercial chatter and explicit material.
 2. **A language bridge** — voice notes spoken in one Indian language are delivered to each receiver as
    text *and* natural speech in that receiver's own chosen language.
-3. **Satsang and bhajan sessions** — one-to-many broadcast, plus bhajan rooms with a single-lead
-   "floor" so participants never talk over one another.
+3. **Satsang and bhajan sessions**: a one-to-many satsang broadcast, plus bhajan karaoke sessions.
+   In a karaoke session, a recorded lead sings each line and everyone sings it back while the
+   words light up. Sessions start on their own at the scheduled time.
 4. **Elder-first experience** — voice-driven, large targets, forgiving, honest about ₹7,000 Android
    phones and rural bandwidth.
 
@@ -173,7 +174,13 @@ through Caddy on port 80 — no other ports need to be open):
 ```bash
 curl http://localhost/health         # -> {"status":"ok"}               gateway
 curl http://localhost/health/ready   # -> {"status":"ok","checks":...}  gateway, confirms Postgres reachable
-curl http://localhost/ai/health      # -> {"status":"ok","service":...} ai-services
+```
+
+The AI services have no public route: only the gateway reaches them, over the compose network. To
+check the `ai-services` stub, ask inside its container:
+
+```bash
+docker compose exec ai-services python -c "import urllib.request as u; print(u.urlopen('http://localhost:8001/health').read())"
 ```
 
 Data persists across restarts via the named `pgdata` volume:

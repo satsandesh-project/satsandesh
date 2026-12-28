@@ -1,0 +1,16 @@
+# Uptime-Kuma for the pilot, opt-in:
+#   docker compose -f docker-compose.yml -f docker-compose.uptime.yml up -d uptime-kuma
+# It watches the gateway from inside the compose network and keeps its history in a volume.
+# See infra/uptime/README.md for the monitors to add.
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    restart: unless-stopped
+    ports:
+      # This machine only: Kuma's first visitor creates its admin account.
+      - "127.0.0.1:${UPTIME_KUMA_PORT:-3002}:3001"
+    volumes:
+      - uptime_kuma_data:/app/data
+
+volumes:
+  uptime_kuma_data:

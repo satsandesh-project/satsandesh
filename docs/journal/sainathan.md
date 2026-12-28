@@ -553,6 +553,45 @@ the report is copied from them. `ruff` clean; 111 tests still green.
 
 **Where it ran:** local.
 
+## 2026-10-04 — CI security scans (Week 7 · checklist Part C)
+
+**Asked for:** the four unblocked M4 items in order; this is the third.
+
+**Produced:** a `security-scans` job in `.github/workflows/ci.yml` —
+`gitleaks` (blocking, `fetch-depth: 0` so it scans history rather than just
+the working tree) and `pip-audit` (report-only) over the four requirements
+files that describe something we actually run. The three existing jobs are
+untouched.
+
+**Corrected:** Nothing in the implementation, but the first run disproved
+an assumption I had been carrying — that Part C's scans would come back
+clean on a project this young. They do not: `urllib3==2.7.0` has three
+advisories with a fix in 2.8.0, and `ecdsa==0.19.2` has one with **no fix
+version**, both pinned directly in `services/gateway/requirements.txt`. If
+I had made the audit blocking, every open PR would have gone red today for
+something none of their authors changed.
+
+**Decided differently:**
+- **The two scans have different consequences on purpose.** A secret
+  blocks, because a pasted token is not fixed by deleting it later — it is
+  in the history, and this repository goes public in Week 12. A dependency
+  CVE reports, because one can appear overnight through nobody's change,
+  and a red build on an unrelated PR is how people learn to ignore red
+  builds.
+- **Left `bandit` (Part C item 3) out.** It is noisy on a codebase that has
+  never run it, and landing that mid-Week-7 would bury the two scans that
+  matter. Its own PR after integration day.
+- **Excluded `backbone/spike-*` from the audit.** They are the retired
+  Matrix/custom-lite spike record kept as evidence (ADR 0002), not
+  deployed; a CVE there is not a finding about this product.
+
+**Verified by:** the workflow parses (`yaml.safe_load`, all four jobs and
+their steps listed); `pip-audit` run locally against the same four files
+before committing, so the job's output is known rather than hoped for —
+5 findings in 2 packages, both direct pins.
+
+**Where it ran:** local.
+
 ## 2026-10-06 — Moderator console v1: review round on #103 (Week 7 · PR #103)
 
 **Asked for:** Fix the three review items on #103 (Kshitiz, Veerendra): a
@@ -835,8 +874,60 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 
 **Where it ran:** local.
 
+**2026-12-14, exemplar contract:** Claude Code wrote `contracts/chat/exemplars.py` and its mock; version 0.16.0 (0.13-0.15 are in open PRs).
+
+**2026-12-14, exemplar console:** Claude Code added the "Not a problem" button and the false-hold tile; no screen for deactivating yet; not tried in a real browser.
+
+**2026-12-14, Examples page:** Claude Code added the console page to list and switch off exemplars, with tests; tried in a browser against the chat mock at desktop and phone width.
+
+
+**2026-12-14, exemplar gateway:** Claude Code added the exemplars table, routes and one call in pipeline.py; matching is strict text lookup, not paraphrase; not run against the real model.
+
+
 **2026-12-14, first admin without SQL:** Claude Code added `python -m app.admin_org --create` with tests and updated DEPLOY.md.
 
 **2026-12-14, console QR to /claim:** Claude Code pointed the sign-in QR at `<elder app>/claim`; merge after the elder `/claim` page.
 
 **2026-12-14, elder /claim page:** Claude Code wrote `pages/claim.py` and its tests; it stores the member id (not the token), so legacy auth only; needs #196; Telugu/Hindi unread by a native reader; not tried in a real browser.
+
+**2026-12-15, exemplar matching:** after review, Claude Code removed the near match (added words were released); only the same words match now.
+
+
+**2026-12-15, elder settings contract:** Claude Code added display and notification fields to /me/settings and the mock; version 0.17.0 (0.13-0.16 are in open PRs).
+
+**2026-12-15, elder settings API:** Claude Code added the migration and the new fields on /me/settings with tests; quiet hours with equal times are refused; the notification switches are stored but push does not read them yet.
+
+**2026-12-17, thought of the day contract:** Claude Code wrote `contracts/chat/thoughts.py`, its mock and tests (drafts then publish, English source only); version 0.20.0 (0.18.0 and 0.19.0 are claimed by open PRs).
+
+**2026-12-17, thought of the day gateway:** Claude Code wrote `app/thoughts.py`, migration `7b2f9d4c1a86` and tests (render once per language, own due times, at most one push); no admin audit rows yet; not tried with the real render service or a phone.
+
+**2026-12-17, circle invite contract:** Claude Code wrote `contracts/chat/invites.py`, its mock and tests (#198); version 0.19.0 (0.18.0 is claimed by open PRs); no audit kinds yet, they come with the gateway's migration.
+
+**2026-12-16, translation eval set:** Claude Code put the 13 sentences from #150 in `services/ai/eval/translation/` with protected-term and Hindi register checks, tests and a sheet for a native reader; no native reader has checked it yet.
+
+**2026-12-16, metrics contract:** GET /admin/metrics shape (contracts/chat/metrics.py, 0.18.0) with a mock; the gateway picks each colour so clients agree.
+
+**2026-12-16, metrics API:** GET /admin/metrics reads the job queue, moderation trail and AI readiness; no new data. Job death time is not stored, so "failed jobs" counts dead jobs created in the last 24 h.
+
+**2026-12-16, health page:** `/health` shows the gateway's colours with a word on each, so colour is never the only signal; a failed check clears old figures instead of leaving them looking current.
+
+**2026-12-16, uptime:** Uptime-Kuma in its own compose file, bound to localhost; its monitors are added by hand (Kuma keeps them in its own database).
+
+**2026-12-19, settings page:** `/settings` saves each change at once and a head script applies text size and strong colours on every page; the notification switches save but push does not read them yet, and the page says so.
+**2026-12-18, digest PDF writer:** `app/digest_pdf.py` makes the large-type PDF with fpdf2 and uharfbuzz and three bundled Noto fonts (Telugu and Hindi shaped correctly, checked by rendering pages to images); the Telugu and Hindi headings in it are mine and need a native reader.
+
+**2026-12-18, digest contract:** GET /admin/digest (contracts/chat/digest.py, 0.24.0) answers with a PDF per week and language; the mock returns a tiny valid PDF; weeks are ISO Monday to Sunday in the admin's own time zone.
+
+**2026-12-18, print page:** `/digest` picks a language and a week and downloads the gateway's PDF; weeks back are named in India time with a fixed offset because the console image may have no time zone database.
+**2026-12-18, digest API:** `GET /admin/digest` builds the week from announcement messages and thoughts in the admin's time zone and prints it; 2026 has an ISO week 53 (I assumed not, a test caught it); no delivery step, so "idempotent" means the same file and no data change.
+**2026-12-19, voice contract:** the two-step flow is in the shape itself (confirm; choose first when two Lakshmis match), so a client cannot read "choose" as leave to send; there is no multipart upload in this API, so the recording travels as base64 JSON (1 MiB cap); the contacts travel with the request because only the phone has them; the mock matches names by substring, which proves the flow and nothing about fuzzy matching.
+
+**2026-12-19, voice button:** the widget is one plain JS file run under Node with a fake page, microphone and gateway, because the frontend cannot be started on this network; that tests the flow (no send before Yes, one button per person for two Lakshmis, a failed upload never says "sent") but not how it looks or where it sits on a real phone; the recorder is a 16 kHz WAV made in the browser because the speech service reads WAV and Ogg Opus, not the WebM the chat mic produces.
+**2026-12-19, voice command API:** names are matched by a sound-spelling shared by Latin, Telugu and Devanagari rather than a transliteration library (no new dependency; the sample names that failed first were Vijay/Vijai and Telugu names ending in a vowel, which Hindi drops); the confirm token is signed, so there is no table; the intent parser works on text, so it is tested on written sentences, and nobody has measured the speech service on 3-second recordings or on names.
+
+**2026-12-20, review of the voice button (#240):** a finger lifted while the permission box was up, or No pressed while recording, left the microphone on; each start now takes a ticket and a late or cancelled one is switched off.
+**2026-12-20, review of the settings page (#237):** the app fixes the language at first choice and re-sends the phone's copy, so the page now shows it instead of changing it; auto-play lives only on the phone and the old screen was its only switch, so the page has one, and read-aloud is written to the phone too.
+**2026-12-20, load tests:** scripts in `services/gateway/tools/load/` drive the real code against fake AI and push services and a throwaway Postgres; they found the delivery, sign-in and certificate-store faults. They measure the gateway, not the models or a server.
+**2026-12-20, load test, Thought delivery:** 300 readers against a fake push and render service found three faults: a push service that never answers stopped the one job worker (no time limit), a refused push was never retried (50 of 300 lost at a 15% refusal rate), and a render outage was retried once per Telugu or Hindi reader; a 10 s limit, three delayed retries for 429/5xx/unreachable only (not read timeouts, which could show it twice) and a 10 minute render cooldown.
+**2026-12-20, load test, AI calls:** a message job took 890 ms with a 50 ms classifier; 750 ms was reading the certificate bundle for each new httpx client, so the gateway now reads it once.
+**2026-12-20, load test, sign-in:** `get_current_user` was `async` but queried the database, so with 50 requests at once the event loop blocked on a full pool and only /health was answered; it is a plain function now and commits to hand its connection back (600 of 600 settings requests then succeeded).

@@ -192,7 +192,7 @@ def test_the_migration_chain_has_exactly_one_head():
     for path in versions.glob("*.py"):
         source = path.read_text(encoding="utf-8")
         revisions.add(re.search(r'^revision: str = "(\w+)"', source, re.MULTILINE).group(1))
-        parent = re.search(r'^down_revision: .*= (None|"(\w+)")', source, re.MULTILINE)
-        if parent.group(2):
-            parents.add(parent.group(2))
+        # None, one parent, or two for a merge revision
+        parent = re.search(r"^down_revision[^=]*= (.+)$", source, re.MULTILINE)
+        parents.update(re.findall(r'"(\w+)"', parent.group(1)))
     assert len(revisions - parents) == 1, f"alembic heads: {sorted(revisions - parents)}"

@@ -88,6 +88,8 @@ const ctx = {
     const r = queue.shift();
     if (!r) throw new Error("no scripted response left for " + url);
     if (r.throw) throw new Error("network down");
+    // what the person does while this request is in flight (a new sign-in, say)
+    if (r.meanwhile) Object.assign(store, r.meanwhile);
     return {
       ok: r.status >= 200 && r.status < 300,
       status: r.status,

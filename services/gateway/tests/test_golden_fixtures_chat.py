@@ -13,14 +13,19 @@ import pytest
 from contracts.chat.circles import Circle, CircleCreate, Membership, MembershipCreate
 from contracts.chat.envelope import SyncBatch, SyncRequest
 from contracts.chat.errors import ErrorPayload
+from contracts.chat.exemplars import ExemplarCreate, ExemplarOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
+from contracts.chat.metrics import MetricsOut
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
 from pydantic import BaseModel
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "chat"
 
 MODELS_BY_FIXTURE: dict[str, type[BaseModel]] = {
+    "metrics_out.json": MetricsOut,
+    "exemplar_create.json": ExemplarCreate,
+    "exemplar_out.json": ExemplarOut,
     "message_in.json": MessageIn,
     "message_out.json": MessageOut,
     "ack_out.json": AckOut,

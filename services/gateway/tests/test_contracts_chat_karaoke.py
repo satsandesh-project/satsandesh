@@ -14,6 +14,7 @@ from contracts.chat.karaoke import (
     SessionSongAdd,
     SongCreate,
     SongOut,
+    SongUpdate,
     SuggestionCreate,
     SuggestionDecision,
     SuggestionOut,
@@ -27,6 +28,7 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures" / "chat"
 MODELS_BY_FIXTURE: dict[str, type[BaseModel]] = {
     "karaoke_song_create.json": SongCreate,
     "karaoke_song_out.json": SongOut,
+    "karaoke_song_update.json": SongUpdate,
     "karaoke_session_create.json": KaraokeSessionCreate,
     "karaoke_session_song_add.json": SessionSongAdd,
     "karaoke_session_out.json": KaraokeSessionOut,
@@ -123,3 +125,14 @@ def test_a_suggestion_needs_a_title() -> None:
 def test_the_session_fixture_carries_the_server_clock() -> None:
     raw = json.loads((FIXTURES_DIR / "karaoke_session_out.json").read_text(encoding="utf-8"))
     assert isinstance(KaraokeSessionOut.model_validate(raw).server_now, datetime)
+
+
+def test_a_song_update_follows_the_same_rules_as_a_new_song() -> None:
+    body = {k: v for k, v in _song().items() if k != "language"}
+    assert SongUpdate.model_validate({**body, "title": "  Radhe  "}).title == "Radhe"
+    with pytest.raises(ValidationError):
+        SongUpdate.model_validate({**body, "lines": [_line(t=2), _line(t=1)]})
+    with pytest.raises(ValidationError):
+        SongUpdate.model_validate({**body, "duration_s": 10, "lines": [_line(t=10)]})
+    with pytest.raises(ValidationError):
+        SongUpdate.model_validate({**body, "lines": []})

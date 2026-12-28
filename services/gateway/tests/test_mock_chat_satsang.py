@@ -167,14 +167,27 @@ def test_no_get_route_under_sessions_reads_a_key_back(client) -> None:
     router-mounted path is invisible there -- an earlier version of this test looked there, found
     nothing, and would have passed while checking nothing. Hence the guard below."""
     made = _schedule(client)
+    # A question needs a live satsang and a spoken one has an audio route, so the routes under
+    # `/sessions/{id}/questions*` are walked with a real question in them, not skipped.
+    assert _publish(client, made).status_code == 200
+    asked = client.post(
+        f"/sessions/{made.session.id}/questions",
+        json={"media_ref": {"uri": "media:abc", "format": "webm_opus"}},
+        headers=ELDER,
+    )
+    assert asked.status_code == 201, asked.text
     schema = mock_app.app.openapi()["paths"]
     gets = sorted(p for p, ops in schema.items() if p.startswith("/sessions") and "get" in ops)
     assert gets, "no GET found under /sessions: this test would be checking nothing"
     assert "/sessions/{session_id}" in gets, "the single-satsang read is not being checked"
+    assert "/sessions/{session_id}/questions/{question_id}/audio" in gets, "questions not walked"
     for path in gets:
-        resp = client.get(path.replace("{session_id}", made.session.id), headers=MOD)
+        url = path.replace("{session_id}", made.session.id).replace(
+            "{question_id}", asked.json()["id"]
+        )
+        resp = client.get(url, headers=MOD)
         assert resp.status_code == 200, (path, resp.text)
-        assert made.stream_key not in json.dumps(resp.json()), path
+        assert made.stream_key not in resp.text, path
 
 
 def test_rotating_the_key_gives_a_new_one_and_retires_the_old(client) -> None:

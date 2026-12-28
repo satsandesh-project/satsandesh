@@ -111,11 +111,16 @@ def _user_from_signed_token(token: str, db: Session) -> User:
     )
 
 
-async def get_current_user(
+# Not `async`: it queries the database, and on the event loop a full connection pool would block the
+# whole server, including the requests that would give a connection back (found by load testing: 50
+# at once and nothing but /health was ever answered).
+def get_current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
-    return user_from_token(creds.credentials if creds is not None else None, db)
+    user = user_from_token(creds.credentials if creds is not None else None, db)
+    db.commit()  # hand the connection back before the route waits for a worker thread
+    return user
 
 
 def require_role(*allowed_roles: str):

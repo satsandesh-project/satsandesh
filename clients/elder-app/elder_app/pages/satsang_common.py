@@ -192,6 +192,53 @@ _PHASE_TEXTS_TE = {
     "failed_other": ("శబ్దం పని చేయడం ఆగిపోయింది", "దయచేసి మళ్లీ ప్రయత్నించండి."),
 }
 
+_PHASE_TEXTS_HI = {
+    "loading": ("लोड हो रहा है…", "कृपया थोड़ा रुकें।"),
+    "need_identity": (
+        "पहले ऐप का होम पेज खोलें",
+        "ऐप का होम पेज खोलकर जुड़ें, फिर इस पेज पर वापस आएँ।",
+    ),
+    "load_error": (
+        "सत्संगों की सूची लोड नहीं हुई",
+        "देखें कि आपका फ़ोन वाई-फ़ाई या मोबाइल डेटा से जुड़ा है, फिर दोबारा कोशिश करें।",
+    ),
+    "gone": ("यह सत्संग सूची में नहीं है", "हो सकता है वह समाप्त हो गया हो या हटा दिया गया हो।"),
+    "ended": (
+        "यह सत्संग समाप्त हो गया है",
+        "सुनने के लिए धन्यवाद। इसे रिकॉर्ड नहीं किया जाता, इसलिए दोबारा नहीं सुना जा सकता।",
+    ),
+    "cancelled": ("यह सत्संग रद्द कर दिया गया", "अगले सत्संग के लिए सूची देखें।"),
+    "scheduled": (
+        "यह सत्संग अभी शुरू नहीं हुआ है",
+        "{speaker} का प्रवचन {when} को होगा। शुरू होने पर यहाँ बड़ा बटन दिखाई देगा।",
+    ),
+    "live_ready": ("अभी चल रहा है", "सुनने के लिए बड़ा बटन दबाएँ।"),
+    "connecting": ("जुड़ रहा है…", "कृपया रुकें। इसमें कुछ सेकंड लग सकते हैं।"),
+    "connecting_long": (
+        "अभी भी जुड़ रहा है…",
+        "इसमें सामान्य से अधिक समय लग रहा है। अपना वाई-फ़ाई या मोबाइल सिग्नल देखें। हम कोशिश कर रहे हैं।",
+    ),
+    "playing": ("आप सुन रहे हैं", "वक्ता अभी बोल रहे हैं।"),
+    "stalled_soft": ("वक्ता की आवाज़ की प्रतीक्षा है…", "कृपया इसी पेज पर रहें।"),
+    "stalled_drop": (
+        "आवाज़ रुक गई है",
+        "हो सकता है वक्ता का कनेक्शन टूट गया हो। हम कोशिश कर रहे हैं। आपको कुछ करने की ज़रूरत नहीं है।",
+    ),
+    "stalled_long": ("अभी भी आवाज़ नहीं है", "हो सकता है सत्संग समाप्त हो गया हो। आप दोबारा देख सकते हैं।"),
+    "failed_unreachable": (
+        "आवाज़ लोड नहीं हो सकी",
+        "यदि यह फ़ोन इस साइट के लिए सुरक्षा चेतावनी दिखाता है, तो फ़ोन अभी साइट के प्रमाणपत्र पर भरोसा "
+        "नहीं करता। जिस व्यक्ति ने SatSandesh लगाया है, उनसे इस फ़ोन में प्रमाणपत्र लगाने को कहें। फिर "
+        "दोबारा कोशिश करें।",
+    ),
+    "failed_unsupported": (
+        "यह फ़ोन आवाज़ नहीं चला सकता",
+        "कृपया इस पेज को Chrome (Android) या Safari (iPhone) में खोलें।",
+    ),
+    "failed_blocked": ("कृपया बड़ा बटन दोबारा दबाएँ", "पहली बार में फ़ोन ने आवाज़ शुरू नहीं की।"),
+    "failed_other": ("आवाज़ बंद हो गई", "कृपया दोबारा कोशिश करें।"),
+}
+
 _COMMON_EN = {
     "upcoming_title": "Satsang",
     "on_now": "On now",
@@ -242,6 +289,31 @@ _COMMON_TE = {
 }
 
 
+_COMMON_HI = {
+    "upcoming_title": "सत्संग",
+    "on_now": "अभी चल रहा है",
+    "coming_up": "आने वाले",
+    "empty": "अभी कोई सत्संग तय नहीं है। कृपया कुछ समय बाद फिर देखें।",
+    "listen": "सुनें",
+    "speaker": "वक्ता",
+    "cancelled_badge": "रद्द",
+    "scheduled_badge": "शुरू नहीं हुआ",
+    "entry_title": "सत्संग",
+    "entry_hint": "सीधा प्रसारण सुनें और आने वाले सत्संग देखें",
+    "play_label": "सुनें",
+    "stop_label": "रोकें",
+    "check_again": "फिर देखें",
+    "try_again": "फिर कोशिश करें",
+    "back_to_list": "सभी सत्संग",
+    "back_home": "वापस",
+    "go_home": "होम पेज खोलें",
+    "late_note": (
+        "आप सत्संग शुरू होने के बाद जुड़े हैं। अब से आपको सुनाई देगा; जो हिस्सा छूट गया, वह दोबारा नहीं सुना जा सकता।"
+    ),
+    "delay_note": "आवाज़ छोटे टुकड़ों में भेजी जाती है, इसलिए आप वक्ता को कुछ सेकंड बाद सुनते हैं।",
+}
+
+
 def _texts(common: dict[str, str], phases: dict[str, tuple[str, str]]) -> dict[str, str]:
     out = dict(common)
     for phase, (title, body) in phases.items():
@@ -253,12 +325,13 @@ def _texts(common: dict[str, str], phases: dict[str, tuple[str, str]]) -> dict[s
 TEXTS: dict[str, dict[str, str]] = {
     "en": _texts(_COMMON_EN, _PHASE_TEXTS_EN),
     "te": _texts(_COMMON_TE, _PHASE_TEXTS_TE),
+    "hi": _texts(_COMMON_HI, _PHASE_TEXTS_HI),
 }
 
 
 def text_for(lang: str) -> dict[str, str]:
     """The words in the elder's language; anything else reads English, like the rest of the app."""
-    return TEXTS["te"] if lang == "te" else TEXTS["en"]
+    return TEXTS.get(lang, TEXTS["en"])
 
 
 # --- which screen -------------------------------------------------------------------------------
@@ -352,7 +425,7 @@ def parse_load(raw: str, now: datetime | None = None) -> dict[str, Any]:
         return failed
     if not isinstance(data, dict):
         return failed
-    lang = "te" if data.get("lang") == "te" else "en"
+    lang = data.get("lang") if data.get("lang") in ("te", "hi") else "en"
     status = data.get("status") if isinstance(data.get("status"), int) else 0
     if not data.get("ok"):
         detail = data.get("detail") if isinstance(data.get("detail"), str) else ""
@@ -404,8 +477,8 @@ _JS_LOAD = """
     const GATEWAY = __GATEWAY__;
     let prefs = {};
     try { prefs = JSON.parse(localStorage.getItem("sat_prefs") || "{}"); } catch (e) { prefs = {}; }
-    const lang = prefs && prefs.lang === "te" ? "te" : "en";
-    const locale = lang === "te" ? "te-IN" : "en-IN";
+    const lang = prefs && (prefs.lang === "te" || prefs.lang === "hi") ? prefs.lang : "en";
+    const locale = lang + "-IN";
     const done = (ok, status, detail, items) =>
         JSON.stringify({
             ok: ok, status: status, detail: detail || "", lang: lang, items: items || [],

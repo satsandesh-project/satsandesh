@@ -729,3 +729,13 @@ def test_a_translation_does_not_hide_the_senders_own_voice():
     assert "recv_original_voice" in RECEIVER_TEXT_KEYS
     for lang in ("en", "te", "hi"):
         assert TEXTS[lang].get("recv_original_voice")
+
+
+def test_no_saved_name_asks_for_one_and_a_saved_name_goes_home():
+    state = State(_reflex_internal_init=True)
+    assert state.on_name_loaded("") is None
+    assert state.name_loaded is True and state.joined is False
+    assert state.name_key("a") is None and state.joined is False
+    state.set_display_name_input("  Lakshmi ")
+    assert state.name_key("Enter")
+    assert state.joined is True and state.my_display_name == "Lakshmi"

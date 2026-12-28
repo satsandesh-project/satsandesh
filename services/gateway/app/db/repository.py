@@ -22,6 +22,8 @@ from app.db.models import (
     MessageDelivery,
     MessageRendering,
     PushSubscription,
+    Thought,
+    ThoughtRendering,
     User,
 )
 
@@ -748,6 +750,14 @@ def user_can_fetch_media(
     moderator's id download held voice notes (OPEN_QUESTIONS #23). Authors and recipients are
     unaffected."""
     if media.author_id == user_id:
+        return True
+    # A published Thought for the Day is for everyone signed in.
+    thought_audio = (
+        select(ThoughtRendering.thought_id)
+        .join(Thought, Thought.id == ThoughtRendering.thought_id)
+        .where(ThoughtRendering.audio_media_object_id == media.id, Thought.status == "published")
+    )
+    if session.scalar(thought_audio.limit(1)) is not None:
         return True
     role = session.scalar(select(User.role).where(User.id == user_id))
     if moderator_may_review and role in ("moderator", "admin"):

@@ -79,11 +79,14 @@ try:
             "/moderation/messages/x/events",
             "/onboarding/qr/junk",
             "/push/subscribe",
-            "/rooms",
-            "/livekit/rtc",
+            "/karaoke/sessions",
             "/hls/some-session.m3u8",
             "/sessions",
             "/sessions/manage",
+            "/karaoke/songs/x/audio",
+            "/karaoke.js",
+            "/karaoke_admin.js",
+            "/karaoke_tap.js",
             "/",
         )
     }
@@ -119,11 +122,10 @@ try:
         got["/moderation/messages/x/events"].startswith("GATEWAY"),
         got["/moderation/messages/x/events"],
     )
-    check("/rooms reaches the gateway", got["/rooms"].startswith("GATEWAY"), got["/rooms"])
     check(
-        "/livekit/rtc reaches LiveKit with the /livekit prefix stripped",
-        got["/livekit/rtc"] == "LIVEKIT /rtc",
-        got["/livekit/rtc"],
+        "/karaoke/sessions reaches the gateway",
+        got["/karaoke/sessions"].startswith("GATEWAY"),
+        got["/karaoke/sessions"],
     )
     check(
         "/hls/<session>.m3u8 reaches the satsang media server with the path intact (not the "
@@ -141,6 +143,15 @@ try:
         got["/sessions/manage"].startswith("GATEWAY"),
         got["/sessions/manage"],
     )
+    check(
+        "/karaoke/songs/<id>/audio reaches the gateway with the path intact",
+        got["/karaoke/songs/x/audio"] == "GATEWAY /karaoke/songs/x/audio",
+        got["/karaoke/songs/x/audio"],
+    )
+    # The bhajan page's scripts are elder-app files whose names start like the gateway's prefix:
+    # "/karaoke*" sent them to the gateway, which has no such routes, and the page never ran.
+    for path in ("/karaoke.js", "/karaoke_admin.js", "/karaoke_tap.js"):
+        check(f"{path} reaches the elder-app", got[path] == f"ELDER-APP {path}", got[path])
     # The RTMP server's hooks must never be reachable from outside, however the path is spelled:
     # the gateway decodes %69 to "i" and resolves "." and ".." itself, so Caddy must refuse them
     # first, on the path as a client can write it. Both methods, because a refusal that only
