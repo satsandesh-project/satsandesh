@@ -50,7 +50,6 @@ from admin_console.source import (
     SourceError,
     build_source_from_env,
 )
-from contracts.chat.appeals import QUARANTINE
 from contracts.chat.moderation import ModerationReviewIn
 
 # The organisation pages' palette for everything neutral, so the queue looks like the rest of
@@ -118,9 +117,12 @@ class TrailRow:
 
 def _to_row(item) -> Row:
     e = item.latest_event
-    # A held message's original is kept 72 hours from the hold, which is its latest event here, so
-    # a moderator can see what is about to be deleted (contracts/chat/appeals.py).
-    left, urgent = time_left(e.created_at + QUARANTINE)
+    # So a moderator can see what is about to be deleted. The server's time, not the latest
+    # event's: an upheld appeal records a new event and does not restart the 72 hours.
+    if item.quarantine_until is None:
+        left, urgent = "time left not known", False
+    else:
+        left, urgent = time_left(item.quarantine_until)
     return Row(
         message_id=str(item.message_id),
         author=item.author_display_name,

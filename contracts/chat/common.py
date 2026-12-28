@@ -13,8 +13,11 @@ independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
 
-0.28.0 -> 0.29.0 (Week 14): `UserSettingsOut.data_saver` and `UserSettingsUpdate.data_saver` (the
+0.28.1 -> 0.29.0 (Week 14): `UserSettingsOut.data_saver` and `UserSettingsUpdate.data_saver` (the
 low-bandwidth switch; false by default, so an older payload still parses).
+
+0.28.0 -> 0.28.1: ModerationQueueItem gained `quarantine_until` (optional; an older payload still
+parses), so the console shows the real time left.
 
 0.27.0 -> 0.28.0 (Week 13): new payloads for appeals and the 72-hour quarantine
 (contracts/chat/appeals.py, `/messages/{id}/appeal`, `/moderation/appeals*`). MessageOut gained
