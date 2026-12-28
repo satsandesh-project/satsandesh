@@ -38,6 +38,13 @@ With reference transcripts the tool also scores them (WER and CER per row, then 
 
     .\\.venv\\Scripts\\python.exe tools/asr_compare.py --audio-dir clips --refs references.csv
 
+Empty transcripts are counted per decoder (engine/mode, denoise on or off): "empty (speech)" is
+a speech clip that came back empty (a miss), "empty (non-speech)" is an ns_* clip that came back
+empty (correct), "flaky-empty" is a file whose repeated runs were sometimes empty and sometimes
+not. The summary carries these columns; a run with no references prints the same counts as a
+separate table (render_empty_counts). A transcript is empty when it has no letter or digit in
+ANY script, so Telugu or Devanagari text is never counted as empty.
+
 `--audio-dir` takes every .wav in a folder and reads the language from the filename prefix
 (te_ / hi_ / en_); ns_* clips are non-speech and must come back empty. See services/ai/README.md.
 """
@@ -111,6 +118,13 @@ def script_shares(text: str) -> dict[str, float | None]:
         if script is not None:
             counts[script] += 1
     return {k: round(100.0 * v / len(letters), 1) for k, v in counts.items()}
+
+
+def is_empty(text: str) -> bool:
+    """True when `text` has no letter or digit in any script: "", whitespace-only and
+    punctuation/symbol-only strings. Deliberately NOT built on normalize(): it looks at Unicode
+    categories (L*, N*) only, so Telugu, Devanagari and every other script count as text."""
+    return not any(unicodedata.category(c)[0] in "LN" for c in text)
 
 
 def _pct(value: float | None) -> str:
@@ -292,6 +306,51 @@ def _md_table(cols: list[str], rows: list[list[str]]) -> list[str]:
     return out + ["| " + " | ".join(_md_cell(c) for c in row) + " |" for row in rows]
 
 
+def _empty_cells(rows: list[Result]) -> list[str]:
+    """[empty (speech), empty (non-speech), flaky-empty] as "n/total" strings for the rows of
+    one decoder. A speech clip whose first run is empty is a miss; an ns_* clip whose first run
+    is empty is correct. Flaky = a file whose runs are a mix of empty and non-empty."""
+    speech = [r for r in rows if not is_nonspeech(r.file)]
+    nonspeech = [r for r in rows if is_nonspeech(r.file)]
+    flaky = sum(1 for r in rows if 0 < sum(map(is_empty, r.transcripts)) < len(r.transcripts))
+    return [
+        f"{sum(is_empty(r.transcript) for r in speech)}/{len(speech)}",
+        f"{sum(is_empty(r.transcript) for r in nonspeech)}/{len(nonspeech)}",
+        str(flaky),
+    ]
+
+
+_EMPTY_COLS = ["empty (speech)", "empty (non-speech)", "flaky-empty"]
+
+
+def render_empty_counts(results: list[Result]) -> str:
+    """Markdown table of empty-transcript counts per (language, decoder). Needs no references,
+    so it works on any run. Counts only; no transcript text."""
+    if not results:
+        return ""
+    keys = list(dict.fromkeys((r.lang, _engine_label(r)) for r in results))
+    rows_out = [
+        [
+            lang,
+            eng,
+            *_empty_cells([r for r in results if (r.lang, _engine_label(r)) == (lang, eng)]),
+        ]
+        for lang, eng in keys
+    ]
+    out = [
+        "## Empty transcripts",
+        "",
+        (
+            "`empty (speech)` = speech clips that came back empty (misses); `empty (non-speech)` "
+            "= ns_* clips that came back empty (correct); `flaky-empty` = files whose runs were "
+            "sometimes empty, sometimes not."
+        ),
+        "",
+        *_md_table(["lang", "engine", *_EMPTY_COLS], rows_out),
+    ]
+    return "\n".join(out) + "\n"
+
+
 def render_summary(results: list[Result]) -> str:
     """Markdown averages of WER/CER per (language, engine), per length bucket and per
     condition. Unweighted means over clips; clips with no reference are excluded and counted;
@@ -318,7 +377,7 @@ def render_summary(results: list[Result]) -> str:
         wer, cer, n = stats(rows)
         per_engine.append(
             [lang, eng, str(n), str(count(rows, NO_REF)), str(count(rows, NON_SPEECH_OK)),
-             str(count(rows, HALLUCINATED)), wer, cer]
+             str(count(rows, HALLUCINATED)), *_empty_cells(rows), wer, cer]
         )  # fmt: skip
     out = [
         "## Summary",
@@ -330,7 +389,7 @@ def render_summary(results: list[Result]) -> str:
         "",
         *_md_table(
             ["lang", "engine", "scored", "no ref (excluded)", "non-speech ok", "hallucinated",
-             "mean WER", "mean CER"],
+             *_EMPTY_COLS, "mean WER", "mean CER"],
             per_engine,
         ),
     ]  # fmt: skip
@@ -813,6 +872,8 @@ def main(argv: list[str] | None = None) -> int:
     table = render_markdown(results, header + load_lines, langs[0], args.runs)
     if scoring:
         table += "\n" + render_summary(results)
+    else:
+        table += "\n" + render_empty_counts(results)
     print(table)
     if args.out:
         args.out.write_text(table, encoding="utf-8")

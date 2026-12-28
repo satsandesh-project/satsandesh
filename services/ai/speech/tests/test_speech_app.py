@@ -5,13 +5,43 @@ services/ai/mock/app.py, these tests take real seconds, not milliseconds,
 because there is no mock here to fall back to.
 """
 
+import subprocess
+from pathlib import Path
+
 import pytest
 import services.ai.speech.app as speech_app
 from contracts.ai.errors import ErrorCode, PipelineError
 from contracts.ai.transcribe import TranscribeResponse
 from fastapi.testclient import TestClient
+from services.ai.speech.engine import _ffmpeg_executable
 
 _FIXTURES_DIR = speech_app._WARMUP_AUDIO_PATH.parent
+
+
+def _make_webm(tmp_path: Path) -> Path:
+    """A small WebM/Opus file made at test time by remuxing the committed tone_2s.opus
+    (stream copy: no encoder needed). Nothing binary is committed for it."""
+    out = tmp_path / "tone_2s.webm"
+    subprocess.run(
+        [
+            _ffmpeg_executable(),
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(_FIXTURES_DIR / "tone_2s.opus"),
+            "-c:a",
+            "copy",
+            "-f",
+            "webm",
+            str(out),
+        ],
+        check=True,
+    )
+    return out
+
+
 TONE_FIXTURE_URI = "file:///" + str(speech_app._WARMUP_AUDIO_PATH).replace("\\", "/")
 
 
@@ -112,6 +142,29 @@ def test_transcribe_ogg_opus_returns_well_formed_response(client: TestClient) ->
     stage_names = [s.stage for s in parsed.stage_timings]
     assert stage_names == ["decode", "inference", "postprocess"]
     assert parsed.degraded.active is False
+
+
+def test_transcribe_webm_opus_returns_well_formed_response(
+    client: TestClient, tmp_path: Path
+) -> None:
+    payload = _transcribe_payload(audio_format="webm_opus", uri=_make_webm(tmp_path).as_uri())
+    resp = client.post("/v1/transcribe", json=payload)
+    assert resp.status_code == 200
+
+    parsed = TranscribeResponse.model_validate(resp.json())
+    assert [s.stage for s in parsed.stage_timings] == ["decode", "inference", "postprocess"]
+    assert parsed.degraded.active is False
+
+
+def test_transcribe_decode_does_not_trust_the_label(client: TestClient, tmp_path: Path) -> None:
+    # Real WebM bytes under an ogg_opus label still decode: ffmpeg probes the bytes.
+    payload = _transcribe_payload(audio_format="ogg_opus", uri=_make_webm(tmp_path).as_uri())
+    assert client.post("/v1/transcribe", json=payload).status_code == 200
+
+
+def test_transcribe_unknown_format_is_rejected(client: TestClient) -> None:
+    payload = _transcribe_payload(audio_format="flac", uri=_fixture_uri("tone_2s.opus"))
+    assert client.post("/v1/transcribe", json=payload).status_code == 422
 
 
 def test_transcribe_mp3_returns_well_formed_response(client: TestClient) -> None:
