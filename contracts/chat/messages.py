@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
+from contracts.chat.appeals import AppealStatus
 from contracts.chat.common import (
     MediaRef,
     MessageKind,
@@ -90,6 +91,19 @@ class MessageOut(VersionedModel):
         "See contracts/chat/moderation.py and issue #65.",
     )
     moderation_notice_language: str | None = Field(default=None, pattern=LANGUAGE_PATTERN)
+    quarantine_until: datetime | None = Field(
+        default=None,
+        description="**Author-only.** For a held or blocked message: until when its original is "
+        "kept, and so the last moment the sender can ask for a review (72 hours from the hold or "
+        "block; see contracts/chat/appeals.py). Null for every other reader and for a message "
+        "that is not held or blocked.",
+    )
+    appeal_status: AppealStatus | None = Field(
+        default=None,
+        description="**Author-only.** Where the sender's appeal stands; null when there is none, "
+        'so a client shows "Ask a moderator to review" only when this is null and '
+        "`quarantine_until` is in the future.",
+    )
     created_at: datetime
     status: MessageStatus
 
