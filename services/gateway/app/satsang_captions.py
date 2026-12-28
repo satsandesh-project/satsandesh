@@ -61,6 +61,7 @@ from contracts.chat.satsang import (
     SatsangStatus,
 )
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import pipeline
@@ -467,8 +468,18 @@ def show(
         last = last_shown_at(db, row.id)
         if last is not None and (now - last).total_seconds() < SHOW_INTERVAL_S:
             raise HTTPException(status_code=429, detail="a card was shown a moment ago")
-        show_card(db, card.id, now=now, delay_s=CARD_DELAY_S, lifetime_s=CARD_LIFETIME_S)
-        db.commit()
+        try:
+            show_card(db, card.id, now=now, delay_s=CARD_DELAY_S, lifetime_s=CARD_LIFETIME_S)
+            db.commit()
+        except IntegrityError as exc:
+            # Two presses at the same moment both pass the checks above; the database lets only one
+            # card be up.
+            db.rollback()
+            if "uq_caption_cards_one_shown" not in str(exc.orig):
+                raise
+            raise HTTPException(
+                status_code=409, detail="another card was shown at the same moment"
+            ) from None
         db.refresh(card)
     return _view(db, card, now)
 
