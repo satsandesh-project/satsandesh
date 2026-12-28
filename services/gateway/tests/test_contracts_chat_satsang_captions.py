@@ -68,6 +68,20 @@ def _caption_models() -> list[type[BaseModel]]:
     ]
 
 
+@pytest.mark.parametrize(
+    "field", ["created_at", "shown_at", "visible_at", "expires_at", "cleared_at"]
+)
+def test_a_time_without_a_zone_is_refused_on_a_posters_card(field) -> None:
+    """The listener's `posted_at` already insists; a naive time here would be read as local."""
+    payload = json.loads(
+        (FIXTURES_DIR / "satsang_caption_poster_out_shown.json").read_text("utf-8")
+    )
+    payload[field] = "2026-12-21T09:00:00"
+    with pytest.raises(ValidationError) as refused:
+        CaptionCardPosterOut.model_validate(payload)
+    assert [(e["loc"], e["type"]) for e in refused.value.errors()] == [((field,), "timezone_aware")]
+
+
 def test_the_module_has_the_caption_models_this_test_walks() -> None:
     names = {cls.__name__ for cls in _caption_models()}
     assert {

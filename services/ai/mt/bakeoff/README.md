@@ -43,6 +43,24 @@ records what a real person rates.
    later skips already-rated entries automatically; use
    `--redo <id>` to re-rate one specifically.
 
+   **Prefer a spreadsheet?** Rate in Excel or Google Sheets instead of the
+   terminal:
+
+   ```bash
+   PYTHONPATH=../.. ./.venv/Scripts/python.exe mt/bakeoff/rate_adequacy.py --export-sheet ~/Documents/sheet.csv
+   # open the CSV, type an integer 1-5 in the empty `rating` column, save as CSV
+   PYTHONPATH=../.. ./.venv/Scripts/python.exe mt/bakeoff/rate_adequacy.py --import-sheet ~/Documents/sheet.csv
+   ```
+
+   The export lists the un-rated entries with columns `id`, `language_pair`,
+   `source_text`, `translation`, `rating` (rating empty). The import checks
+   every row and is all-or-nothing: a blank, a number outside 1-5, a
+   non-integer, an unknown id or a duplicate id stops it, lists every
+   problem, and saves nothing. Valid ratings merge into `ratings.json`.
+   The sheet holds real sentences, so both commands refuse a path inside the
+   git checkout; keep it elsewhere. There is no name column and none is
+   recorded.
+
 4. **Compile the baseline doc.**
 
    ```bash

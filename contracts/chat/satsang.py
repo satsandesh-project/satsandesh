@@ -530,11 +530,11 @@ class CaptionCardPosterOut(VersionedModel):
     translatable: bool = True
     pivot_text_en: str | None = None
     renderings: list[CaptionRenderingOut] = Field(default_factory=list)
-    created_at: datetime
-    shown_at: datetime | None = None
-    visible_at: datetime | None = None
-    expires_at: datetime | None = None
-    cleared_at: datetime | None = None
+    created_at: AwareDatetime
+    shown_at: AwareDatetime | None = None
+    visible_at: AwareDatetime | None = None
+    expires_at: AwareDatetime | None = None
+    cleared_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def _times_agree_with_status(self) -> CaptionCardPosterOut:
