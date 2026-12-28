@@ -83,11 +83,16 @@ class Settings(BaseSettings):
     # treatment.
     MEDIA_MAX_UPLOAD_BYTES: int = 2 * 1024 * 1024
 
-    # Week 14, low-bandwidth mode: voice is compressed to Opus before it is stored (app/transcode.py),
-    # for everyone, so a 30-second note is about 75 KB instead of 100 to 500. 20 kbps mono is clear
-    # speech and about as low as the plan allows (16 to 24). If ffmpeg is missing, or cannot read the
-    # bytes, the upload is stored as it came: compressing must never lose a voice note.
-    VOICE_COMPRESS_ENABLED: bool = True
+    # Week 14, low-bandwidth mode: audio is compressed to Opus before it is stored (app/transcode.py),
+    # so a 30-second note is about 75 KB instead of 100 to 500. 20 kbps mono is clear speech and
+    # about as low as the plan allows (16 to 24). If ffmpeg is missing, or cannot read the bytes, the
+    # audio is stored as it came: compressing must never lose a voice note.
+    #
+    # This switch is for people's own recordings, and is OFF: speech recognition reads the stored
+    # copy, and at 20 kbps it got noticeably worse on noisy Telugu and Hindi (measured, see #268).
+    # Recognition comes first. The spoken translations the server makes are compressed either way:
+    # nothing transcribes them.
+    VOICE_COMPRESS_ENABLED: bool = False
     VOICE_BITRATE_KBPS: int = 20
     FFMPEG_BIN: str = "ffmpeg"
     VOICE_COMPRESS_TIMEOUT_SECONDS: float = 20.0

@@ -6,8 +6,9 @@ Two kinds of audio cross the wire to a phone on a weak network:
   whatever rate it chooses (often 32 to 128 kbps), and another client may send WAV or MP3.
 - the spoken translation the render service makes (a WAV, about 45 KB for each second).
 
-Both are re-encoded here as mono Opus at `VOICE_BITRATE_KBPS` (20 by default): a 30-second note is
-about 75 KB, against 100 to 500 KB for a recording and well over a megabyte for the WAV.
+Both can be re-encoded here as mono Opus at `VOICE_BITRATE_KBPS` (20 by default): a 30-second note
+is about 75 KB, against 100 to 500 KB for a recording and well over a megabyte for the WAV.
+Recordings are left as sent unless `VOICE_COMPRESS_ENABLED` (off: speech recognition reads them).
 
 **Compressing must never lose a voice note.** ffmpeg missing, a file ffmpeg cannot read (a test's
 fake bytes, a truncated upload), a timeout, or a result that is not smaller: each returns None and
@@ -72,9 +73,10 @@ def compress_voice(
     """The same audio as smaller Opus, or None to keep what was given.
 
     `target` forces the output format (a rendering becomes "webm_opus"); by default it follows the
-    table in the module docstring."""
+    table in the module docstring. Without `target` this is someone's own recording, which is
+    compressed only if `VOICE_COMPRESS_ENABLED`."""
     settings = get_settings()
-    if not settings.VOICE_COMPRESS_ENABLED or not data:
+    if not data or (target is None and not settings.VOICE_COMPRESS_ENABLED):
         return None
     out_format = target or _UPLOAD_TARGET.get(source_format)
     suffix = _INPUT_SUFFIX.get(source_format)
