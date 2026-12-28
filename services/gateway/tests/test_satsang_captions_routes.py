@@ -23,6 +23,8 @@ real AI services, a phone, or a person; the measurement in the PR is the real-mo
 import hashlib
 import json
 import secrets
+import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -33,13 +35,15 @@ from contracts.chat.satsang import (
     CaptionCardStatus,
     CaptionCurrentOut,
 )
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app import pipeline, satsang_captions
 from app.config import get_settings
 from app.db.models import User as DbUser
 from app.db.satsang import SatsangSession
-from app.db.satsang_captions import CaptionCard, get_card
+from app.db.satsang_captions import CaptionCard, get_card, show_card
 from app.tokens import issue_token
 from tests._fake_ai import FakeAi
 
@@ -321,6 +325,45 @@ def test_a_show_a_moment_after_another_is_refused_and_the_first_comes_down(
 
 
 # --- show and clear -----------------------------------------------------------------------------
+
+
+def test_two_shows_at_the_same_moment_give_the_second_a_409_not_a_500(
+    client, db_session, engine, live, swami, clock
+) -> None:
+    """Both presses pass the interval check before either has committed; the database then lets only
+    one card be up (`uq_caption_cards_one_shown`), and the loser must be told so."""
+    first = _made(client, live, swami, clock, text="one")
+    second = _made(client, live, swami, clock, text="two")
+    url = f"/sessions/{live.id}/captions/{second.id}/show"
+    headers = _as(swami)
+    answer: dict = {}
+
+    def press() -> None:
+        try:
+            answer["response"] = client.post(url, headers=headers)
+        except IntegrityError as exc:  # the test client re-raises what would have been a 500
+            answer["error"] = exc
+
+    with Session(engine) as other, engine.connect() as watch:
+        # the first press, held just before its commit
+        show_card(other, uuid.UUID(first.id), now=clock.now, delay_s=15, lifetime_s=120)
+        request = threading.Thread(target=press)
+        request.start()
+        deadline = time.monotonic() + 10
+        waiting = text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+        while not watch.execute(waiting).scalar() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        other.commit()
+        request.join(timeout=10)
+
+    assert "error" not in answer, type(answer["error"]).__name__
+    assert answer["response"].status_code == 409, answer["response"].text
+    states = {
+        c.id: c.status
+        for c in CaptionCardPosterList.model_validate(_list(client, live, swami).json()).items
+    }
+    assert states[first.id] is CaptionCardStatus.SHOWN
+    assert states[second.id] is not CaptionCardStatus.SHOWN
 
 
 def test_showing_sets_the_three_times_from_the_delay_and_the_lifetime(
