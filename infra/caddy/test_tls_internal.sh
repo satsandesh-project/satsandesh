@@ -8,6 +8,7 @@
 #   - an IP address as TLS_HOST   (Caddy would pick its internal CA for a bare IP by itself)
 #   - a NAME as TLS_HOST          (without `tls internal` Caddy would try a PUBLIC certificate)
 #   - a Caddyfile with no ':80 {' (the entrypoint must refuse to guess, exit 3)
+# and the page redirects (redirect_check.py) over both HTTPS and the plain Caddyfile on its own.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 N=tlstest$$
@@ -27,6 +28,12 @@ fake() {  # fake <alias> <port> <label> <suffix>
 import http.server as h
 class H(h.BaseHTTPRequestHandler):
     def do_GET(self):
+        # like the real elder app: a page without its trailing slash is sent to an http:// URL
+        path, q, query = self.requestline.split()[1].partition('?')  # self.path collapses //
+        if '$3' == 'ELDER-APP' and path.lstrip('/') in ('sing', 'satsang'):
+            self.send_response(307)
+            self.send_header('Location', 'http://' + self.headers['Host'] + path + '/' + q + query)
+            self.send_header('Content-Length', '0'); self.end_headers(); return
         b = ('$3 ' + self.path).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     do_POST = do_GET
@@ -55,7 +62,13 @@ run_case() {  # run_case <label> <TLS_HOST> [extra docker args...]
   sleep 3
   docker run --rm --network "$N" -e EXPECT_TLS_PORT=8443 -v "$HERE/tls_check.py":/c.py:ro -v "$ROOT":/root.crt:ro \
     python:3.11-slim python /c.py "$host" /root.crt || status=1
+  redirect_check https "$host" "$host:8443"
   nosni_check "$host"
+}
+
+redirect_check() {  # redirect_check <http|https> <host> <public host:port>
+  docker run --rm --network "$N" -v "$HERE/redirect_check.py":/r.py:ro -v "$ROOT":/root.crt:ro \
+    python:3.11-slim python /r.py "$1" "$2" "$3" /root.crt || status=1
 }
 
 # The certificate name is NOT the address the container is reached on (as with docker port
@@ -82,6 +95,13 @@ done
 [ -s "$ROOT" ] || { echo "FAIL  Caddy never produced a root certificate"; status=1; }
 sleep 3
 nosni_check "10.20.30.40"
+
+echo; echo "=== case: plain HTTP (the Caddyfile on its own, as docker-compose.yml runs it)"
+docker rm -f ${N}-caddy >/dev/null 2>&1
+docker run -d --name "${N}-caddy" --network "$N" --network-alias plain.test \
+  -v "$HERE/Caddyfile":/etc/caddy/Caddyfile:ro caddy:2-alpine >/dev/null
+sleep 3
+redirect_check http plain.test plain.test:8095
 
 echo; echo "=== case: a Caddyfile with no ':80 {' line must be refused, not guessed"
 printf 'example.com {\n\trespond "x"\n}\n' > "$BAD"
