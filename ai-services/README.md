@@ -8,5 +8,5 @@ Kept out of the Reflex clients and gateway — the gateway calls these,
 they don't talk to clients directly.
 
 Status: skeleton stub only. `main.py` exposes `GET /health` on port 8001,
-routed through Caddy at `/ai/*`. No ASR/MT/TTS/moderation models yet —
+reachable inside the compose network only (no public route). No ASR/MT/TTS/moderation models yet —
 those land as their own services once Student 3/4 work starts.
