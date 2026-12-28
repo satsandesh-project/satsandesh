@@ -407,3 +407,15 @@ two titles are headings, and the step from "choose" to "is this right?" is annou
 **Verification:** 48 tests (2 new for the notice, 1 for the screen); lint clean; the screen builds and
 the attributes are in the rendered output. **Not verified:** in a browser, with a real held note, or with
 an actual screen reader or keyboard; the wording of the notice itself is the gateway's and M4's (#18).
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the contract and the mock (Week 13)
+
+**Asked for:** start the next unbuilt feature of my plan: appeals and the 72-hour quarantine, contract first with the mock.
+
+**Produced:** `contracts/chat/appeals.py` (0.28.0), the author-only `quarantine_until` and `appeal_status` on `MessageOut`, the mock routes (`POST/GET /messages/{id}/appeal`, `GET /moderation/appeals`, `POST /moderation/appeals/{id}/resolve`), golden fixtures and 19 tests.
+
+**Decided differently:** the plan says `/console/appeals`; I used `/moderation/appeals`, beside the routes the console already calls. A held message is purged after 72 hours like a blocked one, as the user decided: a hold nobody reviewed in 72 hours is deleted, so the console must show its time left.
+
+**Verified by:** contract and mock tests, lint. **Not verified:** the real gateway (next PR), a browser.
+
+**Where it ran:** local
