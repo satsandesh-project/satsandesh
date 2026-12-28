@@ -1,0 +1,43 @@
+# The Week 14 gate: a THROWAWAY stack with the real translation and voice service. Always `-p w14`,
+# never a standing stack's name. On top of the base and AI files:
+#
+#   docker compose -p w14 --env-file _w14.env -f docker-compose.yml -f docker-compose.ai.yml \
+#     -f infra/calendar/gate14/docker-compose.gate.yml up -d postgres gateway render caddy
+#   docker compose -p w14 ... down -v
+#
+# - Only `render` is a model: a calendar reminder starts from the admin's English sentence, so no
+#   speech recognition, pivot translation or moderation is involved.
+# - Nothing is on the network: Caddy binds 127.0.0.1 (the laptop reaches it by SSH tunnel) and the
+#   database publishes no port.
+# - The elder app is not started: its pages run on the driver's laptop.
+# - Memory is capped, because the host is shared.
+services:
+  postgres:
+    ports: !reset []
+    mem_limit: 512m
+
+  gateway:
+    mem_limit: 1g
+
+  render:
+    # code of this branch over a render image that is already built: no download at build time
+    build:
+      context: .
+      dockerfile: infra/calendar/gate14/Dockerfile.render-code
+      args:
+        BASE_RENDER_IMAGE: ${GATE_RENDER_BASE_IMAGE:-gate12-render:latest}
+    environment:
+      HF_HUB_OFFLINE: "1"
+      # The service will not start without HF_TOKEN. The weights are already in the volume and it runs
+      # offline, so nothing is sent to Hugging Face: a placeholder is enough, and no real token is used.
+      HF_TOKEN: example
+    cpus: 4
+    mem_limit: 4g
+
+  caddy:
+    mem_limit: 128m
+    ports: !override
+      - "127.0.0.1:${CADDY_HOST_PORT:-18140}:80"
+    depends_on: !override
+      gateway:
+        condition: service_healthy
