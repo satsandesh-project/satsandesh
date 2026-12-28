@@ -16,23 +16,27 @@ test run is not evidence for a claim about people and phones.
 
 ## The machine run (not a person)
 
-2026-12-28. A stack from `feat/m2-w14-events-screens` (`73ab23e`) as compose project `w14`, from a git worktree on the
-shared server: the real gateway, Postgres 16 (migrated to `e3b7c5a90d14`), Caddy, and the **real `render` service**
-(IndicTrans2 en-indic 200M and Piper voices `te_IN-maya`, `hi_IN-rohan`) from the Week 12 gate's image with this
-branch's code over it, offline, with a read-only copy of staging's weights. A reminder starts from the admin's English
-sentence, so no speech recognition or moderation is involved. The elder app ran on a laptop and reached the stack
-through an SSH tunnel (`http://localhost:3010`). **Four headless Chrome profiles** (390 x 844): Telugu, Hindi and
-English elders, and an admin, all made up. Push went through **Google's real push service**. Files: `gate14/`.
-**None of this is on `main`.**
+2026-12-28. Compose project `w14`, from a git worktree on the shared server: the real gateway, Postgres 16 (migrated
+to `e3b7c5a90d14`), Caddy, and the **real `render` service** (IndicTrans2 en-indic 200M and Piper voices
+`te_IN-maya`, `hi_IN-rohan`) from the Week 12 gate's image with this branch's code over it, offline, with a read-only
+copy of staging's weights. A reminder starts from the admin's English sentence, so no speech recognition or moderation
+is involved. The elder app ran on a laptop and reached the stack through an SSH tunnel (`http://localhost:3010`).
+**Four headless Chrome profiles** (390 x 844): Telugu, Hindi and English elders, and an admin, all made up. Push went
+through **Google's real push service**. Files: `gate14/`. **None of this is on `main`.**
+
+Two sessions. The first ran `feat/m2-w14-events-screens` (`73ab23e`) and found the speech-down fault. The second ran
+this branch with the fix (`f131ca8`): the screen path, circle, cancel, edit, gateway stopped and killed mid-send were
+all run again. The table below is the result on the fixed code; the month view was checked in the first session, and
+its pages have not changed since.
 
 ### Times and memory (machine)
 
 | Measure | Result |
 |---|---|
-| "Save and check" to both voices playable on the admin's screen (3 runs, one short sentence, model loaded) | 5.1, 5.2, 5.5 s |
-| length of that reminder, Telugu / Hindi | about 6.7 s / 5.2 s |
+| "Save and check" to both voices playable on the admin's screen (6 runs, one short sentence, model loaded) | 5.0 to 5.5 s |
+| length of that reminder, Telugu / Hindi | about 6.6 s / 5.2 s |
 | `render` from start to ready, weights on disk | 7.3 s |
-| reminder due to notification in the browser | 3.3 to 4.7 s |
+| reminder due to notification in the browser | 2.8 to 4.7 s |
 | peak memory: `render` / gateway / Postgres / Caddy (from each process tree, over 6 minutes) | 1524 / 148 / 133 / 45 MiB |
 
 ### What was checked
@@ -40,8 +44,8 @@ English elders, and an admin, all made up. Push went through **Google's real pus
 | Check | Result |
 |---|---|
 | the admin types an event on the screen; "Publish" stays off until both recordings have played to the end | pass |
-| each elder's service worker receives the push | **8 sends of 9**; the first send reached none of the three (below) |
-| the worker's own click handler asks to open `/calendar/<id>` | pass (Telugu, Hindi); not run for English |
+| each intended reader's service worker receives the push | pass: in the last session every intended reader got each of 5 sends. Two earlier sends showed nothing in a browser (below) |
+| the worker's own click handler asks to open `/calendar/<id>` | pass (all three) |
 | nothing plays before a tap; **one** tap plays that person's language (`currentTime` 0.4 to 1.6 s; the bytes are the recording the admin heard) | pass (Telugu, Hindi) |
 | the English reader gets the words, no play button, no sound | pass |
 | a circle event reaches its members only; for the other reader it is not in the list and its address is a 404 | pass |
@@ -49,16 +53,18 @@ English elders, and an admin, all made up. Push went through **Google's real pus
 | an edited event goes back to draft, sends nothing at its time, and sends once when published again | pass |
 | gateway stopped over the due time, started the same day: sent once, and not again after another restart | pass |
 | started "the next day" (the event's and job's times moved in the test database): nothing sent, shown as missed, logged | pass |
-| gateway killed after 1 of 3 pushes and started again: each person exactly once | pass; the other two waited **293 s** |
+| gateway killed after 1 of 3 pushes and started again: each person exactly once | pass; the other two waited **290 s** |
 | speech service down: nothing published or sent | pass |
-| speech service down: the admin sees it | **FAIL at `73ab23e`**; pass after the fix on this branch |
+| speech service down: the admin sees it | **FAIL at `73ab23e`**; pass with the fix on this branch |
 | the admin can choose a circle on the screen | **FAIL** |
 | month view at 200%: no sideways scroll, day cells at least 44 px (100% was measured earlier, against the mock) | pass |
 | at 200%, no day cell is covered on the first screen | **FAIL** |
 
-Headless Chrome cannot tap a system notification, so the worker's `notificationclick` handler was run on the real
-notification with `clients.openWindow` replaced to record the address, and that page was then opened. To interrupt a
-send that takes under a second, a temporary trigger in the test database held each "delivered" mark for 6 s.
+**How the machine "tapped" and counted.** Headless Chrome cannot tap a system notification. Each service worker was
+held attached with `showNotification` wrapped, so every call was recorded, and the worker's own `notificationclick`
+handler was run on the notification as it was shown, with `clients.openWindow` replaced to record the address; that
+page was then opened. To interrupt a send that takes under a second, a temporary trigger in the test database held
+each "delivered" mark for 6 s.
 
 ## Found
 
@@ -70,9 +76,11 @@ send that takes under a second, a temporary trigger in the test database held ea
    render job gives up after 5 attempts, about 75 s of waiting, and nothing said so. The gateway now reports
    `tts_skipped`, and the page offers "publish without these recordings". **There is no retry button**: after an outage
    the admin changes the sentence, which makes the voices again.
-3. **The first send reached no browser, and why is not known.** The gateway wrote three delivery rows and logged no
-   push failure, yet none of the three browsers showed anything 20 s, 46 s or 108 s after the due time. The next 8
-   sends arrived. Headless Chrome has lost pushes on this laptop before; this does not show that was the cause.
+3. **Two earlier sends showed nothing in a browser, and it cannot be said which side lost them.** The first send of the
+   day (none of the three, looked at 20, 46 and 108 s after due) and a later one (the English browser only). Both were
+   read from the browser's notification list, and entries were then seen to vanish from that list within about 15 s of
+   arriving, so the push may have arrived and been dropped. The gateway logged no push failure. The first send's
+   conditions were repeated (new subscriptions, five minutes idle, nobody attached) and all three browsers had it.
 4. **The floating voice button covers day cells at 200%** (`voice_command.js`, Sainathan's).
 5. A restart in the middle of a send delays the rest by the job lease, up to 5 minutes. Nobody is told twice.
 6. For the readers: the title was typed "గీతా జయంతి" and the translation spelled it "గీత జయంతి". The place is one

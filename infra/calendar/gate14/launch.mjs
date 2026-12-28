@@ -2,7 +2,7 @@
 // notification permission lasts only while this process holds the browsers.
 //   node launch.mjs
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP, DIR, PORTS, browser, compose, log, sleep } from "./lib.mjs";
@@ -10,6 +10,7 @@ import { APP, DIR, PORTS, browser, compose, log, sleep } from "./lib.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = process.env.CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe";
 
+mkdirSync(DIR, { recursive: true });
 const stateFile = path.join(DIR, "state.json");
 if (!existsSync(stateFile)) {
   const out = compose("exec -T gateway python -", readFileSync(path.join(HERE, "seed.py"), "utf8"));

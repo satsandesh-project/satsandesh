@@ -62,15 +62,15 @@ log("status:", after.status, "| reminder:", after.reminder_state, "| due:", afte
   "| seconds until due:", Math.round((due.getTime() - Date.now()) / 1000));
 admin.close();
 
-const w = await watcher();
+const w = await watcher({ click: id });
 await sleep(1500);
 log("notices before the due time:", JSON.stringify(w.counts(id)));
-await sleep(Math.max(0, due.getTime() - Date.now()) + 45000);
+await sleep(Math.max(0, due.getTime() - Date.now()) + 30000);
 for (const who of ELDERS) {
   const n = w.first(who, id);
   log(who, "arrived:", w.count(who, id), n ? `${((n.firstSeen - due.getTime()) / 1000).toFixed(1)} s after due` : "");
 }
 await w.stop();
 // for s1_tap.mjs, which follows the notification from here
-writeFileSync(path.join(DIR, "s1.json"), JSON.stringify({ id, hashes }));
+writeFileSync(path.join(DIR, "s1.json"), JSON.stringify({ id, hashes, asked: w.asked }));
 log("reminder state:", (await managed(id)).reminder_state, "| event", id.slice(-6));

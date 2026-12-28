@@ -204,54 +204,86 @@ export async function page(who) {
 export const button = (text) =>
   `[...document.querySelectorAll("button")].find((b) => b.textContent.includes(${JSON.stringify(text)}))`;
 
-// What this browser's service worker has shown for one event.
-export async function notices(p, id) {
-  return p.js(`navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((all) => all
-    .filter((n) => n.data && n.data.url === "/calendar/${id}")
-    .map((n) => ({ title: n.title, body: n.body, url: n.data.url })))`);
-}
-
-export async function counts(id) {
-  const out = {};
-  for (const who of ELDERS) {
-    const p = await page(who);
-    out[who] = (await notices(p, id)).length;
-    p.close();
+// One browser's service worker, held attached so it stays alive, with showNotification wrapped so
+// that every call is recorded. Reading the notification list cannot promise that: headless Chrome
+// can drop an entry within seconds. With `click`, that event's notification is tapped as it is shown
+// (headless Chrome cannot tap a system one): the worker's own handler runs, and the address it asks
+// to open is recorded.
+async function armedWorker(who, click) {
+  const p = await page(who);
+  await p.send("ServiceWorker.enable");
+  await p.send("ServiceWorker.startWorker", { scopeURL: APP + "/" }); // it sleeps when idle
+  const b = await browser(who);
+  let target;
+  for (let i = 0; i < 50 && !target; i++) {
+    await sleep(100);
+    target = (await b.send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker");
   }
-  return out;
+  if (!target) throw new Error(`no service worker (${who})`);
+  const { sessionId } = await b.send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+  const run = async (expression) => {
+    const r = await b.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || "worker");
+    return r.result.value;
+  };
+  await run(`(() => {
+    self.__shown = [];
+    const show = Object.getPrototypeOf(self.registration).showNotification;
+    self.registration.showNotification = async (title, options) => {
+      await show.call(self.registration, title, options);
+      const url = (options && options.data && options.data.url) || "";
+      const seen = { title, url, at: Date.now(), asked: null };
+      self.__shown.push(seen);
+      if (url !== "/calendar/${click}") return;
+      const n = (await self.registration.getNotifications()).find((x) => x.data && x.data.url === url);
+      if (!n) return;
+      self.clients.openWindow = (u) => { seen.asked = u; return Promise.resolve(null); };
+      self.dispatchEvent(new NotificationEvent("notificationclick", { notification: n }));
+    };
+    return true;
+  })()`);
+  return {
+    shown: () => run("self.__shown || null"),
+    close: () => {
+      b.close();
+      p.close();
+    },
+  };
 }
 
-// Watch all three browsers once a second and remember every notification ever seen, so one that is
-// closed or replaced is still counted. seen[who][id] is a Map of shown-at time -> first seen.
-export async function watcher() {
-  const pages = {};
-  for (const who of ELDERS) pages[who] = await page(who);
+// Watch all three browsers: count[who] is how often each one's worker showed an event's reminder.
+export async function watcher({ click } = {}) {
+  const workers = {};
+  for (const who of ELDERS) workers[who] = await armedWorker(who, click);
   const seen = { te: {}, hi: {}, en: {} };
+  const asked = {};
+  let lost = 0;
   let on = true;
   const loop = (async () => {
     while (on) {
       for (const who of ELDERS) {
-        const all = await pages[who].js(`navigator.serviceWorker.ready.then((r) => r.getNotifications())
-          .then((n) => n.map((x) => ({ at: x.timestamp, url: (x.data && x.data.url) || "", title: x.title })))`);
-        for (const n of all) {
+        const all = await workers[who].shown();
+        if (!all) lost += 1; // the worker was restarted, and its record with it
+        for (const n of all || []) {
           const id = n.url.split("/").pop();
           seen[who][id] ??= new Map();
-          if (!seen[who][id].has(n.at)) {
-            seen[who][id].set(n.at, { at: n.at, firstSeen: Date.now(), title: n.title });
-          }
+          seen[who][id].set(`${n.at} ${n.url}`, { at: n.at, firstSeen: n.at, title: n.title });
+          if (id === click && n.asked) asked[who] = n.asked;
         }
       }
       await sleep(1000);
     }
   })();
   return {
+    asked,
     count: (who, id) => seen[who][id]?.size || 0,
     counts: (id) => Object.fromEntries(ELDERS.map((who) => [who, seen[who][id]?.size || 0])),
     first: (who, id) => [...(seen[who][id]?.values() || [])][0],
     stop: async () => {
       on = false;
       await loop;
-      for (const who of ELDERS) pages[who].close();
+      if (lost) log("WARNING: a service worker was restarted while watched; counts may be short");
+      for (const who of ELDERS) workers[who].close();
     },
   };
 }
