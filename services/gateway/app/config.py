@@ -169,11 +169,12 @@ class Settings(BaseSettings):
     # other is a contract change that is M3's call (OPEN_QUESTIONS.md).
     AI_AUDIO_MOUNT_ROOT: str | None = None
 
-    # Stopgap for the webm_opus gap: label a browser WebM/Opus note as
-    # ogg_opus when calling the AI services. ffmpeg sniffs the container from
-    # the bytes, so it decodes (checked against a real WebM/Opus file), but it
-    # IS a mislabel in the request. Off by default; whether to add webm_opus
-    # to contracts/ai or transcode here is M3's decision (OPEN_QUESTIONS.md #2).
+    # The OLD stopgap for the webm_opus gap: label a browser WebM/Opus note as
+    # ogg_opus when calling the AI services. contracts/ai 0.2.0 (PR #248) has
+    # `webm_opus`, so by default (off) the honest label is sent; turn this on
+    # only for an AI service that has not been updated to 0.2.0 yet. ffmpeg
+    # sniffs the container from the bytes, so the mislabel decodes, but it IS a
+    # mislabel in the request (OPEN_QUESTIONS.md #2).
     AI_ACCEPT_WEBM_AS_OGG_OPUS: bool = False
 
     # Week 8: how a bearer token becomes a user (app/auth.py, app/tokens.py).
