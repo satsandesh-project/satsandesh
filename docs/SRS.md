@@ -41,7 +41,8 @@ removed only when the answer lands somewhere durable** — a policy PR, an
 ADR, a decision in `docs/`. Answering one in a thread and deleting the
 entry is how the project lost its ADR 0002 record once already.
 
-Status as of 2026-10-04 (Month 2, Week 7).
+Status as of 2026-10-04 (Month 2, Week 7). Q7 and Q10 were updated on
+2026-12-28; the other entries have not been re-checked since.
 
 ### Needs the organisation
 
@@ -97,12 +98,13 @@ until someone owns the sheet.
 
 **Q7. Does the campus-only staging host become the pilot host?**
 `http://10.110.11.31:8095` (issue #44) is reachable on the campus network
-only and serves plain HTTP. Browsers refuse `getUserMedia` on a non-secure
-origin, so voice capture cannot work on it, and three separate features
-have now been worked around because of it (microphone, `getUserMedia`,
-clipboard — PR #100).
-*Blocks:* Week 8's "a staging URL someone outside the network can open",
-and every further plain-HTTP workaround is interest paid on this.
+only and serves plain HTTP by default, where browsers refuse
+`getUserMedia`. An opt-in HTTPS mode now exists (`docker-compose.tls.yml`,
+PR #108, `infra/caddy/README.md`), so voice capture can work on that host,
+but only on devices that trust its internal root certificate. Still open: a
+certificate that elders' phones trust without installing anything, and
+access from outside the campus network.
+*Blocks:* Week 8's "a staging URL someone outside the network can open".
 
 **Q8. Erasure on request (DPDP §15) once a message has been rendered.**
 A message that has been translated into N receivers' languages, delivered,
@@ -119,15 +121,13 @@ says how long backups keep them. A 90-day backup silently defeats a 30-day
 purge.
 *Blocks:* the Week-12 backup/restore drill signing off honestly.
 
-**Q10. Does retention sweep media still under moderation?**
-`find_expired_media` takes every row past the retention window with no
-filter on moderation state, so a held or appealed message loses its audio
-at 30 days — the same number as the proposed appeal window. Raised on
-PR #71.
-*Blocks:* nothing today (no held messages with real audio yet); becomes
-real the moment the console is live on the pilot.
-
 ### Answered, kept for the record
+
+**Q10. Does retention sweep media still under moderation?** → **Not while
+a message is held.** `find_expired_media` keeps the voice note and the
+rendering audio of a held, not deleted, message past the retention window
+(`services/gateway/tests/test_retention_held.py`). Every other status,
+blocked included, follows the normal window.
 
 **Q11. Chat backbone: Matrix or custom-lite?** → **Custom-lite on
 Postgres.** ADR 0002, reversed 2026-09-08, merged in PR #43; the approval
