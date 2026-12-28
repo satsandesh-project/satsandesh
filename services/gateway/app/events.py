@@ -30,6 +30,7 @@ from contracts.chat.events import (
     event_over_at,
     reminder_window_closes_at,
 )
+from contracts.chat.renderings import RenderingDegradedReason
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -139,7 +140,19 @@ def _reminder_state(event: Event) -> ReminderState:
     return ReminderState.MISSED if _now() >= _closes(event) else ReminderState.SCHEDULED
 
 
-def _admin_out(event: Event, texts: dict[str, EventText]) -> EventAdminOut:
+def _given_up(db: Session, event: Event, texts: dict[str, EventText]) -> set[str]:
+    """The voices nobody is making any more: no audio, no reason, and no render job left (the speech
+    service was down for every attempt). They have to be reported, or the admin page would wait."""
+    silent = {
+        code
+        for code in store.SPOKEN_LANGUAGES
+        if texts[code].audio_media_object_id is None and texts[code].degraded_reason is None
+    }
+    return silent if silent and not events_render.render_pending(db, event) else set()
+
+
+def _admin_out(db: Session, event: Event, texts: dict[str, EventText]) -> EventAdminOut:
+    given_up = _given_up(db, event, texts)
     return EventAdminOut(
         id=str(event.id),
         date=event.date,
@@ -160,7 +173,11 @@ def _admin_out(event: Event, texts: dict[str, EventText]) -> EventAdminOut:
                 title=texts[code].title,
                 text=texts[code].text,
                 has_audio=texts[code].audio_media_object_id is not None,
-                degraded_reason=texts[code].degraded_reason,
+                degraded_reason=(
+                    RenderingDegradedReason.TTS_SKIPPED
+                    if code in given_up
+                    else texts[code].degraded_reason
+                ),
             )
             for code in store.LANGUAGES
         ],
@@ -172,7 +189,7 @@ def _admin_out(event: Event, texts: dict[str, EventText]) -> EventAdminOut:
 
 
 def _one(db: Session, event: Event) -> EventAdminOut:
-    return _admin_out(event, store.texts(db, event.id))
+    return _admin_out(db, event, store.texts(db, event.id))
 
 
 # --- admin ---------------------------------------------------------------------------------------
@@ -216,7 +233,7 @@ def manage_events(
         raise HTTPException(status_code=422, detail="`to` is before `from`")
     rows = store.list_events(db, start, end)
     texts = _texts(db, rows)
-    return EventAdminList(items=[_admin_out(row, texts[row.id]) for row in rows])
+    return EventAdminList(items=[_admin_out(db, row, texts[row.id]) for row in rows])
 
 
 @router.patch("/events/{event_id}", response_model=EventAdminOut)

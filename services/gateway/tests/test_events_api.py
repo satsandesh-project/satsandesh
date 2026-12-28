@@ -299,6 +299,35 @@ def test_publish_waits_while_a_render_is_still_running(client, db_session, admin
     assert _manage(client, admin)[0]["status"] == "draft"
 
 
+def _reasons(client, admin) -> dict:
+    """Why each spoken language is incomplete, as the admin's list reports it."""
+    rows = _manage(client, admin)[0]["languages"]
+    return {row["language"]: row["degraded_reason"] for row in rows if row["language"] != "en"}
+
+
+@pytest.mark.parametrize(
+    ("job_status", "reason"),
+    [("queued", None), ("running", None), ("dead", "tts_skipped"), ("done", "tts_skipped")],
+)
+def test_a_voice_nobody_is_making_any_more_is_reported_missing(
+    client, db_session, admin, job_status, reason
+):
+    """With the speech service down the job runs out of attempts. Without a reason the admin page
+    would say "still being made" for ever."""
+    made = _made(client, admin)
+    _render_jobs(db_session, made["id"])[0].status = job_status
+    db_session.commit()
+
+    assert _reasons(client, admin) == {"te": reason, "hi": reason}
+
+
+def test_only_the_voice_that_is_missing_gets_a_reason(client, db_session, admin):
+    made = _made(client, admin)
+    _rendered(db_session, admin, made["id"], languages=("te",))
+
+    assert _reasons(client, admin) == {"te": None, "hi": "tts_skipped"}
+
+
 def test_publish_names_the_languages_with_no_audio_unless_accepted(client, db_session, admin):
     made = _made(client, admin)
     _rendered(db_session, admin, made["id"], languages=("te",))
