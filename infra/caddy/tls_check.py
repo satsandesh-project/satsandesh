@@ -84,6 +84,10 @@ try:
             "/hls/some-session.m3u8",
             "/sessions",
             "/sessions/manage",
+            "/karaoke/songs/x/audio",
+            "/karaoke.js",
+            "/karaoke_admin.js",
+            "/karaoke_tap.js",
             "/events",
             "/events/manage",
             "/events/some-id/audio",
@@ -145,6 +149,15 @@ try:
         got["/sessions/manage"].startswith("GATEWAY"),
         got["/sessions/manage"],
     )
+    check(
+        "/karaoke/songs/<id>/audio reaches the gateway with the path intact",
+        got["/karaoke/songs/x/audio"] == "GATEWAY /karaoke/songs/x/audio",
+        got["/karaoke/songs/x/audio"],
+    )
+    # The bhajan page's scripts are elder-app files whose names start like the gateway's prefix:
+    # "/karaoke*" sent them to the gateway, which has no such routes, and the page never ran.
+    for path in ("/karaoke.js", "/karaoke_admin.js", "/karaoke_tap.js"):
+        check(f"{path} reaches the elder-app", got[path] == f"ELDER-APP {path}", got[path])
     for path in ("/events", "/events/manage", "/events/some-id/audio"):
         check(f"{path} reaches the gateway", got[path].startswith("GATEWAY"), got[path])
     for path in ("/_event/?EIO=4&transport=polling", "/calendar/some-id"):
