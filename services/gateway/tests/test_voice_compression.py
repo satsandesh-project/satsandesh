@@ -25,6 +25,12 @@ needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg
 LIMIT = 90_000  # bytes: the plan's budget for 30 seconds
 
 
+@pytest.fixture(autouse=True)
+def recordings_are_compressed(monkeypatch):
+    """Off by default; most of these tests are about what happens when it is on."""
+    monkeypatch.setattr(get_settings(), "VOICE_COMPRESS_ENABLED", True)
+
+
 def _make(tmp_path, name: str, codec_args: list[str], seconds: int = 30) -> bytes:
     """Thirty seconds of a voice-like mix (a tone plus noise), at a generous rate or as raw PCM."""
     out = tmp_path / name
@@ -129,6 +135,27 @@ def test_a_timeout_keeps_the_bytes(monkeypatch):
     monkeypatch.setattr("app.transcode.subprocess.run", slow)
     monkeypatch.setattr("app.transcode.shutil.which", lambda name: "/usr/bin/ffmpeg")
     assert compress_voice(b"x" * 10, "webm_opus") is None
+
+
+# --- off by default: recognition reads the recording as it was made -----------------------------
+
+
+def test_recordings_are_not_compressed_unless_switched_on():
+    assert type(get_settings()).model_fields["VOICE_COMPRESS_ENABLED"].default is False
+
+
+@needs_ffmpeg
+def test_with_the_switch_off_a_recording_is_stored_as_sent_and_a_rendering_is_not(
+    client, db_session, login_as, monkeypatch, webm_128k, wav
+):
+    monkeypatch.setattr(get_settings(), "VOICE_COMPRESS_ENABLED", False)
+    login_as(_user(db_session))
+
+    body = _upload(client, webm_128k).json()
+
+    assert get_media_storage().get(body["uri"].removeprefix("media:")) == webm_128k
+    rendering = compress_voice(wav, "wav_pcm16", target="webm_opus")
+    assert rendering is not None and len(rendering.data) <= LIMIT
 
 
 # --- the upload route --------------------------------------------------------------------------
