@@ -16,6 +16,7 @@ from app.digest import router as digest_router
 from app.exemplars import router as exemplars_router
 from app.jobs import register_handler, run_worker_loop, worker_id
 from app.karaoke import router as karaoke_router
+from app.log_redact import install_redaction
 from app.media import router as media_router
 from app.messages import router as messages_router
 from app.metrics import router as metrics_router
@@ -38,6 +39,7 @@ from app.ws import router as ws_router
 settings = get_settings()
 
 logging.basicConfig(level=settings.LOG_LEVEL)
+install_redaction()  # a session or invite token in a URL must not reach `docker logs`
 
 # This job handler is registered here, at import, not in the lifespan: register_handler raises on a
 # second registration and every TestClient context re-runs the lifespan.
