@@ -754,6 +754,16 @@ def test_a_demoted_moderator_can_no_longer_renew_the_code(client, db_session, mo
     assert client.post("/onboarding/claim", json={"claim_code": out.claim_code}).status_code == 200
 
 
+def test_a_demoted_moderator_can_no_longer_add_the_elders_photo(client, db_session, mod, group):
+    out = _made(client, mod, [group])
+    mod.role = "elder"
+    db_session.commit()
+    resp = client.put(f"/onboarding/family/{out.user_id}/photo", headers=_as(mod), content=_jpeg())
+    assert resp.status_code == 403
+    db_session.expire_all()
+    assert db_session.get(DbUser, uuid.UUID(out.user_id)).photo is None
+
+
 def test_a_key_for_one_photo_does_not_open_another(client, db_session, mod):
     other = _user(db_session, "Other", "elder")
     one = _my_photo(client, db_session, mod)

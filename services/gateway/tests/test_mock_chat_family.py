@@ -275,6 +275,13 @@ def test_a_demoted_moderator_can_no_longer_renew_the_code(client) -> None:
     assert client.post("/onboarding/claim", json={"claim_code": out.claim_code}).status_code == 200
 
 
+def test_a_demoted_moderator_can_no_longer_add_the_elders_photo(client) -> None:
+    out = _made(client, [_circle(client)])
+    demoted = {"X-Mock-User-Id": MOD["X-Mock-User-Id"]}  # the same person, no site role now
+    resp = client.put(f"/onboarding/family/{out.user_id}/photo", headers=demoted, content=JPEG)
+    assert resp.status_code == 403
+
+
 def test_no_photo_once_the_elder_has_signed_in(client) -> None:
     """The real route has always refused this; the mock let it through."""
     first = _made(client, [_circle(client)])

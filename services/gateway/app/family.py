@@ -246,6 +246,7 @@ async def add_the_elders_photo(
     db: Session = Depends(get_db),
 ) -> PhotoOut:
     setup = _own_setup(db, elder_id, user)
+    _require_setter(db, setup.set_up_by)
     if setup.photo_consent_at is None:
         raise HTTPException(status_code=409, detail="No photo was agreed to for this person.")
     if not holds_setup_claim(db, setup.elder_id):  # used, or replaced by an admin's
