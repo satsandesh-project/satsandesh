@@ -29,6 +29,10 @@ there** (401 without one, 403 for a non-moderator; see `services/gateway/OPEN_QU
 console itself is not served from this stack yet. Browsers allow the **microphone** only on
 HTTPS or `localhost`, so real browser voice notes cannot be recorded from `http://<ip>:<port>`.
 
+The elder app answers a page address without its trailing slash (`/sing`) with a redirect to an
+absolute `http://` URL; `Caddyfile` rewrites that URL to the scheme the browser used, so it works
+behind HTTPS too.
+
 ## Opt-in HTTPS (`docker-compose.tls.yml`)
 
 ```bash
@@ -114,9 +118,11 @@ Observed from the running endpoint (2026-10-06): the **leaf** certificate is val
 
 ## Tests
 
-`test_tls_internal.sh`: the real Caddy, the real Caddyfile, the real entrypoint, three fake
-upstreams, its own docker network, no host ports. Cases: an IP, a hostname, and a certificate name
-that is **not** the container's own address (as with docker port publishing). Checks: an
+`test_tls_internal.sh`: the real Caddy, the real Caddyfile, the real entrypoint, fake
+upstreams, its own docker network, no host ports. Cases: an IP, a hostname, a certificate name
+that is **not** the container's own address (as with docker port publishing), and the `Caddyfile`
+on its own (plain HTTP). `redirect_check.py` follows the elder app's page redirects in the HTTPS
+and plain cases. Checks: an
 untrusting client is refused; a trusting one gets TLS 1.3; the certificate is valid for the
 address; routing is identical (`/moderation` reaches the gateway); HTTP redirects to the published
 port with path and query; the security headers are present and **HSTS and `Alt-Svc` are absent**;
