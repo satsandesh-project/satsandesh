@@ -9,10 +9,12 @@ Reached from Settings. Two things, in big buttons and plain words:
   * **Ask to be erased** asks twice (the first press only opens the question), then sends the
     request, with a reason if they wish. A person at the organisation decides; the page shows
     "waiting", and if it is declined, the note written for them. They can take a waiting request
-    back. When it is approved their account is closed, so the next request this phone makes gets a
-    401: the page keeps a small mark on the phone (`satsandesh_erasure_asked`) saying a request was
-    sent, and a 401 after that mark is read as "your data was removed", not as "please sign in".
-    It then clears this phone's copy of the person's identity, so the app starts fresh.
+    back. When it is approved their account is closed, and the gateway says exactly that
+    (`ACCOUNT_REMOVED_DETAIL`). Only on those words does the page say the data was removed and
+    clear this phone's copy of the person's identity. Any other refusal clears nothing.
+
+Both need a signed token. With the legacy sign-in the gateway refuses them
+(`NEEDS_SIGN_IN_DETAIL`), and the page says they are not open yet instead of offering them.
 
 The browser scripts send the member's id as the bearer token, as the app's other pages do
 (AUTH_MODE=legacy). The Telugu and Hindi words have not been read by a native reader.
@@ -31,11 +33,22 @@ ROUTE = "/mydata"
 TITLE = "SatSandesh: my data"
 GATEWAY_PUBLIC_URL = os.environ.get("GATEWAY_PUBLIC_URL", "http://localhost")
 BUTTON_MIN_HEIGHT = "72px"
-ASKED_MARK = "satsandesh_erasure_asked"
+# The gateway's words (contracts/chat/mydata.py); this app does not import the contracts.
+ACCOUNT_REMOVED_DETAIL = "This account was removed"
+NEEDS_SIGN_IN_DETAIL = "This needs a proper sign-in"
 
 # key: (Telugu, Hindi, English)
 WORDS: dict[str, tuple[str, str, str]] = {
     "title": ("నా వివరాలు", "मेरी जानकारी", "My data"),
+    "later_title": ("ఇంకా అందుబాటులో లేదు", "अभी उपलब्ध नहीं है", "Not open yet"),
+    "later": (
+        "మీ వివరాలు డౌన్‌లోడ్ చేయడం, తొలగించమని అడగడం SatSandesh లో మరింత సురక్షితమైన లాగిన్ "
+        "వచ్చాక వీలవుతుంది. ఇప్పుడే కావాలంటే, సంస్థలోని ఒక వ్యక్తితో మాట్లాడండి.",
+        "अपनी जानकारी डाउनलोड करना और हटाने के लिए कहना तब हो सकेगा जब SatSandesh में ज़्यादा "
+        "सुरक्षित साइन इन आ जाएगा। अभी चाहिए तो संस्था के किसी व्यक्ति से बात कीजिए।",
+        "Downloading your data and asking to be erased will open when SatSandesh has a safer "
+        "sign-in. If you need either now, please speak to a person at the organisation.",
+    ),
     "back": ("వెనుకకు", "वापस", "Back"),
     "export_title": ("నా వివరాల కాపీ", "मेरी जानकारी की प्रति", "A copy of my data"),
     "export_hint": (
@@ -120,7 +133,8 @@ def words_for(lang: str) -> dict[str, str]:
 
 # --- the browser scripts ----------------------------------------------------------------------
 # What is the state of this person's request? JSON of the request ({status, decision_note, ...}),
-# {"status": "none"}, "removed" (their account is closed), "signin", or "" (could not be asked).
+# {"status": "none"}, "removed" (their account is closed), "later" (not open with this sign-in),
+# "signin", or "" (could not be asked).
 _LOAD_JS = """
 (async () => {
     const id = localStorage.getItem("satsandesh_my_id") || "";
@@ -130,15 +144,15 @@ _LOAD_JS = """
             headers: { Authorization: "Bearer " + id },
         });
         if (resp.status === 401 || resp.status === 403) {
-            if (localStorage.getItem(__MARK__) === "1") return __REMOVED__;
+            // Which refusal it is decides everything: only one of them means the account is gone.
+            const detail = await resp.json().then((body) => body.detail, () => "");
+            if (resp.status === 401 && detail === __GONE__) return __REMOVED__;
+            if (resp.status === 403 && detail === __NOT_YET__) return "later";
             return "signin";
         }
-        if (resp.status === 404) { localStorage.removeItem(__MARK__); return '{"status":"none"}'; }
+        if (resp.status === 404) return '{"status":"none"}';
         if (!resp.ok) return "";
-        const request = await resp.json();
-        if (request.status === "pending") localStorage.setItem(__MARK__, "1");
-        else localStorage.removeItem(__MARK__);
-        return JSON.stringify(request);
+        return JSON.stringify(await resp.json());
     } catch (e) {
         return "";
     }
@@ -162,11 +176,9 @@ _ASK_JS = """
                 headers: { Authorization: "Bearer " + id },
             });
             if (!current.ok) return "error";
-            localStorage.setItem(__MARK__, "1");
             return JSON.stringify(await current.json());
         }
         if (!resp.ok) return "error";
-        localStorage.setItem(__MARK__, "1");
         return JSON.stringify(await resp.json());
     } catch (e) {
         return "error";
@@ -184,7 +196,6 @@ _WITHDRAW_JS = """
             headers: { Authorization: "Bearer " + id },
         });
         if (!resp.ok) return "error";
-        localStorage.removeItem(__MARK__);
         return JSON.stringify(await resp.json());
     } catch (e) {
         return "error";
@@ -221,7 +232,7 @@ _EXPORT_JS = """
 _FORGET_JS = """
 (() => {
     for (const key of ["satsandesh_my_id", "satsandesh_my_name", "satsandesh_contacts",
-                       "satsandesh_tour_done", __MARK__]) {
+                       "satsandesh_tour_done"]) {
         localStorage.removeItem(key);
     }
     return "ok";
@@ -232,7 +243,8 @@ _FORGET_JS = """
 def _fill(script: str) -> str:
     return (
         script.replace("__GATEWAY__", json.dumps(GATEWAY_PUBLIC_URL))
-        .replace("__MARK__", json.dumps(ASKED_MARK))
+        .replace("__GONE__", json.dumps(ACCOUNT_REMOVED_DETAIL))
+        .replace("__NOT_YET__", json.dumps(NEEDS_SIGN_IN_DETAIL))
         .replace("__REMOVED__", json.dumps("removed"))
     )
 
@@ -268,6 +280,7 @@ class MyDataState(rx.State):
     # "", "working", "exported", "asked", "error", "signin"
     status: str = ""
     loaded: bool = False
+    not_open: bool = False  # this sign-in may neither download nor ask
 
     @rx.var
     def t(self) -> dict[str, str]:
@@ -286,6 +299,10 @@ class MyDataState(rx.State):
 
     def on_loaded(self, result: str):
         self.loaded = True
+        self.not_open = result == "later"
+        if self.not_open:
+            self.status = ""
+            return None
         if result == "signin":
             self.status = "signin"
             return None
@@ -497,13 +514,25 @@ def page() -> rx.Component:
             rx.cond(
                 MyDataState.request == "removed",
                 _removed(),
-                rx.fragment(
-                    _card(
-                        _heading("export_title"),
-                        _hint(MyDataState.t["export_hint"]),
-                        _button(MyDataState.t["export"], MyDataState.start_export),
+                # Nothing is offered until the gateway has said what this sign-in may do.
+                rx.cond(
+                    MyDataState.loaded,
+                    rx.cond(
+                        MyDataState.not_open,
+                        _card(
+                            _heading("later_title"),
+                            _hint(MyDataState.t["later"]),
+                        ),
+                        rx.fragment(
+                            _card(
+                                _heading("export_title"),
+                                _hint(MyDataState.t["export_hint"]),
+                                _button(MyDataState.t["export"], MyDataState.start_export),
+                            ),
+                            _ask_card(),
+                        ),
                     ),
-                    _ask_card(),
+                    rx.fragment(),
                 ),
             ),
             spacing="5",

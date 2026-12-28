@@ -308,49 +308,62 @@ def test_the_screens_own_words_follow_the_phones_language():
 # --- my data: the scripts ----------------------------------------------------------------------
 
 
-def test_the_page_reads_a_waiting_request_and_marks_the_phone():
+def test_the_page_reads_a_waiting_request():
     out = run(mydata.load_js(), [ok({"status": "pending", "id": "x"})])
     assert json.loads(out["result"])["status"] == "pending"
-    assert out["local"][mydata.ASKED_MARK] == "1"
 
 
-def test_no_request_yet_is_none_and_clears_the_mark():
-    out = run(
-        mydata.load_js(),
-        [{"status": 404, "body": {}}],
-        local={"satsandesh_my_id": ID, mydata.ASKED_MARK: "1"},
-    )
+def test_no_request_yet_is_none():
+    out = run(mydata.load_js(), [{"status": 404, "body": {}}])
     assert json.loads(out["result"]) == {"status": "none"}
-    assert mydata.ASKED_MARK not in out["local"]
 
 
-def test_a_401_after_a_request_was_sent_means_the_data_was_removed():
-    out = run(
-        mydata.load_js(),
-        [{"status": 401, "body": {}}],
-        local={"satsandesh_my_id": ID, mydata.ASKED_MARK: "1"},
-    )
+def refused(status, detail):
+    return {"status": status, "body": {"detail": detail}}
+
+
+def test_only_the_gateways_own_words_mean_the_data_was_removed():
+    out = run(mydata.load_js(), [refused(401, mydata.ACCOUNT_REMOVED_DETAIL)])
     assert out["result"] == "removed"
 
 
-def test_a_401_with_no_request_sent_is_just_please_sign_in():
-    assert run(mydata.load_js(), [{"status": 401, "body": {}}])["result"] == "signin"
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"status": 401, "body": {}},
+        refused(401, "Invalid token"),
+        refused(401, "Not authenticated"),
+        {"status": 403, "body": {}},
+        refused(403, "Forbidden by the proxy"),
+        refused(403, mydata.ACCOUNT_REMOVED_DETAIL),
+    ],
+)
+def test_any_other_refusal_is_just_please_sign_in_and_forgets_nothing(reply):
+    out = run(mydata.load_js(), [reply])
+    assert out["result"] == "signin"
+    assert out["local"]["satsandesh_my_id"] == ID
 
 
-def test_a_declined_request_is_read_with_its_note_and_clears_the_mark():
-    out = run(
-        mydata.load_js(),
-        [ok({"status": "declined", "decision_note": "Call us"})],
-        local={"satsandesh_my_id": ID, mydata.ASKED_MARK: "1"},
-    )
+def test_a_sign_in_that_may_not_ask_yet_is_said_plainly():
+    out = run(mydata.load_js(), [refused(403, mydata.NEEDS_SIGN_IN_DETAIL)])
+    assert out["result"] == "later" and out["local"]["satsandesh_my_id"] == ID
+
+
+def test_the_page_uses_the_gateways_words():
+    from contracts.chat.mydata import ACCOUNT_REMOVED_DETAIL, NEEDS_SIGN_IN_DETAIL
+
+    assert mydata.ACCOUNT_REMOVED_DETAIL == ACCOUNT_REMOVED_DETAIL
+    assert mydata.NEEDS_SIGN_IN_DETAIL == NEEDS_SIGN_IN_DETAIL
+
+
+def test_a_declined_request_is_read_with_its_note():
+    out = run(mydata.load_js(), [ok({"status": "declined", "decision_note": "Call us"})])
     assert json.loads(out["result"])["decision_note"] == "Call us"
-    assert mydata.ASKED_MARK not in out["local"]
 
 
-def test_asking_sends_the_reason_trimmed_or_null_and_marks_the_phone():
+def test_asking_sends_the_reason_trimmed_or_null():
     out = run(mydata.ask_js("  moving away "), [ok({"status": "pending"}, 201)])
     assert out["calls"][0]["body"] == {"reason": "moving away"}
-    assert out["local"][mydata.ASKED_MARK] == "1"
     assert run(mydata.ask_js("   "), [ok({"status": "pending"}, 201)])["calls"][0]["body"] == {
         "reason": None
     }
@@ -361,15 +374,10 @@ def test_asking_when_one_is_already_waiting_shows_that_one():
     assert json.loads(out["result"])["status"] == "pending"
 
 
-def test_withdrawing_deletes_the_request_and_clears_the_mark():
-    out = run(
-        mydata.withdraw_js(),
-        [ok({"status": "withdrawn"})],
-        local={"satsandesh_my_id": ID, mydata.ASKED_MARK: "1"},
-    )
+def test_withdrawing_deletes_the_request():
+    out = run(mydata.withdraw_js(), [ok({"status": "withdrawn"})])
     assert out["calls"][0]["method"] == "DELETE"
     assert json.loads(out["result"])["status"] == "withdrawn"
-    assert mydata.ASKED_MARK not in out["local"]
     assert run(mydata.withdraw_js(), [{"status": 409, "body": {}}])["result"] == "error"
 
 
@@ -387,7 +395,6 @@ def test_forgetting_clears_this_phones_identity_and_keeps_display_settings():
         "satsandesh_my_name": "Lakshmi",
         "satsandesh_contacts": "[]",
         "satsandesh_tour_done": "1",
-        mydata.ASKED_MARK: "1",
         **keep,
     }
     out = run(mydata.forget_js(), [], local=start)
@@ -455,6 +462,18 @@ def test_a_page_with_no_sign_in_or_no_answer_says_so():
     assert state.status == "signin"
     state.on_loaded("")
     assert state.status == "error"
+
+
+def test_a_sign_in_that_may_not_ask_is_offered_neither_thing():
+    state = my_state()
+    assert not state.loaded  # and the page offers nothing until it has asked
+    assert state.on_loaded("later") is None
+    assert state.loaded and state.not_open and state.status == ""
+    assert state.request != "removed"
+    state.on_loaded(json.dumps({"status": "none"}))  # once the sign-in is good enough
+    assert not state.not_open
+    text = str(mydata.page().render())
+    assert "later_title" in text and "not_open" in text
 
 
 def test_the_two_questions_are_on_the_page_and_the_erase_button_only_opens_the_question():
