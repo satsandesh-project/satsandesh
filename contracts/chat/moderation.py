@@ -210,6 +210,12 @@ class ModerationQueueItem(BaseModel):
         "say so without fetching the trail.",
     )
     created_at: datetime = Field(description="When the message was sent, not when it was held.")
+    quarantine_until: datetime | None = Field(
+        default=None,
+        description="When the original is deleted unless an appeal is open "
+        "(contracts.chat.appeals). The console shows the time left from this, never from an "
+        "event's time: upholding an appeal records a new event and does not restart the 72 hours.",
+    )
 
 
 class ModerationQueueOut(VersionedModel):
