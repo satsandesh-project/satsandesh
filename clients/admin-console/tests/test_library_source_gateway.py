@@ -98,6 +98,7 @@ def test_the_karaoke_songs_are_listed(library, spy) -> None:
 @pytest.mark.parametrize(
     "data,content_type",
     [(b"x" * (MAX_BYTES + 1), "image/png"), (b"%PDF", "application/pdf")],
+    ids=["too-big", "wrong-type"],
 )
 def test_a_bad_file_makes_no_gateway_call(library, spy, data, content_type) -> None:
     with pytest.raises(LibraryError):
