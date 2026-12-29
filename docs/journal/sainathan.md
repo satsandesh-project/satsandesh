@@ -1089,3 +1089,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 499 console tests and ruff, including an encrypted message decrypted with a browser's keys against a stand-in push service; a browser look at 320, 375 and 1280 px on sample data, where the bell updated by itself and "Turn on" reported a refused permission. No notification has been shown on a real device, and nothing was sent to a real push service.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console H4: dead-man's switch (M4)
+
+**Asked for:** Step 14 of the Admin Console plan only: the dead-man's switch and its receiver.
+
+**Produced:** the monitor sends a heartbeat after each round of checks. A small receiver for a second machine speaks up by email and webhook when the heartbeat stops, and again when it returns.
+
+**Corrected:**
+
+**Decided differently:** the receiver reuses the monitor's sending code and needs only httpx. It does not use Web Push. The server also alerts when the second machine stops answering. An Uptime-Kuma push monitor works in the receiver's place.
+
+**Verified by:** 519 console tests and ruff; one run of the monitor and the receiver as two processes on one machine, each killed in turn, with stand-in webhooks. Not run on a second machine, over a real network, with a real mail server or Kuma, or as a service.
+
+**Where it ran:** local

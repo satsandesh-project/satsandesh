@@ -12,6 +12,7 @@
 **/*.pyc
 **/.pytest_cache/
 **/monitor-state/
+**/deadman-state/
 **/tests/
 **/conftest.py
 **/requirements-dev.txt

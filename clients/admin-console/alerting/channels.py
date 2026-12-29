@@ -47,7 +47,8 @@ def wording(notice: Mapping) -> tuple[str, str]:
     if notice["advice"]:
         lines.append(f"What to do: {notice['advice']}")
     lines.append(f"Started {since.day} {since:%b, %H:%M}, India time.")
-    if kind != "resolved":
+    # The dead-man's switch speaks from another machine: there is nothing to acknowledge there.
+    if kind != "resolved" and notice["rule"] != "deadman":
         lines.append(f"Acknowledge: python -m alerting ack {notice['rule']} --by your-name")
     return f"[SatSandesh] {word}: {notice['title']}", "\n\n".join(lines) + "\n"
 

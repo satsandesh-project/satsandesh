@@ -290,3 +290,24 @@ stays on after its owner loses console access: turn it off on that device.
 
 The bell in the header counts open alerts and names an unanswered serious one. It
 refreshes every 30 seconds and says "not known" if the monitor stops reporting.
+
+## The dead-man's switch (needs a second machine)
+
+A dead server cannot report itself. On another always-on computer on the same private
+network, copy the `alerting/` folder, `pip install "httpx>=0.27"`, and run
+`python -m alerting.deadman` with:
+
+| Setting | Meaning |
+|---|---|
+| `DEADMAN_TOKEN` | 16 characters or more, the same as on the server |
+| `MONITOR_SMTP_*`, `MONITOR_WEBHOOK_*` | how it tells you; it will not start without one |
+| `DEADMAN_LISTEN` | default `0.0.0.0:8791`, plain HTTP: private network only |
+| `DEADMAN_SILENCE_SECONDS` | default 180; keep it well over three monitor rounds |
+| `DEADMAN_REPEAT_MINUTES`, `DEADMAN_STATE_DIR` | hourly; keeps what it has said |
+
+On the server set `MONITOR_HEARTBEAT_URL=http://<second machine>:8791/beat` and
+`MONITOR_HEARTBEAT_TOKEN`. Instead of our receiver, the URL can be an Uptime-Kuma **push**
+monitor's on the second machine (leave the token unset). If the second machine stops
+answering, the server raises an alert about it.
+
+Nothing restarts the receiver by itself: run it as a service (systemd or Task Scheduler).
