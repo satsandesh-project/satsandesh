@@ -1145,3 +1145,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 607 console tests and ruff; in a browser with sample data, a file chosen, checked and two people added, Telugu intact, 320px without sideways scrolling. Not tried against a real gateway, with personal sign-in (the passphrase prompt) in the browser, with the example download, or with a screen reader.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console C3: member page (M4)
+
+**Asked for:** Step C3 of the Admin Console plan only: a page for one member.
+
+**Produced:** a page with the member's details, circles, admin history, role and sign-in code. Names on Members and in the Home search now open it.
+
+**Corrected:**
+
+**Decided differently:** circles are shown but changed on the Circles page. The role and code are the Members page's own actions, so the same re-authentication applies. The address holds the member's id, not their name.
+
+**Verified by:** 616 console tests and ruff; in a browser with sample data, opened from the list, role changed, sign-in code shown, reloaded at 320px without sideways scrolling. Not tried against a real gateway, with personal sign-in in the browser, or with a screen reader.
+
+**Where it ran:** local

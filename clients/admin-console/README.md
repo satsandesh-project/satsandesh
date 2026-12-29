@@ -347,3 +347,12 @@ undo**: the gateway cannot delete a person. Each line then says Added, Failed or
 each person added. Sign-in QR codes are still made one by one on Members.
 
 The file is read in the browser: the console opens no upload endpoint.
+
+## One member (`/members/<id>`)
+
+Opened from a name on Members or from the Home search. Administrators only. It shows their
+language, role, join date, circles, and the newest 20 admin actions about them, with the role
+drop-down and a sign-in code for a new phone (both ask for the passphrase, as on Members).
+
+It shows no messages. Moderation history, consent, suspension and signing out a lost phone need
+gateway work: today a new code does not sign the old phone out.

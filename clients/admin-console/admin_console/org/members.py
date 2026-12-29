@@ -371,7 +371,7 @@ def _add_form() -> rx.Component:
     )
 
 
-def _claim_box() -> rx.Component:
+def claim_box() -> rx.Component:
     """The QR for one person, at the top of the page while it is wanted."""
     return rx.cond(
         MembersState.claim_link != "",
@@ -462,7 +462,16 @@ def _claim_box() -> rx.Component:
 def _person_row(row: UserRow) -> rx.Component:
     return rx.flex(
         rx.box(
-            rx.text(row.name, style={"font_weight": "700"}),
+            rx.link(
+                row.name,
+                href=MEMBERS_ROUTE + "/" + row.id,
+                style={
+                    "font_weight": "700",
+                    "color": COLOR["green"],
+                    "display": "inline-block",
+                    "padding": "8px 0",
+                },
+            ),
             rx.text(
                 row.language,
                 # So a screen reader reads తెలుగు in Telugu, not as English.
@@ -557,7 +566,7 @@ def members_page() -> rx.Component:
         MEMBERS_ROUTE,
         ui.heading("Members", "Everyone in the community. Add a new person here."),
         ui.banner(MembersState.banner, MembersState.banner_is_error, MembersState.announced),
-        _claim_box(),
+        claim_box(),
         rx.link(
             "Add many people from a spreadsheet",
             href="/members/import",

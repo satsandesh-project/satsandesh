@@ -89,7 +89,7 @@ def _members(query: str) -> list[Hit]:
     for u in get_source().list_users():
         language = ui.language_name(u.preferred_language)
         if matches(query, [u.name, u.id, u.role.value, language]):
-            found.append(Hit(u.name, f"{u.role.value}, {language}", "/members"))
+            found.append(Hit(u.name, f"{u.role.value}, {language}", f"/members/{u.id}"))
     return found
 
 
