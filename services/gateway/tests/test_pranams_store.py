@@ -1,11 +1,13 @@
 """The `pranams`, `pranam_words` and `pranam_events` tables: what the DATABASE refuses on its own,
 and the store's guarded moves. Decisions 71 to 80. Real Postgres, after `alembic upgrade head`."""
 
+import threading
 import uuid
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session
 
 from app.db import pranams as store
 from app.db.pranams import PranamAlreadyLive, PranamRequestUsed
@@ -336,3 +338,29 @@ def test_nothing_a_pranam_points_at_can_be_deleted_from_under_it(db_session, sql
         db_session, sql, author=row.author_id, moderator=moderator.id, message=message.id
     )
     assert "foreign key" in why
+
+
+def test_two_moderators_at_the_same_moment(db_session, engine):
+    _, message = _one(db_session)
+    one, two = person(db_session, "A", "moderator"), person(db_session, "B", "admin")
+    row = waiting(db_session, message)
+    row_id, first_id, second_id = row.id, one.id, two.id
+    db_session.commit()
+    answer = []
+    with Session(engine) as first, Session(engine) as second:
+        assert store.approve(first, row_id, moderator_id=first_id, show_words=False)
+
+        def decline():
+            answer.append(store.decline(second, row_id, moderator_id=second_id, reason="other"))
+            second.commit()
+
+        other = threading.Thread(target=decline, daemon=True)
+        other.start()
+        other.join(timeout=1)
+        assert other.is_alive(), "the second waits for the first to finish"
+        first.commit()
+        other.join(timeout=10)
+    assert answer == [False]
+    db_session.expire_all()
+    assert store.get_pranam(db_session, row_id).status == "shown"
+    assert [e.what for e in store.events_of(db_session, row_id)] == ["approved"]
