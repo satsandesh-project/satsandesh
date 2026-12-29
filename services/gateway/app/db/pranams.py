@@ -33,6 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db.base import Base
+from app.db.models import Membership
 from app.id import generate_uuid7
 
 PRANAM_STATUSES = ("received", "waiting", "shown", "declined", "removed", "withdrawn")
@@ -370,3 +371,54 @@ def events_of(db: Session, pranam_id: uuid.UUID) -> list[PranamEvent]:
 def words_of(db: Session, pranam_id: uuid.UUID) -> dict[str, str]:
     query = sa.select(PranamWord.language, PranamWord.text)
     return dict(db.execute(query.where(PranamWord.pranam_id == pranam_id)).all())
+
+
+def list_wall(
+    db: Session,
+    announcement: uuid.UUID,
+    *,
+    reader_id: uuid.UUID,
+    circle_ids: list[uuid.UUID],
+    limit: int,
+    before: uuid.UUID | None = None,
+) -> list[tuple[Pranam, datetime]]:
+    """The tiles of one wall with when each went up, the last approved first, in one query.
+    `announcement` is the filing id and `circle_ids` the circles that got it. Only `shown` ones
+    whose recording still exists, from authors who share one of those circles with the reader
+    (decision 76). `before` is the last tile of the previous page."""
+    theirs = sa.orm.aliased(Membership)
+    mine = sa.orm.aliased(Membership)
+    shares_a_circle = sa.exists(
+        sa.select(theirs.circle_id)
+        .join(mine, mine.circle_id == theirs.circle_id)
+        .where(
+            theirs.user_id == Pranam.author_id,
+            mine.user_id == reader_id,
+            theirs.circle_id.in_(circle_ids),
+        )
+    )
+    # Exactly one `approved` row per tile: nothing returns to `waiting` once decided.
+    up = sa.tuple_(PranamEvent.created_at, Pranam.id)
+    query = (
+        sa.select(Pranam, PranamEvent.created_at)
+        .join(
+            PranamEvent,
+            sa.and_(PranamEvent.pranam_id == Pranam.id, PranamEvent.what == "approved"),
+        )
+        .where(
+            Pranam.message_id == announcement,
+            Pranam.status == "shown",
+            Pranam.media_object_id.is_not(None),
+            shares_a_circle,
+        )
+        .order_by(PranamEvent.created_at.desc(), Pranam.id.desc())
+        .limit(limit)
+    )
+    if before is not None:
+        cursor = (
+            sa.select(PranamEvent.created_at, PranamEvent.pranam_id)
+            .where(PranamEvent.pranam_id == before, PranamEvent.what == "approved")
+            .scalar_subquery()
+        )
+        query = query.where(up < cursor)
+    return [(row, shown_at) for row, shown_at in db.execute(query).all()]
