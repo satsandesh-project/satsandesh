@@ -413,3 +413,17 @@ def test_no_response_carries_anyones_id(client) -> None:
     ]
     for body in bodies:
         assert lakshmi["X-Mock-User-Id"] not in body
+
+
+@pytest.mark.parametrize("state", ["just sent", "waiting", "shown"])
+def test_a_withdrawn_recording_is_not_played_to_a_moderator(client, state) -> None:
+    _, message_id, lakshmi, _anand = _setup(client)
+    pranam_id = _sent(client, lakshmi, message_id)
+    if state != "just sent":
+        _review(client)
+    if state == "shown":
+        _approve(client, pranam_id)
+    audio = f"/pranams/review/{pranam_id}/audio"
+    assert client.get(audio, headers=MOD).status_code == 200
+    assert client.post(f"/pranams/{pranam_id}/withdraw", headers=lakshmi).status_code == 200
+    assert client.get(audio, headers=MOD).status_code == 404
