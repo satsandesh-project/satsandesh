@@ -765,3 +765,20 @@ def test_the_queue_shows_the_servers_clock_after_an_appeal_is_upheld(
     # ...though counting from the event that now heads the message would give about 72 hours.
     newest = datetime.fromisoformat(item["latest_event"]["created_at"])
     assert newest + timedelta(hours=72) > left + timedelta(hours=60)
+
+
+def test_the_purge_knows_every_column_that_points_at_media():
+    """A new table that keeps audio must be added to app/quarantine.py's MEDIA_USES."""
+    import app.db.satsang
+    import app.db.satsang_questions
+    import app.main  # noqa: F401  (every model the app uses)
+    from app.db.base import Base
+
+    pointing = {
+        (table.name, column.name)
+        for table in Base.metadata.tables.values()
+        for column in table.columns
+        if any(key.column.table.name == "media_objects" for key in column.foreign_keys)
+    }
+    known = {(use.class_.__tablename__, use.key) for use in quarantine_module.MEDIA_USES}
+    assert pointing == known
