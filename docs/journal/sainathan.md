@@ -977,3 +977,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** console tests (277 passed), ruff, and a browser run against a real local gateway: a moderator saw Review only, /members and /digest sent them back with no admin request reaching the gateway, an admin saw all groups; phone width 320px without sideways scroll.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console A6: owner message on roles, revocation and audit coverage (M4)
+
+**Asked for:** Step 6 of the Admin Console plan only: a message to the gateway owner.
+
+**Produced:** `docs/design/owner-message-roles-revocation-audit.md`, a draft with endpoints, payloads, who may call them and migrations for ending access, missing audit rows, and the superadmin and observer roles.
+
+**Corrected:**
+
+**Decided differently:** one message replaces the gateway requests in the A1 and A3 drafts, ordered by urgency rather than by the plan's title. Docs only, no code.
+
+**Verified by:** claims read from the gateway and contracts on `main` (c6b6b2b) and from open PRs #273 and #275; nothing was run against a gateway.
+
+**Where it ran:** local
