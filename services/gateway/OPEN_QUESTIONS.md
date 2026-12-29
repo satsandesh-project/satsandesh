@@ -1086,3 +1086,57 @@ for is still unmeasured. **Owner:** M2, Week 11; (b) to (d) need the user's call
     headless run (audio ran out about 10 s after a clean publish ended; that listener joined at the start, so it is a
     floor), **not yet seen on a phone** (REHEARSAL.md step 8). The fix would be a separate PR: on `ended`, let the player
     run until it stalls. **Owner:** M2.
+
+## Decisions: the Pranam Wall (Week 15 design, 2026-12-29)
+
+The design came with the Week 15 brief, as D1 to D10. It was checked against the code on `main` (`c6b6b2b`)
+before being written here; where the code cannot do what the brief says, the entry says so. Shapes:
+`contracts/chat/pranams.py`. Numbering starts at 71 because the unmerged Week 12 to 14 branches reach 70.
+
+71. **D1. A pranam is a voice response of 1 to 15 seconds to an announcement, not a message.** Voice only, no
+    typing. Its own table, never in a chat, no replies. An "announcement" is what `publish_announcement`
+    (`app/admin_org.py`) makes: a text message in a circle of kind `announcement`. As the weekly digest does
+    (`app/digest.py::_announcements`), only text ones are listed, so a voice note posted into such a circle gets
+    no wall. **The 15 seconds cannot be fully enforced:** `POST /media` takes the recording's length from the
+    client, optionally, and never measures it. So the contract requires a declared length of 1 to 15 s, the
+    gateway refuses audio over 256 KiB (about 32 s at 64 kbit/s, as for satsang questions) and the page stops
+    at 15 s. A hand-made request can still send a longer clip within that size. Taken on the recommendation in
+    the Week 15 code reading; **reopen** if the gateway comes to measure audio.
+72. **D2. A person approves every pranam before anyone else hears it.** The pipeline (transcribe, pivot,
+    moderate) runs first and only advises: its verdict never puts a voice on the wall and never refuses one.
+    Why: in the Week 11 gate's run with real models a spoken off-policy question was garbled and not blocked,
+    and a paraphrase of Gita 11.32 was blocked (`infra/satsang/GATE_WEEK11.md`, "Update 2026-12-21"). The wall
+    plays the voice, not the transcript.
+73. **D3. A failed model never loses an elder's voice.** If the AI services are down the pranam still reaches the
+    moderator, marked "not checked by the computer". `app/jobs.py` has no hook for a job that dies, so a pranam
+    left `received` with a dead or overdue job is swept to `waiting`, as satsang questions are swept.
+74. **D4. The tile plays the original voice.** A line of text in the reader's language appears under it only if
+    the moderator says the words are right: approval is "voice only" or "voice and words". **The limit:** the
+    moderator checks the transcript and the English; nobody checks the other translations.
+75. **D5. Members of the announcement's circle respond and listen; nobody else, not even by id** (a 404, as
+    satsang questions answer a stranger). One exception: a moderator or admin reviewing need not be in the
+    circle.
+76. **D6. One announcement sent to all circles is one card and one wall** for a reader who is in several of its
+    circles. The copies are matched as the digest matches them: same author, text and time (the copies are
+    written in one transaction, so their times are identical). A reader hears a voice when **its author and the
+    reader are both in some circle that got the announcement**, whichever copy the pranam was posted to. The
+    brief said "only voices from circles they are in" and did not settle a pranam posted to one copy by someone
+    who is also in another; this reading was taken on the recommendation in the Week 15 code reading.
+77. **D7. One live pranam** (received, waiting or shown) per person per announcement, counted across its copies.
+    Taking it back, or having it declined or removed, allows another. At most 10 a day per person, a "day" being
+    the last 24 hours and counting every pranam made in it, whatever became of it.
+78. **D8. Calm by design.** No counts, no likes, no ranking, no notifications. Newest first.
+79. **D9. The 30-day voice rule applies.** The recording is swept like every other (counted from upload), and
+    the tile then leaves the wall.
+80. **D10. A tile shows a name, never an id.** A person still called "Test Elder" (the legacy sign-in's
+    placeholder in `app/auth.py`) is shown as "A devotee".
+
+**States.** `received` (being checked), `waiting` (for a person), `shown`, `declined`, `removed` (was shown,
+taken down), `withdrawn` (by its author). An elder is told only four things: being checked, on the wall, not put
+on the wall, taken back. **Decline and remove reasons** are a short fixed list, chosen here because the brief
+asked for one and did not name it: cannot be heard clearly; not a pranam; hurtful; gives private details;
+other. The elder is not told which.
+
+**Open.** Nothing stops a moderator approving their own pranam: the brief did not say, and refusing it would
+strand the only moderator's own pranam in a small pilot. `is_mine` is on the review item so the console can
+say so. **Owner:** the user.
