@@ -1,0 +1,12 @@
+{
+  "contract_version": "0.36.0",
+  "shift": {
+    "capacity": 6,
+    "ends_at": "2027-01-03T08:30:00Z",
+    "id": "9a4c6e1f-2d58-4b07-8f3a-7c1e5d9b0a26",
+    "place": "Main hall",
+    "reminder_minutes_before": 60,
+    "sheet_id": "5d1f8a2c-7b34-4e96-a0c8-3e6b9d2f4a71",
+    "starts_at": "2027-01-03T05:30:00Z"
+  }
+}

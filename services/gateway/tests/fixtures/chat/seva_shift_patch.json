@@ -1,0 +1,8 @@
+{
+  "capacity": 8,
+  "contract_version": "0.36.0",
+  "ends_at": null,
+  "place": null,
+  "reminder_minutes_before": null,
+  "starts_at": "2027-01-03T06:00:00Z"
+}
