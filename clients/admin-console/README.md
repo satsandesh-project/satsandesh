@@ -311,3 +311,18 @@ monitor's on the second machine (leave the token unset). If the second machine s
 answering, the server raises an alert about it.
 
 Nothing restarts the receiver by itself: run it as a service (systemd or Task Scheduler).
+
+## Alerts, history, test alert (`/alerts`) and Contacts (`/contacts`)
+
+Administrators only. **Alerts** shows what is open, with "I am on it" and snooze. **History**
+shows what was sent, who answered, and changes to the list. **Test** asks the monitor to send
+a harmless alert to every channel; on the contacts list it reaches everyone, quiet or not.
+The console holds no mail settings: it writes requests into `CONSOLE_MONITOR_STATE_DIR`
+(`contacts.db`, `actions.db`), so it needs write access to that folder.
+
+**Contacts** are emailed in addition to `MONITOR_SMTP_TO`, which is now optional. A person is
+told from the start, or only when something serious stays unanswered for 15 or 45 minutes.
+Quiet hours (India time) hold back warning emails, never serious ones; a held message is not
+sent later, and History says it was held. Phone numbers are for people to call. Quiet hours
+and levels apply to email only, not to the webhook or to phone and computer notifications.
+The page also lists devices with alerts, and can stop one.

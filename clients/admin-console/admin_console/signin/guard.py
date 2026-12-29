@@ -35,12 +35,16 @@ DANGEROUS = {
     ("MembersState", "show_claim"),  # a sign-in code is the keys to that account
     ("AnnounceState", "send"),
     ("ExamplesState", "switch_off"),
+    ("ContactsState", "save"),  # who hears that something is wrong
+    ("ContactsState", "confirm_remove"),
+    ("ContactsState", "remove_device"),
 }
 _MODULES = {
     "CirclesState": "admin_console.org.circles",
     "MembersState": "admin_console.org.members",
     "AnnounceState": "admin_console.org.announce",
     "ExamplesState": "admin_console.exemplars",
+    "ContactsState": "admin_console.people",
 }
 # Reflex's own events, needed before anyone is signed in. They run no page's code. Matched by
 # class, not by name: the review queue's state is also called `State`.

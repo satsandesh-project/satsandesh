@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
-from admin_console import alerts_device, bell, incidents
+from admin_console import alerts, alerts_device, bell, incidents
 from admin_console.org import context, ui
 from admin_console.org.source import FixtureOrgSource, GatewayOrgSource
 from admin_console.signin import access
@@ -114,7 +114,7 @@ def test_someone_the_server_refuses_sees_no_bell(tmp_path) -> None:
 
 def test_the_bell_is_on_every_page_and_not_for_moderators() -> None:
     drawn = str(ui.nav_bar("/").render())
-    assert "bell-refresh" in drawn and incidents.INCIDENTS_ROUTE in drawn
+    assert "bell-refresh" in drawn and alerts.ALERTS_ROUTE in drawn
     for module in ("admin_console.bell", "admin_console.alerts_device"):
         assert not access.state_allowed("moderator", module)
 

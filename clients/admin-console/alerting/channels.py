@@ -10,20 +10,21 @@ from __future__ import annotations
 import logging
 import smtplib
 import ssl
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from email.message import EmailMessage
 from pathlib import Path
 
 import httpx
 
+from alerting.contacts import IST, Contacts, recipients
 from alerting.rules import Condition
 from alerting.store import Store
 
 log = logging.getLogger("alerting")
 
-IST = timezone(timedelta(hours=5, minutes=30))  # India has no clock changes
 TIMEOUT = 10
 TOO_OLD = 24 * 3600  # after this, news is history
 PER_ROUND = 20
@@ -48,7 +49,7 @@ def wording(notice: Mapping) -> tuple[str, str]:
         lines.append(f"What to do: {notice['advice']}")
     lines.append(f"Started {since.day} {since:%b, %H:%M}, India time.")
     # The dead-man's switch speaks from another machine: there is nothing to acknowledge there.
-    if kind != "resolved" and notice["rule"] != "deadman":
+    if kind != "resolved" and notice["rule"] not in ("deadman", "test"):
         lines.append(f"Acknowledge: python -m alerting ack {notice['rule']} --by your-name")
     return f"[SatSandesh] {word}: {notice['title']}", "\n\n".join(lines) + "\n"
 
@@ -62,15 +63,37 @@ class EmailChannel:
     security: str = "starttls"  # or "tls", or "none"
     user: str = ""
     password: str = field(default="", repr=False)
+    contacts: Contacts | None = field(default=None, repr=False)
+    clock: Callable[[], float] = field(default=time.time, repr=False)
 
     name = "email"
     title = "Email alerts"
 
-    def send(self, notice: Mapping) -> None:
+    def _people(self) -> list[dict]:
+        return [p for p in self.contacts.list() if p["email"]] if self.contacts else []
+
+    def nobody(self) -> str:
+        if self.to or self._people():
+            return ""
+        return "No one has an email address on the contacts list."
+
+    def send(self, notice: Mapping) -> str:
+        """Returns a note for the history when someone was deliberately left out."""
+        people = self._people()
+        if notice["rule"] == "test":  # a test reaches everyone, whatever the hour
+            told, quiet = people, []
+        else:
+            told, quiet = recipients(people, notice, self.clock())
+        to = list(dict.fromkeys([*self.to, *(p["email"] for p in told)]))
+        note = f"held back for {len(quiet)} in quiet hours" if quiet else ""
+        if not to:
+            if note:
+                return note
+            raise OSError("no one to send to")
         subject, body = wording(notice)
         message = EmailMessage()
         message["Subject"], message["From"] = subject, self.sender
-        message["To"] = ", ".join(self.to)
+        message["To"] = ", ".join(to)
         message.set_content(body)
         context = ssl.create_default_context()  # the certificate and name are checked
         if self.security == "tls":
@@ -83,6 +106,7 @@ class EmailChannel:
             if self.user:
                 server.login(self.user, self.password)
             server.send_message(message)
+        return note
 
 
 @dataclass
@@ -115,7 +139,9 @@ def _secret(env: Mapping[str, str], name: str) -> str:
     return env.get(name, "")
 
 
-def _email(env: Mapping[str, str]) -> EmailChannel | None:
+def _email(
+    env: Mapping[str, str], contacts: Contacts | None, clock: Callable[[], float]
+) -> EmailChannel | None:
     host = env.get("MONITOR_SMTP_HOST", "").strip()
     if not host:
         return None
@@ -127,7 +153,7 @@ def _email(env: Mapping[str, str]) -> EmailChannel | None:
         raise ValueError("MONITOR_SMTP_PORT must be a number")
     sender = env.get("MONITOR_SMTP_FROM", "").strip()
     to = tuple(a.strip() for a in env.get("MONITOR_SMTP_TO", "").split(",") if a.strip())
-    if not sender or not to:
+    if not sender or not (to or contacts):
         raise ValueError("MONITOR_SMTP_FROM and MONITOR_SMTP_TO must be set")
     user = env.get("MONITOR_SMTP_USER", "").strip()
     try:
@@ -136,7 +162,9 @@ def _email(env: Mapping[str, str]) -> EmailChannel | None:
         raise ValueError("MONITOR_SMTP_PASSWORD_FILE cannot be read") from error
     if security == "none" and (user or password):
         raise ValueError("a password is never sent without TLS: set MONITOR_SMTP_SECURITY")
-    return EmailChannel(host, int(port), sender, to, security, user, password)
+    return EmailChannel(
+        host, int(port), sender, to, security, user, password, contacts=contacts, clock=clock
+    )
 
 
 def _webhook(env: Mapping[str, str]) -> WebhookChannel | None:
@@ -152,10 +180,15 @@ def _webhook(env: Mapping[str, str]) -> WebhookChannel | None:
     return WebhookChannel(url, token)
 
 
-def channels_from_env(env: Mapping[str, str]) -> tuple[list, list[str]]:
+def channels_from_env(
+    env: Mapping[str, str],
+    *,
+    contacts: Contacts | None = None,
+    clock: Callable[[], float] = time.time,
+) -> tuple[list, list[str]]:
     """The channels that are set up, and what is wrong with the ones that could not be."""
     found, problems = [], []
-    for read in (_email, _webhook):
+    for read in (lambda e: _email(e, contacts, clock), _webhook):
         try:
             if channel := read(env):
                 found.append(channel)
@@ -166,14 +199,15 @@ def channels_from_env(env: Mapping[str, str]) -> tuple[list, list[str]]:
 
 def _attempt(store: Store, channel, notice: Mapping, now: float) -> str:
     """Send one and write it down. Returns the error, or "" if it went."""
+    note = ""
     try:
-        channel.send(notice)
+        note = channel.send(notice) or ""
         error = ""
     except Exception as failure:  # noqa: BLE001 -- no channel may stop the monitor
         # An OSError raised above carries only a status code.
         error = str(failure) if type(failure) is OSError else type(failure).__name__
         log.warning("sending by %s failed: %s", channel.name, error)
-    store.log_send(now, channel.name, notice["id"], error)
+    store.log_send(now, channel.name, notice["id"], error, note)
     return error
 
 
@@ -193,6 +227,10 @@ class Sender:
                 elif _attempt(self.store, channel, notice, now):
                     break  # the rest wait, so that order holds
                 self.store.set_cursor(channel.name, notice["id"])
+
+    def test(self, now: float) -> None:
+        for channel in self.channels:
+            _attempt(self.store, channel, test_notice(now), now)
 
     def conditions(self, now: float) -> list[Condition]:
         found = []
@@ -219,12 +257,8 @@ class Sender:
         return found
 
 
-def send_test(store: Store, channels: list, now: float) -> int:
-    """One made-up alert by every channel. Returns the exit code."""
-    if not channels:
-        print("No channel is set up: see the monitor's settings in the README.")
-        return 1
-    notice = {
+def test_notice(now: float) -> dict:
+    return {
         "id": TEST_ID,
         "at": now,
         "kind": "opened",
@@ -236,6 +270,14 @@ def send_test(store: Store, channels: list, now: float) -> int:
         "message": "This is a test. Nothing is wrong.",
         "advice": "Nothing to do.",
     }
+
+
+def send_test(store: Store, channels: list, now: float) -> int:
+    """One made-up alert by every channel. Returns the exit code."""
+    if not channels:
+        print("No channel is set up: see the monitor's settings in the README.")
+        return 1
+    notice = test_notice(now)
     failed = 0
     for channel in channels:
         error = _attempt(store, channel, notice, now)

@@ -35,6 +35,14 @@ import uuid
 import reflex as rx
 
 from admin_console import alerts_device, bell  # noqa: F401 -- states, before pages build
+from admin_console.alerts import (
+    ALERTS_ROUTE,
+    HISTORY_ROUTE,
+    TEST_ROUTE,
+    alerts_page,
+    history_page,
+    test_page,
+)
 from admin_console.audit import AUDIT_ROUTE, audit_page
 from admin_console.bhajan.ui import bhajan_suggestions_section
 from admin_console.digest import DIGEST_ROUTE, digest_page
@@ -51,6 +59,7 @@ from admin_console.incidents import (
 )
 from admin_console.org import register_org_pages
 from admin_console.org import ui as org_ui
+from admin_console.people import CONTACTS_ROUTE, contacts_page
 from admin_console.signin import settings as sign_in_settings
 from admin_console.signin.guard import SIGN_IN_ROUTE, Guard
 from admin_console.signin.page import sign_in_page
@@ -643,6 +652,10 @@ app.add_page(index, route=QUEUE_ROUTE, title="SatSandesh — Review queue")
 app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 app.add_page(status_page, route=STATUS_ROUTE, title="SatSandesh — Status")
 app.add_page(incidents_page, route=INCIDENTS_ROUTE, title="SatSandesh — Incidents")
+app.add_page(alerts_page, route=ALERTS_ROUTE, title="SatSandesh — Alerts")
+app.add_page(history_page, route=HISTORY_ROUTE, title="SatSandesh — Alert history")
+app.add_page(test_page, route=TEST_ROUTE, title="SatSandesh — Test alert")
+app.add_page(contacts_page, route=CONTACTS_ROUTE, title="SatSandesh — Contacts")
 register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)
 app.add_page(digest_page, route=DIGEST_ROUTE, title="SatSandesh — Print the week")
