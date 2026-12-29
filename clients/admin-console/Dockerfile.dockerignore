@@ -11,6 +11,7 @@
 **/__pycache__/
 **/*.pyc
 **/.pytest_cache/
+**/monitor-state/
 **/tests/
 **/conftest.py
 **/requirements-dev.txt

@@ -991,3 +991,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** claims read from the gateway and contracts on `main` (c6b6b2b) and from open PRs #273 and #275; nothing was run against a gateway.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console B1: monitor core (M4)
+
+**Asked for:** Step 7 of the Admin Console plan only: samples, state file, rules and fake-clock tests.
+
+**Produced:** `clients/admin-console/alerting/`, a process apart from the console and gateway: probes, a SQLite state file, rules with editable thresholds and `python -m alerting`. Nothing is sent and there is no compose file yet.
+
+**Corrected:**
+
+**Decided differently:** the folder is inside my lane, as the audit plan recommended. The latency and false-hold limits follow the pilot targets (10 s, 5%), not the gateway's colours. A reading that could not be taken is "unknown", never "ok".
+
+**Verified by:** 244 console tests and ruff; one run against a local gateway and the AI mock, including a refused token, the gateway stopped and started again. Not run on Linux, so memory and processor readings were not seen live, nor was the certificate probe against a real server.
+
+**Where it ran:** local

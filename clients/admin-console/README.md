@@ -220,3 +220,11 @@ Not covered: moderation decisions, thoughts, examples, bhajan actions, reasons
 First use: taking someone out of a circle (type `remove`), with "Put ... back" afterwards,
 which restores their circle role. Only the last removal can be undone, and only until the
 page is left. Both the removal and the undo are in the audit log.
+## Monitor (`alerting/`)
+
+A separate process that keeps reading the app and judges it by rules. It sends nothing yet.
+Run from this folder: `python -m alerting` (`--ticks 3` to run three rounds and print).
+Set `MONITOR_GATEWAY_URL`, `MONITOR_GATEWAY_TOKEN` (an admin's), `MONITOR_AI_SERVICES`
+(`name=url,...`), and optionally `MONITOR_TLS` (`host:port`), `MONITOR_STATE_DIR`,
+`MONITOR_INTERVAL_SECONDS` (30), `MONITOR_DISK_PATH` (`/`). Thresholds: `rules.json` in the state
+folder, for example `{"queue_depth": {"warn": 10}}`. The token lasts 30 days.

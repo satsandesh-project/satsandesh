@@ -1,0 +1,123 @@
+"""The loop: read every probe, keep the readings, judge them, save the result.
+
+The clock and the sleep are passed in, so tests run hours of it in no time.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import asdict
+from pathlib import Path
+
+from alerting.rules import (
+    NO_CERTIFICATE,
+    NOT_MEASURED,
+    Condition,
+    Rule,
+    Sample,
+    default_rules,
+    evaluate,
+    load_rules,
+    overall,
+)
+from alerting.store import Store
+
+log = logging.getLogger("alerting")
+
+HISTORY_SECONDS = 48 * 3600  # the tiles draw 24 h; the rest covers a long weekend's look back
+STALE_INTERVALS = 3
+
+Probe = Callable[[float], list[Sample]]
+
+
+class Monitor:
+    def __init__(
+        self,
+        store: Store,
+        probes: list[Probe],
+        *,
+        clock: Callable[[], float] = time.time,
+        interval: float = 30,
+        services: tuple[str, ...] = (),
+        rules_path: Path | None = None,
+        certificate: bool = True,
+    ) -> None:
+        self.store = store
+        self.probes = probes
+        self.clock = clock
+        self.interval = interval
+        self.rules_path = rules_path
+        self.certificate = certificate
+        self.defaults = default_rules(services)
+        self.rules: list[Rule] = self.defaults
+
+    def _read(self, now: float) -> list[Sample]:
+        samples: list[Sample] = []
+        for probe in self.probes:
+            try:
+                samples += probe(now)
+            except Exception as error:  # noqa: BLE001 -- one probe must not blind the rest
+                # The type only: an HTTP error's text can carry a URL or a header.
+                log.warning("a probe failed: %s", type(error).__name__)
+        return samples
+
+    def _rules_problem(self) -> Condition | None:
+        """Reload the rules file, so an edit applies without a restart. A bad file
+        keeps the rules already in force and is reported."""
+        if self.rules_path is None:
+            return None
+        try:
+            self.rules = load_rules(self.rules_path, self.defaults)
+        except (OSError, ValueError) as error:
+            return Condition(
+                rule="rules_file",
+                check="rules_file",
+                title="Alert settings",
+                status="firing",
+                severity="warning",
+                message=f"The alert settings file could not be used: {error}",
+                advice="Correct the file. Until then the last good settings are in use.",
+            )
+        return None
+
+    def tick(self) -> dict:
+        now = self.clock()
+        self.store.add(self._read(now))
+        self.store.prune(now - HISTORY_SECONDS)
+        problem = self._rules_problem()
+        rules, not_measured = self.rules, NOT_MEASURED
+        if not self.certificate:  # no address to look at: say so once, not as "unknown" for ever
+            rules = [r for r in rules if not r.check.startswith("tls_")]
+            not_measured = [*not_measured, NO_CERTIFICATE]
+        conditions = evaluate(rules, self.store.series(), now, STALE_INTERVALS * self.interval)
+        if problem is not None:
+            conditions.append(problem)
+        snapshot = {
+            "evaluated_at": now,
+            "status": overall(conditions),
+            "conditions": [asdict(c) for c in conditions],
+            "not_measured": not_measured,
+        }
+        self.store.save_snapshot(snapshot)
+        return snapshot
+
+
+def run(
+    monitor: Monitor,
+    *,
+    sleep: Callable[[float], None] = time.sleep,
+    ticks: int | None = None,
+) -> None:
+    """Tick every `monitor.interval` seconds, for ever unless `ticks` is given."""
+    done = 0
+    while True:
+        try:
+            monitor.tick()
+        except Exception:  # noqa: BLE001 -- a full disk must not end the watching
+            log.exception("this round of checks failed")
+        done += 1
+        if ticks is not None and done >= ticks:
+            return
+        sleep(monitor.interval)
