@@ -6,6 +6,7 @@
 **/.venv/
 **/venv/
 **/.web/
+**/.console-state/
 **/reflex.lock
 **/__pycache__/
 **/*.pyc

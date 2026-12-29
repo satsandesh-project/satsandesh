@@ -161,6 +161,17 @@ FRAME_STYLE = {
 }
 
 
+def session_bar() -> rx.Component:
+    """Who is signed in, and the passphrase panel. Nothing at all with the shared token."""
+    from admin_console.signin import settings  # here: the sign-in page is built from this module
+
+    if not settings.personal():
+        return rx.fragment()
+    from admin_console.signin.page import session_bar as bar
+
+    return bar()
+
+
 def page(
     current: str, *children: rx.Component, on_mount=None, two_up: bool = False
 ) -> rx.Component:
@@ -181,6 +192,7 @@ def page(
         content[TWO_UP] = {"max_width": "1280px"}
     return rx.box(
         nav_bar(current),
+        session_bar(),
         rx.box(*children, style=content),
         style={"min_height": "100vh", **FRAME_STYLE},
         **extra,
@@ -193,6 +205,7 @@ def full_frame(current: str, *children: rx.Component, on_mount=None) -> rx.Compo
     extra = {"on_mount": on_mount} if on_mount is not None else {}
     return rx.box(
         nav_bar(current),
+        session_bar(),
         *children,
         style={"height": "100vh", "display": "flex", "flex_direction": "column", **FRAME_STYLE},
         **extra,

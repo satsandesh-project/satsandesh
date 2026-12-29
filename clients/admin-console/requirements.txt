@@ -7,3 +7,5 @@ pydantic>=2
 # Draws the sign-in QR on the Members page; optional at runtime (the page shows
 # the code as text if it is missing).
 segno>=1.6
+# Encrypts each admin's gateway token at rest (personal sign-in, admin_console/signin/vault.py).
+cryptography==51.0.1

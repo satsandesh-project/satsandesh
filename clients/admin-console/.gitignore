@@ -4,3 +4,4 @@
 *.db
 assets/external/
 __pycache__/
+.console-state/

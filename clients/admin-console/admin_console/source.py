@@ -321,7 +321,9 @@ class GatewayQueueSource:
         else:
             client, url, extra = httpx, f"{self._base}{path}", {"timeout": self._timeout}
         try:
-            response = client.request(method, url, headers=self._headers, **extra, **kwargs)
+            response = client.request(
+                method, url, headers=_signed(self._headers), **extra, **kwargs
+            )
         except httpx.TimeoutException as exc:
             raise SourceError(
                 f"The gateway did not answer within {self._timeout:g} s. "
@@ -454,6 +456,13 @@ def _detail(response: httpx.Response) -> str:
     return response.reason_phrase or f"HTTP {response.status_code}"
 
 
+def _signed(headers: dict[str, str]) -> dict[str, str]:
+    """The headers to send: with personal sign-in, the signed-in person's token."""
+    from admin_console.signin import session  # here: session imports this module
+
+    return session.gateway_headers(headers)
+
+
 def build_source_from_env(env: dict[str, str] | None = None) -> QueueSource:
     """Choose the backend from the environment, not from the code.
 
@@ -471,7 +480,12 @@ def build_source_from_env(env: dict[str, str] | None = None) -> QueueSource:
     The token is never echoed, in an error or in the UI.
     """
     env = os.environ if env is None else env
+    from admin_console.signin import settings  # here: settings imports this module
+
+    personal = settings.personal(env)
     kind = (env.get("CONSOLE_SOURCE") or "fixture").strip().lower()
+    if personal and kind != "gateway":
+        raise ConsoleConfigError("CONSOLE_SIGN_IN=personal needs CONSOLE_SOURCE=gateway")
     if kind == "fixture":
         return FixtureQueueSource()
     if kind != "gateway":
@@ -481,7 +495,7 @@ def build_source_from_env(env: dict[str, str] | None = None) -> QueueSource:
     token = (env.get("CONSOLE_GATEWAY_TOKEN") or "").strip()
     if not url:
         raise ConsoleConfigError("CONSOLE_SOURCE=gateway needs CONSOLE_GATEWAY_URL")
-    if not token:
+    if not token and not personal:
         raise ConsoleConfigError("CONSOLE_SOURCE=gateway needs CONSOLE_GATEWAY_TOKEN")
 
     headers: dict[str, str] | None = None
