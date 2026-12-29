@@ -1,6 +1,6 @@
 """
-The Pranam Wall (`/pranams/*`): a short voice response to an announcement. Design: decisions 71 to 80
-in services/gateway/OPEN_QUESTIONS.md (Week 15).
+The Pranam Wall (`/pranams/*`): a short voice response to an announcement. Design: decisions 71 to
+80 in services/gateway/OPEN_QUESTIONS.md (Week 15).
 
 A pranam is 1 to 15 seconds of voice. It is not a message: it is never in a chat and cannot be
 replied to. **A person approves every one before anyone else hears it**; the pipeline only advises.
@@ -29,11 +29,13 @@ Moderators and admins (else 403), who need not be in the circle:
 - `GET /pranams/review?state=` -> `PranamReviewList`; `waiting` (default) is oldest first, the rest
   newest first. Not paged.
 - `GET /pranams/review/{id}/audio`
-- `POST /pranams/{id}/approve` `PranamApprove` (waiting -> shown), `.../decline` `PranamReasonIn`
-  (waiting -> declined), `.../remove` `PranamReasonIn` (shown -> removed), each -> `PranamReviewItem`.
-  404 unknown; 409 from any other state, and for `show_words` when there is no transcript.
+- `POST /pranams/{id}/approve` `PranamApprove` (waiting -> shown), `.../decline`
+  `PranamReasonIn` (waiting -> declined), `.../remove` `PranamReasonIn` (shown -> removed), each
+  -> `PranamReviewItem`. 404 unknown; 409 from any other state, and for `show_words` when there
+  is no transcript.
 
-A wall or a review list has no audio URL: play `/pranams/{id}/audio` or `/pranams/review/{id}/audio`.
+A wall or a review list has no audio URL: play `/pranams/{id}/audio` or
+`/pranams/review/{id}/audio`.
 """
 
 from __future__ import annotations
@@ -72,9 +74,7 @@ class PranamStatus(str, Enum):
     WITHDRAWN = "withdrawn"
 
 
-LIVE_PRANAM_STATUSES = frozenset(
-    {PranamStatus.RECEIVED, PranamStatus.WAITING, PranamStatus.SHOWN}
-)
+LIVE_PRANAM_STATUSES = frozenset({PranamStatus.RECEIVED, PranamStatus.WAITING, PranamStatus.SHOWN})
 """The states that use up a person's one pranam for an announcement (decision 77)."""
 
 

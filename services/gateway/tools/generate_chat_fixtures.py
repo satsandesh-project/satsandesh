@@ -376,7 +376,6 @@ def main() -> None:
         ),
     )
 
-
     _write_pranams()
 
 

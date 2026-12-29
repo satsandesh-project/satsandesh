@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -34,7 +34,7 @@ from contracts.chat.pranams import (
 )
 from pydantic import BaseModel, ValidationError
 
-NOW = datetime(2026, 12, 29, 9, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 29, 9, 0, tzinfo=UTC)
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "chat"
 
 
