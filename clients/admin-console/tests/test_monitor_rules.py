@@ -131,3 +131,8 @@ def test_a_bad_rules_file_is_refused(tmp_path, text):
     path.write_text(text)
     with pytest.raises(ValueError):
         load_rules(path, default_rules(()))
+
+
+def test_a_round_figure_is_not_shown_with_a_decimal():
+    c = judge("disk_used_percent", series("disk_used_percent", 81.96, 81.96))
+    assert "82% full" in c.message

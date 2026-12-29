@@ -1005,3 +1005,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 244 console tests and ruff; one run against a local gateway and the AI mock, including a refused token, the gateway stopped and started again. Not run on Linux, so memory and processor readings were not seen live, nor was the certificate probe against a real server.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console G1: health tiles (M4)
+
+**Asked for:** Step 8 of the Admin Console plan only: health tiles with thresholds, advice and sparklines.
+
+**Produced:** `/health` now draws the monitor's state file as tiles with limits, advice and a 24-hour line, and lists what cannot be measured as "Not available". Without the monitor it looks as before.
+
+**Corrected:**
+
+**Decided differently:** the tiles do not go through the gateway, so they show during an outage. Each half hour of the line is its worst reading, so spikes are not averaged away.
+
+**Verified by:** 257 console tests and ruff; a browser look in sample mode with 22 hours of made-up readings, at desktop and phone width. Not seen with a live monitor beside a live gateway, or in a container; no compose file yet shares the state folder.
+
+**Where it ran:** local

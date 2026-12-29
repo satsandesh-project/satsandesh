@@ -96,6 +96,9 @@ class Monitor:
             conditions.append(problem)
         snapshot = {
             "evaluated_at": now,
+            "interval": self.interval,
+            # The limits in force, so a reader can show them beside the figures.
+            "rules": [asdict(r) for r in rules],
             "status": overall(conditions),
             "conditions": [asdict(c) for c in conditions],
             "not_measured": not_measured,

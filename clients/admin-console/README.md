@@ -228,3 +228,5 @@ Set `MONITOR_GATEWAY_URL`, `MONITOR_GATEWAY_TOKEN` (an admin's), `MONITOR_AI_SER
 (`name=url,...`), and optionally `MONITOR_TLS` (`host:port`), `MONITOR_STATE_DIR`,
 `MONITOR_INTERVAL_SECONDS` (30), `MONITOR_DISK_PATH` (`/`). Thresholds: `rules.json` in the state
 folder, for example `{"queue_depth": {"warn": 10}}`. The token lasts 30 days.
+The Health page shows the monitor's tiles when the console has `CONSOLE_MONITOR_STATE_DIR`
+set to that same state folder.
