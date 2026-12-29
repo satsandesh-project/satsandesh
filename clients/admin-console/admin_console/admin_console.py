@@ -42,6 +42,12 @@ from admin_console.exemplars import TITLE as EXAMPLES_TITLE
 from admin_console.exemplars import examples_page
 from admin_console.health import HEALTH_ROUTE, health_page
 from admin_console.home import HOME_ROUTE, QUEUE_ROUTE, home_page
+from admin_console.incidents import (
+    INCIDENTS_ROUTE,
+    STATUS_ROUTE,
+    incidents_page,
+    status_page,
+)
 from admin_console.org import register_org_pages
 from admin_console.org import ui as org_ui
 from admin_console.signin import settings as sign_in_settings
@@ -634,6 +640,8 @@ if sign_in_settings.personal():
 app.add_page(home_page, route=HOME_ROUTE, title="SatSandesh — Home")
 app.add_page(index, route=QUEUE_ROUTE, title="SatSandesh — Review queue")
 app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
+app.add_page(status_page, route=STATUS_ROUTE, title="SatSandesh — Status")
+app.add_page(incidents_page, route=INCIDENTS_ROUTE, title="SatSandesh — Incidents")
 register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)
 app.add_page(digest_page, route=DIGEST_ROUTE, title="SatSandesh — Print the week")

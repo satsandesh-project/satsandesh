@@ -13,7 +13,7 @@ GROUPS = [
     ("Review", ("/review", "/appeals", "/examples")),
     ("People", ("/members", "/circles")),
     ("Messages", ("/announce", "/library")),
-    ("System", ("/health",)),
+    ("System", ("/status", "/health", "/incidents")),
     ("Records", ("/audit", "/erasure", "/digest")),
 ]
 UNGROUPED = "More"

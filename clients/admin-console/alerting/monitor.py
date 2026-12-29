@@ -28,6 +28,7 @@ log = logging.getLogger("alerting")
 
 HISTORY_SECONDS = 48 * 3600  # the tiles draw 24 h; the rest covers a long weekend's look back
 STALE_INTERVALS = 3
+INCIDENT_SECONDS = 400 * 24 * 3600  # a year of incidents, and a little over
 
 Probe = Callable[[float], list[Sample]]
 
@@ -103,6 +104,11 @@ class Monitor:
             "conditions": [asdict(c) for c in conditions],
             "not_measured": not_measured,
         }
+        self.store.record(  # before saving: it compares with the last saved round
+            snapshot,
+            gap=max(90, STALE_INTERVALS * self.interval),
+            keep_since=now - INCIDENT_SECONDS,
+        )
         self.store.save_snapshot(snapshot)
         return snapshot
 

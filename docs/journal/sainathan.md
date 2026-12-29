@@ -1033,3 +1033,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 366 console tests and ruff; a browser look in sample mode at 320, 375 and 1280 px with a search run. Not tried against a real gateway, or signed in as a moderator in the browser.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console G2: incidents and status view (M4)
+
+**Asked for:** Step 10 of the Admin Console plan only: incidents and status view.
+
+**Produced:** the monitor records incidents (start, end, worst severity) in its state file. `/incidents` lists them and takes append-only notes. `/status` gives Healthy, Degraded, Down or Not known, with what to do.
+
+**Corrected:**
+
+**Decided differently:** the status view needs a signed-in admin or observer, although the spec says public to the team. Notes are kept in the console's state folder, because the gateway audit log has no endpoint for them. Incidents begin when this monitor first runs; nothing earlier is filled in.
+
+**Verified by:** 380 console tests and ruff; a browser look in sample mode at phone width, with one note added. Not tried against a real gateway, a live monitor in the browser, or a container.
+
+**Where it ran:** local
