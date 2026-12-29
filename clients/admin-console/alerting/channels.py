@@ -210,6 +210,8 @@ class Sender:
                         advice="Check the settings, then run `python -m alerting test`.",
                     )
                 )
+            elif nobody := getattr(channel, "nobody", lambda: "")():
+                found.append(Condition(**base, status="unknown", message=nobody))
             else:
                 message = "No recent failure."
                 found.append(Condition(**base, status="ok", message=message))
@@ -219,7 +221,7 @@ class Sender:
 def send_test(store: Store, channels: list, now: float) -> int:
     """One made-up alert by every channel. Returns the exit code."""
     if not channels:
-        print("No channel is set up: see MONITOR_SMTP_HOST and MONITOR_WEBHOOK_URL.")
+        print("No channel is set up: see the monitor's settings in the README.")
         return 1
     notice = {
         "id": TEST_ID,

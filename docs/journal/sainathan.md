@@ -1075,3 +1075,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 456 console tests and ruff; one run of the real monitor process with a stand-in mail server, a stand-in webhook and Kuma-shaped messages. Not tried with a real mail server, a real Uptime-Kuma, TLS on the wire, or in a container.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console H3: Web Push and bell (M4)
+
+**Asked for:** Step 13 of the Admin Console plan only: Web Push and the bell.
+
+**Produced:** the monitor sends alerts to subscribed browsers as a third channel. Admins turn it on per device from the Status page. A bell in the header shows open alerts.
+
+**Corrected:**
+
+**Decided differently:** push is off until a contact address is set, because messages pass through the browser maker's servers. A send counts as done if any one device got it. New dependency: pywebpush 2.4.0 and py-vapid 1.9.4, as the gateway uses.
+
+**Verified by:** 499 console tests and ruff, including an encrypted message decrypted with a browser's keys against a stand-in push service; a browser look at 320, 375 and 1280 px on sample data, where the bell updated by itself and "Turn on" reported a refused permission. No notification has been shown on a real device, and nothing was sent to a real push service.
+
+**Where it ran:** local

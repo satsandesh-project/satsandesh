@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS sends (
     at REAL NOT NULL, channel TEXT NOT NULL, notice_id INTEGER NOT NULL, ok INTEGER NOT NULL,
     error TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push_gone (id TEXT PRIMARY KEY, at REAL NOT NULL);
 """
 
 # What the monitor itself says about an incident.
@@ -257,6 +258,14 @@ class Store:
         """Every attempt, newest first."""
         query = "SELECT * FROM sends WHERE ? IS NULL OR channel = ? ORDER BY rowid DESC LIMIT ?"
         return self._rows(query, channel, channel, limit)
+
+    def add_gone(self, device: str, at: float) -> None:
+        """A device whose push service says the subscription has ended."""
+        with closing(self._connect()) as db, db:
+            db.execute("INSERT OR REPLACE INTO push_gone VALUES (?, ?)", (device, at))
+
+    def gone_devices(self) -> dict[str, float]:
+        return {row["id"]: row["at"] for row in self._rows("SELECT id, at FROM push_gone")}
 
     def save_snapshot(self, snapshot: dict) -> None:
         with closing(self._connect()) as db, db:
