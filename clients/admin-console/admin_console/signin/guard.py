@@ -2,7 +2,8 @@
 
 Hiding a button is not access control: anything can send an event. So with personal sign-in
 this middleware refuses every event from a tab with no live session (except the sign-in
-page's own), hands the signed-in person's token to the handler, and holds back dangerous
+page's own), refuses what the person's role may not do (access.py), hands the
+signed-in person's token to the handler, and holds back dangerous
 actions until the passphrase has been typed recently.
 """
 
@@ -21,7 +22,7 @@ from reflex.state import (
 )
 from reflex_base.event import Event
 
-from admin_console.signin import session
+from admin_console.signin import access, session
 
 SIGN_IN_ROUTE = "/sign-in"
 
@@ -55,8 +56,8 @@ def state_class(name: str):
     return getattr(importlib.import_module(_MODULES[name]), name)
 
 
-def _redirect(client_token: str) -> list:
-    return Event.from_event_type(rx.redirect(SIGN_IN_ROUTE))
+def _redirect(route: str) -> list:
+    return Event.from_event_type(rx.redirect(route))
 
 
 def _wipe(state) -> None:
@@ -82,7 +83,7 @@ class Guard(Middleware):
 
         if cls is SessionState and handler == "sign_out":
             self.sessions.end(tab)
-            return await self._leave(state, tab)
+            return await self._leave(state, SIGN_IN_ROUTE)
         if cls in _PLUMBING:
             # A fresh load with no session must not be sent the last person's screen.
             if found is None and handler == "hydrate":
@@ -93,9 +94,17 @@ class Guard(Middleware):
                 _wipe(state)  # nothing of the last person's stays behind
             return None
         if found is None:
-            return await self._leave(state, tab)
+            return await self._leave(state, SIGN_IN_ROUTE)
         if cls is SessionState and handler == "heartbeat":
             return None  # the page asking "am I still signed in?" is not the person being there
+
+        # Both, because either alone can be got round: an event can be sent from a page the
+        # person may open, and a page with no events of its own can be typed into the address bar.
+        path = getattr(getattr(state.router, "url", None), "path", "")
+        if not access.state_allowed(found.role, cls.__module__) or (
+            path and not access.route_allowed(found.role, path)
+        ):
+            return await self._leave(state, "/")
 
         self.sessions.touch(tab)
         if (cls.__name__, handler) in DANGEROUS and not found.recently_confirmed(
@@ -109,9 +118,9 @@ class Guard(Middleware):
         session.current_token.set(found.token)
         return None
 
-    async def _leave(self, state, tab: str) -> StateUpdate:
-        """Wipe the tab's screen and send it to the sign-in page."""
+    async def _leave(self, state, route: str) -> StateUpdate:
+        """Wipe the tab's screen and send it elsewhere."""
         _wipe(state)
         delta = await _resolve_delta(state.dict())
         state._clean()
-        return StateUpdate(delta=delta, events=_redirect(tab))
+        return StateUpdate(delta=delta, events=_redirect(route))

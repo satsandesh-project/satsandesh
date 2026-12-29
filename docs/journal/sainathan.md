@@ -963,3 +963,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** console tests (251 passed), ruff, and a browser run against a real local gateway: wrong code refused, turned on, sign-in refused without a code and accepted with it, turned off, phone width. Codes were computed by the console's own function, so not tried with a phone app or by scanning the QR.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console A5: grouped menu, role-aware pages, server guards (M4)
+
+**Asked for:** Step 5 of the Admin Console plan only: a grouped, role-aware menu with server-side guards.
+
+**Produced:** `signin/access.py` (groups and role rules in one place, matching the gateway's require_admin / require_moderator), the guard refusing by both page state and page address, a grouped menu; 26 new tests.
+
+**Corrected:**
+
+**Decided differently:** only the roles that exist (admin, moderator); superadmin and observer wait for the gateway. No Home or Help group until those pages exist, so `/` stays the review queue. The open PRs that add menu entries are not merged; their routes are already listed so their one-line additions should fall into place. Changed one layout test: on a phone each group is now one row with its name beside it.
+
+**Verified by:** console tests (277 passed), ruff, and a browser run against a real local gateway: a moderator saw Review only, /members and /digest sent them back with no admin request reaching the gateway, an admin saw all groups; phone width 320px without sideways scroll.
+
+**Where it ran:** local

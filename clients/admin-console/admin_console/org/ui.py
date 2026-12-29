@@ -86,52 +86,93 @@ TWO_UP = "@media (min-width: 1200px)"
 READING_WIDTH = "70ch"
 
 
-def nav_bar(current: str) -> rx.Component:
-    """The way between the console's pages. `current` is the route of the page being shown,
-    which is drawn as the selected one and announced as the current page.
+def _nav_link(label: str, route: str, current: str) -> rx.Component:
+    return rx.link(
+        label,
+        href=route,
+        custom_attrs={"aria-current": "page"} if route == current else {},
+        style={
+            "font_size": "17px",
+            "font_weight": "700" if route == current else "500",
+            "padding": "10px 12px",
+            "border_radius": "12px",
+            "min_height": "48px",
+            "display": "flex",
+            "align_items": "center",
+            "justify_content": "center",
+            "text_align": "center",
+            "background": COLOR["green_tint"] if route == current else "transparent",
+            "color": COLOR["green"],
+            "text_decoration": "none",
+            # Less side padding, or "Review queue" and "Examples" do not share a 320px row.
+            PHONE: {"padding": "8px 6px"},
+        },
+    )
 
-    On a phone the name sits on its own row and the four links share the next two rows evenly,
-    two by two. One row does not fit: the four names need about 480px at this size and a 320px
-    phone has 288. (They used to wrap three-and-one.) From 768px up they sit on one row at the
-    right, each as wide as its name, instead of stretching across the whole screen."""
+
+def _for_admins(component: rx.Component, routes: list[str]) -> rx.Component:
+    """With personal sign-in, hide from a moderator what they may not open. Hiding is for
+    clarity only: the guard (signin/guard.py) is what refuses."""
+    from admin_console.signin import access, settings
+
+    if not settings.personal() or any(access.route_allowed("moderator", r) for r in routes):
+        return component
+    from admin_console.signin.page import SessionState
+
+    return rx.cond(SessionState.role == "admin", component, rx.fragment())
+
+
+def _nav_group(name: str, links: list[tuple[str, str]], current: str) -> rx.Component:
+    group = rx.box(
+        rx.text(
+            name,
+            aria_hidden="true",  # the group already carries this name
+            style={
+                "font_size": "14px",
+                "color": COLOR["muted"],
+                "padding": "0 12px",
+                PHONE: {"padding": "0"},
+            },
+        ),
+        rx.box(
+            *[_for_admins(_nav_link(label_, route, current), [route]) for label_, route in links],
+            style={"display": "flex", "flex_wrap": "wrap", "gap": "2px"},
+        ),
+        role="group",
+        aria_label=name,
+        style={
+            PHONE: {
+                "display": "grid",
+                # The group's name beside its links, not above: five names above took half
+                # of a 320px phone's screen.
+                "grid_template_columns": "74px minmax(0, 1fr)",
+                "align_items": "center",
+            },
+        },
+    )
+    return _for_admins(group, [route for _, route in links])
+
+
+def nav_bar(current: str) -> rx.Component:
+    """The way between the console's pages, grouped by what they are about. `current` is the
+    route of the page being shown, which is drawn as selected and announced as the current page.
+
+    On a phone each group is one row, its name and then its links. On a wide screen the
+    groups sit side by side, each as wide as its links, and wrap when there are too many."""
+    from admin_console.signin import access
+
     return rx.flex(
         rx.heading("SatSandesh", size="6", style={"color": COLOR["green"]}),
         rx.el.nav(
-            *[
-                rx.link(
-                    label,
-                    href=route,
-                    custom_attrs={"aria-current": "page"} if route == current else {},
-                    style={
-                        "font_size": "17px",
-                        "font_weight": "700" if route == current else "500",
-                        "padding": "10px 16px",
-                        "border_radius": "12px",
-                        "min_height": "48px",
-                        "display": "flex",
-                        "align_items": "center",
-                        "justify_content": "center",
-                        "text_align": "center",
-                        "background": COLOR["green_tint"] if route == current else "transparent",
-                        "color": COLOR["green"],
-                        "text_decoration": "none",
-                        # Half a 320px phone each: less side padding, or "Review queue" wraps.
-                        PHONE: {"padding": "10px 6px"},
-                    },
-                )
-                for label, route in NAV
-            ],
+            *[_nav_group(name, links, current) for name, links in access.grouped(NAV)],
             aria_label="Pages",
             style={
                 "display": "flex",
-                "gap": "4px",
+                "flex_wrap": "wrap",
+                "gap": "4px 20px",
                 "justify_content": "flex-end",
                 "margin_left": "auto",
-                PHONE: {
-                    "display": "grid",
-                    "grid_template_columns": "minmax(0, 1fr) minmax(0, 1fr)",
-                    "margin_left": "0",
-                },
+                PHONE: {"display": "block", "margin_left": "0"},
             },
         ),
         direction={"initial": "column", "sm": "row"},
