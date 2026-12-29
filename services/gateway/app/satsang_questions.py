@@ -4,11 +4,10 @@ Shapes: contracts/chat/satsang.py (PR #206). Storage: app/db/satsang_questions.p
 Decisions: OPEN_QUESTIONS.md, "a listener's question to the speaker", D1 to D8.
 
 **The job** is the message pipeline's stages (transcribe -> pivot -> moderate -> render) for one
-question. It calls the pipeline's own helpers (`pipeline._ai`, `_asr_language_fallback`,
-`_translate_notice`, ...) and does not change `app/pipeline.py`: nothing about how a MESSAGE is
-processed moves. What it cannot share are the three stages that are inline in `_run_stages` and
-write to `messages`, so about fifty lines are repeated here; they can be extracted later, under the
-characterization test D2 asks for.
+question. It calls the pipeline's own helpers and does not change `app/pipeline.py`: nothing about
+how a MESSAGE is processed moves. The stages that are inline in `_run_stages` and write to
+`messages` are repeated once, without the writes, in `app/voice_stages.py`, which the pranams' job
+shares.
 
 - **Fail closed.** Only an ALLOW verdict queues a question. BLOCK, HOLD and NUDGE (the speaker's
   answer goes to a whole community), an empty or wrong-script transcript, a translation of nothing,
@@ -42,10 +41,8 @@ import uuid
 
 import sqlalchemy as sa
 from contracts.ai.language import LanguageCode
-from contracts.ai.moderation import ModerationAction, ModerationRequest
-from contracts.ai.pivot import PivotRequest
+from contracts.ai.moderation import ModerationAction
 from contracts.ai.render import RenderRequest
-from contracts.ai.transcribe import TranscribeRequest
 from contracts.chat.common import AudioFormat
 from contracts.chat.satsang import (
     AskerQuestionStatus,
@@ -63,8 +60,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import pipeline
-from app.ai_audio import UnsupportedAudioFormatError, ai_audio_ref
+from app import pipeline, voice_stages
 from app.ai_client import AiCallError
 from app.auth import get_current_user
 from app.config import get_settings
@@ -95,12 +91,10 @@ from app.db.satsang_questions import (
     save_transcript,
     withdraw_question,
 )
-from app.jobs import PermanentJobError
 from app.media import _CONTENT_TYPE_BY_FORMAT
 from app.media_storage import get_media_storage
 from app.models import User
 from app.satsang import _PRIVILEGED, _row_or_none, _signed_user
-from app.script_check import script_name, script_share
 
 logger = logging.getLogger(__name__)
 
@@ -203,7 +197,6 @@ def _asker_language(asker: DbUser) -> str | None:
 
 
 def _run_stages(session: Session, client, question_id: uuid.UUID, satsang: SatsangSession) -> None:
-    settings = get_settings()
     question = get_question(session, question_id)
     asker = session.get(DbUser, question.asker_id)
 
@@ -223,39 +216,14 @@ def _run_stages(session: Session, client, question_id: uuid.UUID, satsang: Satsa
             if media is None:
                 _settle(session, question_id, "The recording is no longer stored.", fail_question)
                 return
-            try:
-                audio = ai_audio_ref(
-                    media,
-                    mount_root=settings.AI_AUDIO_MOUNT_ROOT,
-                    webm_as_ogg_opus=settings.AI_ACCEPT_WEBM_AS_OGG_OPUS,
-                )
-            except UnsupportedAudioFormatError as exc:
-                raise PermanentJobError(str(exc)) from exc
-            # The hint is what the asker DECLARED, never their stored language (what they want to
-            # RECEIVE): forcing it would push a Hindi question through a Telugu decoder.
-            declared = pipeline._primary_subtag(question.source_language)
-            hint = LanguageCode(declared) if declared in pipeline.SUPPORTED_LANGUAGES else None
-            try:
-                transcribed = pipeline._ai(
-                    session, client.transcribe, TranscribeRequest(audio=audio, language_hint=hint)
-                )
-            except AiCallError as exc:
-                fallback = pipeline._asr_language_fallback(exc, hint, asker)
-                if fallback is None:
-                    pipeline._fail_or_retry(exc)
-                logger.warning(
-                    "question %s: the ASR could not place the language; retrying once with %s",
-                    question_id,
-                    fallback.value,
-                )
-                try:
-                    transcribed = pipeline._ai(
-                        session,
-                        client.transcribe,
-                        TranscribeRequest(audio=audio, language_hint=fallback),
-                    )
-                except AiCallError as second:
-                    pipeline._fail_or_retry(second)
+            transcribed = voice_stages.transcribe(
+                session,
+                client,
+                media,
+                declared_language=question.source_language,
+                speaker=asker,
+                subject=f"question {question_id}",
+            )
             transcript = transcribed.text.strip()
             if not transcript:
                 _settle(
@@ -295,15 +263,7 @@ def _run_stages(session: Session, client, question_id: uuid.UUID, satsang: Satsa
 
         # -- 3. pivot ---------------------------------------------------------------------------
         if question.pivot_text_en is None:
-            try:
-                pivoted = pipeline._ai(
-                    session,
-                    client.pivot,
-                    PivotRequest(text=source_text, source_language=LanguageCode(source_language)),
-                )
-            except AiCallError as exc:
-                pipeline._fail_or_retry(exc)
-            pivot_text = pivoted.pivot_text.strip()
+            pivot_text = voice_stages.pivot(session, client, source_text, source_language)
             if not pivot_text:
                 _settle(session, question_id, "The question translated to nothing.", hold_question)
                 return
@@ -313,12 +273,7 @@ def _run_stages(session: Session, client, question_id: uuid.UUID, satsang: Satsa
             session.refresh(question)
 
         # -- 4. moderate: the verdict is stored BEFORE it is applied -----------------------------
-        try:
-            decision = pipeline._ai(
-                session, client.moderate, ModerationRequest(text=question.pivot_text_en)
-            )
-        except AiCallError as exc:
-            pipeline._fail_or_retry(exc)
+        decision = voice_stages.moderate(session, client, question.pivot_text_en)
         notice, notice_language = None, None
         if decision.action is not ModerationAction.ALLOW and decision.nudge_text:
             notice, notice_language = pipeline._translate_notice(session, client, decision, asker)
@@ -350,20 +305,10 @@ def _run_stages(session: Session, client, question_id: uuid.UUID, satsang: Satsa
 def _hold_if_wrong_script(session: Session, question: Question) -> bool:
     """The message pipeline's script guard, with the same setting and threshold: a transcript that
     is mostly not in its language's script goes unread, with the transcript KEPT. True when held."""
-    settings = get_settings()
-    if not settings.PIPELINE_SCRIPT_CHECK_ENABLED:
+    reason = voice_stages.wrong_script_reason(question.text or "", question.source_language or "")
+    if reason is None:
         return False
-    language = question.source_language or ""
-    share = script_share(question.text or "", language)
-    if share is None or share >= settings.PIPELINE_SCRIPT_MIN_SHARE:
-        return False
-    _settle(
-        session,
-        question.id,
-        f"The transcript is not written in the script of its language ({language}): only "
-        f"{round(100 * share)}% of its letters are {script_name(language)}.",
-        hold_question,
-    )
+    _settle(session, question.id, reason, hold_question)
     return True
 
 
