@@ -55,7 +55,7 @@ def test_the_english_wording_makes_the_proposals_promise_in_plain_words() -> Non
     assert "computer program checks every message" in text  # screened by a program
     assert "moderators" in text  # a person may read it
     assert "private or medical" in text  # do not share
-    assert "my data" in text  # how to see or delete it
+    assert "ask a person at the organisation" in text  # seeing and deleting, until My data opens
     assert 60 <= len(CONSENT_TEXT_EN.split()) <= 120  # quick to hear
 
 
