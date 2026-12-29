@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS notices (
     level INTEGER NOT NULL, rule TEXT NOT NULL, started REAL NOT NULL, severity TEXT NOT NULL,
     title TEXT NOT NULL, message TEXT NOT NULL, advice TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deliveries (channel TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sends (
+    at REAL NOT NULL, channel TEXT NOT NULL, notice_id INTEGER NOT NULL, ok INTEGER NOT NULL,
+    error TEXT NOT NULL
+);
 """
 
 # What the monitor itself says about an incident.
@@ -204,6 +209,7 @@ class Store:
             db.execute("DELETE FROM incidents WHERE ended < ?", (keep_since,))
             db.execute("DELETE FROM changes WHERE at < ?", (keep_since,))
             db.execute("DELETE FROM notices WHERE at < ?", (keep_since,))
+            db.execute("DELETE FROM sends WHERE at < ?", (keep_since,))
             db.execute(
                 "DELETE FROM alert_state WHERE NOT EXISTS (SELECT 1 FROM incidents i "
                 "WHERE i.rule = alert_state.rule AND i.started = alert_state.started)"
@@ -227,6 +233,30 @@ class Store:
     def changes(self, limit: int = 30) -> list[dict]:
         """When the overall status changed, newest first."""
         return self._rows("SELECT at, status FROM changes ORDER BY rowid DESC LIMIT ?", limit)
+
+    def cursor(self, channel: str) -> int | None:
+        """The last notice this channel is done with."""
+        rows = self._rows("SELECT last_id FROM deliveries WHERE channel = ?", channel)
+        return rows[0]["last_id"] if rows else None
+
+    def set_cursor(self, channel: str, last_id: int) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute("INSERT OR REPLACE INTO deliveries VALUES (?, ?)", (channel, last_id))
+
+    def latest_notice(self) -> int:
+        return self._rows("SELECT COALESCE(MAX(id), 0) AS id FROM notices")[0]["id"]
+
+    def log_send(self, at: float, channel: str, notice_id: int, error: str) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute(
+                "INSERT INTO sends VALUES (?, ?, ?, ?, ?)",
+                (at, channel, notice_id, not error, error),
+            )
+
+    def sends(self, limit: int = 100, channel: str | None = None) -> list[dict]:
+        """Every attempt, newest first."""
+        query = "SELECT * FROM sends WHERE ? IS NULL OR channel = ? ORDER BY rowid DESC LIMIT ?"
+        return self._rows(query, channel, channel, limit)
 
     def save_snapshot(self, snapshot: dict) -> None:
         with closing(self._connect()) as db, db:

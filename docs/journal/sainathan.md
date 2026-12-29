@@ -1061,3 +1061,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 408 console tests and ruff; one run of the real monitor process against a stand-in gateway, with timings shortened to seconds: one alert acknowledged, one left to escalate, both resolved. Flapping and snooze are covered by tests only. Not run against a real gateway or in a container.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console H2: alert channels (M4)
+
+**Asked for:** Step 12 of the Admin Console plan only: SMTP, webhook and an Uptime-Kuma receiver.
+
+**Produced:** the monitor sends each notice by email and webhook, retries what fails, and raises an alert when a channel keeps failing. It receives Kuma's webhook and treats each Kuma monitor like its own checks. New commands: `test`, `forget`.
+
+**Corrected:**
+
+**Decided differently:** one list of email recipients for every escalation level until the contacts list exists. A Kuma "down" is always critical. No quiet hours yet. News more than a day old is not sent, and that is recorded.
+
+**Verified by:** 456 console tests and ruff; one run of the real monitor process with a stand-in mail server, a stand-in webhook and Kuma-shaped messages. Not tried with a real mail server, a real Uptime-Kuma, TLS on the wire, or in a container.
+
+**Where it ran:** local

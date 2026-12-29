@@ -2,6 +2,8 @@
 
 `python -m alerting alerts` lists the open alerts; `ack RULE --by NAME` and
 `snooze RULE --by NAME --minutes 60` answer one. The running monitor picks that up.
+`test` sends a test alert by every channel; `forget kuma:N` drops a monitor that was
+deleted in Uptime-Kuma.
 """
 
 from __future__ import annotations
@@ -9,6 +11,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -16,9 +19,11 @@ from pathlib import Path
 
 import httpx
 
-from alerting import probes
+from alerting import kuma, probes
 from alerting.actions import Actions
+from alerting.channels import Sender, channels_from_env, send_test
 from alerting.monitor import Monitor, run
+from alerting.rules import NO_CHANNEL, Condition
 from alerting.store import Store
 
 
@@ -54,7 +59,42 @@ def settings_from_env(env: Mapping[str, str]) -> Settings:
     )
 
 
-def build(settings: Settings, client: httpx.Client) -> Monitor:
+def kuma_settings(env: Mapping[str, str]) -> tuple[str, str, int] | None:
+    """Token, address and port for the Uptime-Kuma receiver; None without a token."""
+    token = env.get("MONITOR_KUMA_TOKEN", "").strip()
+    if path := env.get("MONITOR_KUMA_TOKEN_FILE", "").strip():
+        try:
+            token = Path(path).read_text(encoding="utf-8").strip()
+        except OSError as error:
+            raise ValueError("MONITOR_KUMA_TOKEN_FILE cannot be read") from error
+    if not token:
+        return None
+    if len(token) < kuma.MIN_TOKEN:
+        raise ValueError(f"MONITOR_KUMA_TOKEN must be {kuma.MIN_TOKEN} characters or more")
+    address = env.get("MONITOR_KUMA_LISTEN", "").strip() or "127.0.0.1:8790"
+    host, _, port = address.rpartition(":")
+    if not host or not port.isdigit():
+        raise ValueError("MONITOR_KUMA_LISTEN must look like 127.0.0.1:8790")
+    return token, host, int(port)
+
+
+def _channel_settings(problems: list[str]):
+    """Settings that cannot work are an alert, not only a line in a log."""
+    base = {"rule": "channel_settings", "check": "channel_settings", "title": "Alert sending"}
+    if problems:
+        condition = Condition(
+            **base,
+            status="firing",
+            severity="warning",
+            message=f"Some alerts cannot be sent or received: {'; '.join(problems)}.",
+            advice="Correct the monitor's settings and restart it.",
+        )
+    else:
+        condition = Condition(**base, status="ok", message="The settings can be used.")
+    return lambda now: [condition]
+
+
+def build(settings: Settings, client: httpx.Client, env: Mapping[str, str]) -> Monitor:
     checks = [
         probes.health(client, "gateway", f"{settings.gateway_url}/health"),
         probes.health(client, "gateway_ready", f"{settings.gateway_url}/health/ready"),
@@ -67,19 +107,38 @@ def build(settings: Settings, client: httpx.Client) -> Monitor:
     ]
     if settings.tls:
         checks.append(probes.certificate(*settings.tls))
+    store = Store(settings.state_dir / "monitor.db")
+    channels, problems = channels_from_env(env)
+    try:
+        kuma_settings(env)
+    except ValueError as error:
+        problems.append(str(error))
     return Monitor(
-        Store(settings.state_dir / "monitor.db"),
+        store,
         checks,
         interval=settings.interval,
         services=tuple(name for name, _ in settings.ai_services),
         rules_path=settings.state_dir / "rules.json",
         certificate=settings.tls is not None,
         actions=Actions(settings.state_dir / "actions.db"),
+        sources=[
+            kuma.KumaState(settings.state_dir / "kuma.db").conditions,
+            _channel_settings(problems),
+        ],
+        sender=Sender(store, channels) if channels else None,
+        unavailable=() if channels or problems else (NO_CHANNEL,),
     )
 
 
 def command(state_dir: Path, do: str, rule: str | None, by: str, minutes: int, now: float) -> int:
-    """List the open alerts, or answer one. Returns the exit code."""
+    """List the open alerts, answer one, or forget a Kuma monitor. Returns the exit code."""
+    if do == "forget":
+        number = (rule or "").removeprefix("kuma:")
+        if number == rule or not kuma.KumaState(state_dir / "kuma.db").forget(number):
+            print(f"There is no Uptime-Kuma monitor called {rule}.")
+            return 1
+        print(f"Forgotten: {rule}. Its alert closes at the next round.")
+        return 0
     path = state_dir / "monitor.db"
     if not path.exists():
         print(f"There is no monitor state in {state_dir}.")
@@ -109,9 +168,24 @@ def command(state_dir: Path, do: str, rule: str | None, by: str, minutes: int, n
     return 0
 
 
+def start_receiver(settings: Settings, env: Mapping[str, str]):
+    """Listen for Uptime-Kuma, if a token is set. A port in use must not stop the watching."""
+    try:
+        found = kuma_settings(env)
+        if found is None:
+            return None
+        token, host, port = found
+        server = kuma.serve(kuma.KumaState(settings.state_dir / "kuma.db"), token, host, port)
+    except (OSError, ValueError) as error:
+        logging.getLogger("alerting").error("not listening for Uptime-Kuma: %s", error)
+        return None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m alerting", description=__doc__)
-    parser.add_argument("do", nargs="?", choices=["alerts", "ack", "snooze"])
+    parser.add_argument("do", nargs="?", choices=["alerts", "ack", "snooze", "test", "forget"])
     parser.add_argument("rule", nargs="?", help="which alert, as `alerts` names it")
     parser.add_argument("--by", default="", help="your name, kept with the answer")
     parser.add_argument("--minutes", type=int, default=60, help="how long to snooze")
@@ -119,13 +193,24 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
     settings = settings_from_env(os.environ)
+    if args.do == "test":
+        channels, problems = channels_from_env(os.environ)
+        for problem in problems:
+            print(problem)
+        store = Store(settings.state_dir / "monitor.db")
+        raise SystemExit(send_test(store, channels, time.time()) or bool(problems))
     if args.do:
         raise SystemExit(
             command(settings.state_dir, args.do, args.rule, args.by, args.minutes, time.time())
         )
     with httpx.Client(trust_env=False) as client:
-        monitor = build(settings, client)
-        run(monitor, ticks=args.ticks)
+        monitor = build(settings, client, os.environ)
+        receiver = start_receiver(settings, os.environ)
+        try:
+            run(monitor, ticks=args.ticks)
+        finally:
+            if receiver:
+                receiver.shutdown()
         snapshot = monitor.store.snapshot()
     print(f"Status: {snapshot['status']}")
     for c in snapshot["conditions"]:

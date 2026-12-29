@@ -157,13 +157,15 @@ def _history(check: str, kind: str, series: list[Sample], interval: float) -> st
     return f"Since {since}: lowest {low}, highest {high}."
 
 
+def _word(condition: dict) -> tuple[str, str]:
+    if condition["status"] == "firing":
+        return ("Act now", "red") if condition["severity"] == "critical" else ("Watch", "amber")
+    return ("Good", "green") if condition["status"] == "ok" else ("Not known", "no_data")
+
+
 def _tile(condition: dict, rule: dict, series: list[Sample], now: float, interval: float) -> Tile:
     check, kind, status = condition["check"], rule["kind"], condition["status"]
-    if status == "firing":
-        critical = condition["severity"] == "critical"
-        word, color = ("Act now", "red") if critical else ("Watch", "amber")
-    else:
-        word, color = ("Good", "green") if status == "ok" else ("Not known", "no_data")
+    word, color = _word(condition)
 
     values = [s.value for s in series if s.value is not None]
     # A certificate's limit depends on its lifetime, so no single line would be true.
@@ -198,10 +200,10 @@ def _tiles(snapshot: dict, series: dict[str, list[Sample]], now: float) -> list[
     tiles = []
     for condition in snapshot["conditions"]:
         rule = rules.get(condition["rule"])
-        if rule is None:  # not a reading: the monitor's own trouble, such as a bad settings file
+        if rule is None:  # not a reading: Uptime-Kuma, the channels, a bad settings file
+            word, color = _word(condition)
             title, message = condition["title"], condition["message"]
-            amber = STATUS_COLOR["amber"]
-            tiles.append(Tile(title, "—", "Watch", amber, message, condition["advice"]))
+            tiles.append(Tile(title, "—", word, STATUS_COLOR[color], message, condition["advice"]))
             continue
         readings = series.get(condition["check"], [])
         tiles.append(_tile(condition, rule, readings, now, snapshot["interval"]))

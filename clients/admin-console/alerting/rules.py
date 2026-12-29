@@ -65,6 +65,10 @@ NOT_MEASURED = [
     {"name": "Version deployed", "needs": "a version endpoint on the gateway"},
 ]
 
+NO_CHANNEL = {
+    "name": "Alerts sent by email or webhook",
+    "needs": "MONITOR_SMTP_HOST or MONITOR_WEBHOOK_URL to be set",
+}
 NO_CERTIFICATE = {"name": "Security certificate expiry", "needs": "MONITOR_TLS to be set"}
 
 
