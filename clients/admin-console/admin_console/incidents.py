@@ -320,6 +320,7 @@ def _wrong(row: rx.Var) -> rx.Component:
         rx.heading(row.title, size="5", as_="h3"),
         rx.text(row.message),
         _muted("Since ", row.started, " (", row.duration, ")."),
+        rx.cond(row.note != "", _muted(row.note)),
         rx.cond(row.advice != "", rx.text("What to do: ", row.advice, weight="bold")),
     )
 

@@ -9,8 +9,10 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import closing
+from dataclasses import asdict, replace
 from pathlib import Path
 
+from alerting.lifecycle import FLAPPING, SETTLING, Answer, State, Timing, step
 from alerting.rules import Sample
 
 _SCHEMA = """
@@ -25,11 +27,50 @@ CREATE TABLE IF NOT EXISTS incidents (
     advice TEXT NOT NULL, started REAL NOT NULL, ended REAL, note TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS changes (at REAL NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS alert_state (
+    rule TEXT NOT NULL, started REAL NOT NULL, body TEXT NOT NULL, PRIMARY KEY (rule, started)
+);
+CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, kind TEXT NOT NULL,
+    level INTEGER NOT NULL, rule TEXT NOT NULL, started REAL NOT NULL, severity TEXT NOT NULL,
+    title TEXT NOT NULL, message TEXT NOT NULL, advice TEXT NOT NULL
+);
 """
 
 # What the monitor itself says about an incident.
 NOT_RUNNING = "The monitor was not running for part of this time."
 SWITCHED_OFF = "The rule was switched off."
+WORKING_AGAIN = "This is fine again."
+
+
+def _state(db: sqlite3.Connection, row: sqlite3.Row) -> State:
+    key = (row["rule"], row["started"])
+    found = db.execute("SELECT body FROM alert_state WHERE rule = ? AND started = ?", key)
+    body = found.fetchone()
+    if body is None:  # an incident from before alerts were followed
+        return State(severity=row["severity"], worse_at=row["started"])
+    values = json.loads(body["body"])
+    values["returns"] = tuple(values["returns"])
+    return State(**values)
+
+
+def _notice(db: sqlite3.Connection, row: sqlite3.Row, state: State, kind: str, at: float) -> None:
+    over = kind == "resolved"
+    db.execute(
+        "INSERT INTO notices (at, kind, level, rule, started, severity, title, message, advice) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            at,
+            kind,
+            state.level,
+            row["rule"],
+            row["started"],
+            state.severity,
+            row["title"],
+            WORKING_AGAIN if over else row["message"],
+            "" if over else row["advice"],
+        ),
+    )
 
 
 class Store:
@@ -69,53 +110,108 @@ class Store:
         with closing(self._connect()) as db, db:
             db.execute("DELETE FROM samples WHERE at < ?", (before,))
 
-    def record(self, snapshot: dict, *, gap: float, keep_since: float) -> None:
-        """Keep what changed since the last round. An incident opens when a rule starts firing
-        and closes when it reads fine again; "unknown" closes nothing."""
+    def record(
+        self,
+        snapshot: dict,
+        *,
+        gap: float,
+        keep_since: float,
+        timing: Timing | None = None,
+        answers: dict[tuple[str, float], Answer] | None = None,
+    ) -> None:
+        """Move every alert on by one round: open, follow, close, and note what to tell.
+        One rule has one open alert; "unknown" closes nothing."""
+        timing, answers = timing or Timing(), answers or {}
         now, previous = snapshot["evaluated_at"], self.snapshot()
         with closing(self._connect()) as db, db:
             db.row_factory = sqlite3.Row
-            if previous and now - previous["evaluated_at"] > gap:
+            stopped = bool(previous) and now - previous["evaluated_at"] > gap
+            if stopped:
                 db.execute(
                     "INSERT INTO changes VALUES (?, 'not_watched')", (previous["evaluated_at"],)
                 )
-                db.execute("UPDATE incidents SET note = ? WHERE ended IS NULL", (NOT_RUNNING,))
             last = db.execute("SELECT status FROM changes ORDER BY rowid DESC LIMIT 1").fetchone()
             if last is None or last["status"] != snapshot["status"]:
                 db.execute("INSERT INTO changes VALUES (?, ?)", (now, snapshot["status"]))
 
-            still_open = {
-                row["rule"]: row
-                for row in db.execute("SELECT rowid, * FROM incidents WHERE ended IS NULL")
-            }
+            query = "SELECT rowid AS id, * FROM incidents WHERE ended IS NULL"
+            still_open = {row["rule"]: row for row in db.execute(query)}
             for c in snapshot["conditions"]:
-                found = still_open.pop(c["rule"], None)
-                if c["status"] == "firing" and found is None:
+                row = still_open.pop(c["rule"], None)
+                if row is None:
+                    if c["status"] != "firing":
+                        continue
                     started = now if c["since"] is None else c["since"]
                     values = (c["rule"], c["title"], c["severity"], c["message"], c["advice"])
-                    db.execute(
+                    added = db.execute(
                         "INSERT INTO incidents (rule, title, severity, message, advice, started) "
                         "VALUES (?, ?, ?, ?, ?, ?)",
                         (*values, started),
                     )
-                elif c["status"] == "firing":
-                    worst = "critical" if found["severity"] == "critical" else c["severity"]
-                    db.execute(
-                        "UPDATE incidents SET severity = ?, message = ? WHERE rowid = ?",
-                        (worst, c["message"], found["rowid"]),
-                    )
-                elif c["status"] == "ok" and found is not None:
-                    db.execute(
-                        "UPDATE incidents SET ended = ? WHERE rowid = ?", (now, found["rowid"])
-                    )
+                    row = db.execute(
+                        "SELECT rowid AS id, * FROM incidents WHERE rowid = ?", (added.lastrowid,)
+                    ).fetchone()
+                    state = State(severity=c["severity"], worse_at=started)
+                else:
+                    state = _state(db, row)
+                if stopped:  # time nobody watched is not time it was fine
+                    state = replace(state, quiet_since=None)
+                row = dict(row)
+                if c["status"] == "firing":
+                    row["message"] = c["message"]
+                answer = answers.get((row["rule"], row["started"]), Answer())
+                state, kinds, ended = step(
+                    state,
+                    c["status"],
+                    c.get("breaching", False),
+                    c["severity"],
+                    answer,
+                    now,
+                    timing,
+                )
+                remarks = [
+                    NOT_RUNNING if stopped or NOT_RUNNING in row["note"] else "",
+                    FLAPPING if state.flapping else "",
+                    SETTLING if state.quiet_since is not None and ended is None else "",
+                ]
+                db.execute(
+                    "UPDATE incidents SET severity = ?, message = ?, note = ?, ended = ? "
+                    "WHERE rowid = ?",
+                    (
+                        state.severity,
+                        row["message"],
+                        " ".join(r for r in remarks if r),
+                        ended,
+                        row["id"],
+                    ),
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO alert_state VALUES (?, ?, ?)",
+                    (row["rule"], row["started"], json.dumps(asdict(state))),
+                )
+                for kind in kinds:
+                    _notice(db, row, state, kind, now)
+
             for rule, row in still_open.items():  # no condition for it at all any more
                 note = row["note"] if rule == "rules_file" else SWITCHED_OFF
                 db.execute(
                     "UPDATE incidents SET ended = ?, note = ? WHERE rowid = ?",
-                    (now, note, row["rowid"]),
+                    (now, note, row["id"]),
                 )
+                state = _state(db, row)
+                if state.told and not state.snoozed:
+                    _notice(db, row, state, "resolved", now)
             db.execute("DELETE FROM incidents WHERE ended < ?", (keep_since,))
             db.execute("DELETE FROM changes WHERE at < ?", (keep_since,))
+            db.execute("DELETE FROM notices WHERE at < ?", (keep_since,))
+            db.execute(
+                "DELETE FROM alert_state WHERE NOT EXISTS (SELECT 1 FROM incidents i "
+                "WHERE i.rule = alert_state.rule AND i.started = alert_state.started)"
+            )
+
+    def notices(self, after: int = 0) -> list[dict]:
+        """What there is to tell, oldest first. A sender remembers the last id it sent."""
+        return self._rows("SELECT * FROM notices WHERE id > ? ORDER BY id", after)
 
     def _rows(self, query: str, *values) -> list[dict]:
         with closing(self._connect()) as db:

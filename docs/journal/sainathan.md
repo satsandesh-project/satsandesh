@@ -1047,3 +1047,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 380 console tests and ruff; a browser look in sample mode at phone width, with one note added. Not tried against a real gateway, a live monitor in the browser, or a container.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console H1: alert lifecycle (M4)
+
+**Asked for:** Step 11 of the Admin Console plan only: de-duplicate, flap, resolve, acknowledge, snooze, escalate.
+
+**Produced:** the monitor follows each alert from opening to resolution and writes what should be told to an outbox. Acknowledge and snooze work from the command line.
+
+**Corrected:**
+
+**Decided differently:** the timings are my proposals. A reading that is bad but not yet bad often enough to fire no longer counts towards "fine again". Answers go in a separate append-only file, so the monitor's state file keeps one writer.
+
+**Verified by:** 408 console tests and ruff; one run of the real monitor process against a stand-in gateway, with timings shortened to seconds: one alert acknowledged, one left to escalate, both resolved. Flapping and snooze are covered by tests only. Not run against a real gateway or in a container.
+
+**Where it ran:** local

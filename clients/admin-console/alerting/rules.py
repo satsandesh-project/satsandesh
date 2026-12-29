@@ -11,6 +11,8 @@ import json
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from alerting.lifecycle import TIMING_KEY
+
 
 @dataclass(frozen=True)
 class Sample:
@@ -49,6 +51,7 @@ class Condition:
     since: float | None = None
     message: str = ""
     advice: str = ""
+    breaching: bool = False  # the latest reading is bad, but not often enough yet to fire
 
 
 # What the specification asks for and nothing can measure yet.
@@ -268,6 +271,7 @@ def load_rules(path: Path | str, defaults: list[Rule]) -> list[Rule]:
         raise ValueError(f"it is not valid JSON (line {error.lineno})") from error
     if not isinstance(changes, dict) or not all(isinstance(v, dict) for v in changes.values()):
         raise ValueError('it must look like {"rule name": {"setting": number}}')
+    changes.pop(TIMING_KEY, None)  # read by the alert lifecycle
     unknown = set(changes) - {rule.key for rule in defaults}
     if unknown:
         raise ValueError(f"there is no rule called {', '.join(sorted(unknown))}")
@@ -338,7 +342,7 @@ def _judge(rule: Rule, series: list[Sample], now: float, stale_after: float) -> 
         # Bad ever since we began looking: too early to call it either way.
         if bad and len(bad) == len(unbroken):
             return Condition(**base, status="unknown", value=latest.value, message="Checking.")
-        return Condition(**base, status="ok", value=latest.value)
+        return Condition(**base, status="ok", value=latest.value, breaching=bool(bad))
 
     severity = rule.severity
     if rule.kind != "down":
