@@ -933,3 +933,5 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-20, load test, sign-in:** `get_current_user` was `async` but queried the database, so with 50 requests at once the event loop blocked on a full pool and only /health was answered; it is a plain function now and commits to hand its connection back (600 of 600 settings requests then succeeded).
 
 **2026-12-28, audit log page:** `/audit` lists `admin_actions` with filters and a CSV export, tests written first; checked in a browser against the chat mock, not the real gateway; moderation, thought, exemplar and bhajan actions are not in that log, so the page says so.
+
+**2026-12-28, confirm step:** removing someone from a circle now shows who is affected, needs the word `remove` and can be undone; tried in a browser on sample data, which showed the first scroll-to-undo ran before the message was drawn and left it off screen; not run against the real gateway.
