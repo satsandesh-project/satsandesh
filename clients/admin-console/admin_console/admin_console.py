@@ -80,6 +80,22 @@ def set_source(source: QueueSource) -> None:
     _source = source
 
 
+def _fetch_false_hold_rate():
+    """The rate tile, or None if it could not be loaded."""
+    try:
+        return _source.false_hold_rate()
+    except SourceError:
+        return None
+
+
+def _fetch_for_refresh(seen: set[str]):
+    """Everything an automatic refresh asks the gateway for, so none of it is asked while
+    holding the state lock. The rate is asked for only when messages have come or gone."""
+    items = _source.fetch_queue().items
+    moved = {str(i.message_id) for i in items} != seen
+    return items, moved, _fetch_false_hold_rate() if moved else None
+
+
 @dataclasses.dataclass
 class Row:
     """Flattened queue item. Reflex state vars need plain serialisable
@@ -152,6 +168,7 @@ class State(rx.State):
     # Bumped by every load, so a slower automatic fetch cannot undo a newer one.
     _version: int = 0
     _fetching: bool = False
+    _seen: set[str] = set()  # the ids in the last fetch
 
     def _say(self, message: str, *, error: bool) -> None:
         """Add to the banner rather than replace it. A decision that went
@@ -176,6 +193,7 @@ class State(rx.State):
             return
         self.stale = self.changed = ""
         self.rows = [_to_row(i) for i in items]
+        self._seen = {r.message_id for r in self.rows}
         self._load_false_hold_rate()
         if self.selected_id and all(r.message_id != self.selected_id for r in self.rows):
             self.selected_id = ""
@@ -188,19 +206,22 @@ class State(rx.State):
             if self._fetching:
                 return
             self._fetching = True
-            version = self._version
+            version, seen = self._version, set(self._seen)
         try:
+            items, moved, tile, error = None, False, None, ""
             try:
-                items, error = (await asyncio.to_thread(_source.fetch_queue)).items, ""
+                items, moved, tile = await asyncio.to_thread(_fetch_for_refresh, seen)
             except SourceError as exc:
-                items, error = None, str(exc)
+                error = str(exc)
             async with self:
-                self._apply_auto(version, items, error)
+                self._apply_auto(version, items, error, moved, tile)
         finally:
             async with self:
                 self._fetching = False
 
-    def _apply_auto(self, version: int, items: list | None, error: str) -> None:
+    def _apply_auto(
+        self, version: int, items: list | None, error: str, moved: bool = False, tile=None
+    ) -> None:
         """Take in an automatic fetch without changing the message being read."""
         if version != self._version:
             return
@@ -209,6 +230,7 @@ class State(rx.State):
             return
         self.stale = ""
         rows = [_to_row(i) for i in items]
+        self._seen = {r.message_id for r in rows}
         shown = self._selected_row
         if shown is not None:
             fresh = next((r for r in rows if r.message_id == shown.message_id), None)
@@ -224,15 +246,15 @@ class State(rx.State):
                 )
             else:
                 self.changed = ""
-        moved = {r.message_id for r in rows} != {r.message_id for r in self.rows}
         self.rows = rows
         if moved:
-            self._load_false_hold_rate()
+            self._show_false_hold_rate(tile)
 
     def _load_false_hold_rate(self) -> None:
-        try:
-            tile = _source.false_hold_rate()
-        except SourceError:
+        self._show_false_hold_rate(_fetch_false_hold_rate())
+
+    def _show_false_hold_rate(self, tile) -> None:
+        if tile is None:
             self.false_hold, self.false_hold_detail = "—", "Could not load this figure."
             return
         if tile.rate is None:

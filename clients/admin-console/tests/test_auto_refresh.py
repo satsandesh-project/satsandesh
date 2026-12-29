@@ -107,3 +107,27 @@ def test_a_fetch_overtaken_by_a_decision_is_thrown_away() -> None:
 def test_the_queue_page_has_the_timer() -> None:
     page = str(console.index())
     assert str(console.REFRESH_MS) in page
+
+
+def test_the_rate_is_fetched_with_the_queue_only_when_messages_come_or_go() -> None:
+    state, source = _loaded()
+
+    _, moved, tile = console._fetch_for_refresh(state._seen)
+    assert (moved, tile) == (False, None)
+
+    _decide_elsewhere(source, state.rows[0].message_id)
+    _, moved, tile = console._fetch_for_refresh(state._seen)
+    assert moved
+    assert tile is not None
+
+
+def test_applying_a_refresh_asks_the_gateway_nothing() -> None:
+    """It runs holding the state lock, where a slow request would delay a tap."""
+    state, source = _loaded()
+    _decide_elsewhere(source, state.rows[0].message_id)
+    items, moved, tile = console._fetch_for_refresh(state._seen)
+    console.set_source(None)  # any request from here on would raise
+
+    state._apply_auto(state._version, items, "", moved, tile)
+
+    assert len(state.rows) == len(items)
