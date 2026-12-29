@@ -14,6 +14,8 @@
       "my_pranam": {
         "contract_version": "0.35.0",
         "id": "6c1d0e3f-4a52-4b7c-8d9e-0f2a3b4c5d6e",
+        "notice_language": null,
+        "notice_text": null,
         "sent_at": "2026-12-29T09:00:00Z",
         "state": "being_checked"
       },

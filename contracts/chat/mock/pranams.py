@@ -30,6 +30,7 @@ from contracts.chat.pranams import (
     MAX_PRANAMS_PER_DAY,
     TILES_PER_PAGE,
     MyPranam,
+    MyPranamState,
     PranamAdvice,
     PranamAnnouncement,
     PranamAnnouncementList,
@@ -144,8 +145,28 @@ def _latest_of(key: object, user_id: str) -> dict | None:
     return rows[-1] if rows else None
 
 
+#: The gateway's sentences (app/pranams.py). Machine-written, not read by a native speaker.
+_NOT_PUT_UP = {
+    "en": "Your pranam was not put on the wall. You may send another.",
+    "hi": "आपका प्रणाम दीवार पर नहीं लगाया गया। आप दूसरा भेज सकते हैं।",
+    "te": "మీ ప్రణామం గోడపై పెట్టబడలేదు. మీరు మరొకటి పంపవచ్చు.",
+}
+
+
 def _my_view(row: dict) -> MyPranam:
-    return MyPranam(id=row["id"], state=my_state_of(row["status"]), sent_at=row["sent_at"])
+    state = my_state_of(row["status"])
+    notice, language = None, None
+    if state is MyPranamState.NOT_PUT_ON_THE_WALL:
+        language = _language(row["author"])
+        language = language if language in _NOT_PUT_UP else "en"
+        notice = _NOT_PUT_UP[language]
+    return MyPranam(
+        id=row["id"],
+        state=state,
+        sent_at=row["sent_at"],
+        notice_text=notice,
+        notice_language=language,
+    )
 
 
 def _card(key: object, copies: list[MessageOut], user_id: str) -> PranamAnnouncement:
@@ -354,8 +375,6 @@ def withdraw(pranam_id: str, x_mock_user_id: str = Header(default="mock-user-1")
     row = _pranams.get(pranam_id)
     if row is None or row["author"] != x_mock_user_id:
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
-    if row["status"] in (PranamStatus.DECLINED, PranamStatus.REMOVED):
-        raise HTTPException(status_code=409, detail="this pranam was not put on the wall")
     row["status"] = PranamStatus.WITHDRAWN
     return _my_view(row)
 
@@ -422,7 +441,10 @@ def review_list(
 
 @router.get("/review/{pranam_id}/audio")
 def review_audio(pranam_id: str, _moderator_id: str = Depends(_moderator)) -> Response:
-    return _audio(_row(pranam_id))
+    row = _row(pranam_id)
+    if row["status"] is PranamStatus.WITHDRAWN:
+        raise HTTPException(status_code=404, detail=_NOT_FOUND)
+    return _audio(row)
 
 
 @router.post("/{pranam_id}/approve", response_model=PranamReviewItem)
