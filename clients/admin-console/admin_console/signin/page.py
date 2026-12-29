@@ -63,7 +63,8 @@ class SignInState(rx.State):
             return
         user_id = self.ids[self.labels.index(self.chosen)]
         try:
-            token = await asyncio.to_thread(store().open, user_id, passphrase)
+            code = str(form.get("code_from_app") or "")
+            token = await asyncio.to_thread(store().sign_in, user_id, passphrase, code)
             person = await asyncio.to_thread(gateway.whoami, _gateway_url(), token)
         except (vault.VaultError, gateway.SignInError) as exc:
             log.warning("console sign-in failed for user %s", user_id)
@@ -153,7 +154,7 @@ _BEAT = (
 )
 
 
-def _submit(text: str) -> rx.Component:
+def submit_button(text: str) -> rx.Component:
     return rx.button(
         text,
         type="submit",
@@ -170,7 +171,7 @@ def _submit(text: str) -> rx.Component:
     )
 
 
-def _secret(name: str, text: str, **extra) -> rx.Component:
+def secret_field(name: str, text: str, **extra) -> rx.Component:
     return rx.el.label(
         rx.text(text, style={"font_weight": "700", "margin_bottom": "6px"}),
         rx.input(name=name, type="password", required=True, style=ui.FIELD_STYLE, **extra),
@@ -190,10 +191,10 @@ def _reauth_panel() -> rx.Component:
                     style={"margin": "8px 0 14px"},
                 ),
                 rx.form(
-                    _secret("passphrase", "Your passphrase", auto_focus=True),
+                    secret_field("passphrase", "Your passphrase", auto_focus=True),
                     rx.cond(ReauthState.problem != "", rx.text(ReauthState.problem, role="alert")),
                     rx.flex(
-                        _submit("Confirm it is me"),
+                        submit_button("Confirm it is me"),
                         ui.big_button("Cancel", ReauthState.cancel, primary=False, type="button"),
                         gap="3",
                         wrap="wrap",
@@ -227,6 +228,16 @@ def session_bar() -> rx.Component:
     return rx.box(
         rx.flex(
             rx.text("Signed in as ", SessionState.who),
+            rx.link(
+                "My sign-in",
+                href="/security",
+                style={
+                    "color": ui.COLOR["green"],
+                    "min_height": "44px",
+                    "line_height": "44px",
+                    "white_space": "nowrap",
+                },
+            ),
             rx.button(
                 "Sign out",
                 on_click=SessionState.sign_out,
@@ -240,8 +251,8 @@ def session_bar() -> rx.Component:
             ),
             justify="end",
             align="center",
-            gap="4",
-            style={"padding": "4px 16px"},
+            wrap="wrap",
+            style={"padding": "4px 16px", "column_gap": "20px"},
         ),
         rx.el.button(
             id="session-heartbeat",
@@ -278,8 +289,18 @@ def sign_in_page() -> rx.Component:
         rx.form(
             ui.label("Your name"),
             _names(),
-            rx.box(_secret("passphrase", "Your passphrase"), style={"margin_top": "14px"}),
-            _submit("Sign in"),
+            rx.box(secret_field("passphrase", "Your passphrase"), style={"margin_top": "14px"}),
+            rx.el.label(
+                ui.label("Code from your phone app (only if you turned it on)"),
+                rx.input(
+                    name="code_from_app",
+                    auto_complete=False,
+                    input_mode="numeric",
+                    style=ui.FIELD_STYLE,
+                ),
+                style={"display": "block", "margin_bottom": "14px"},
+            ),
+            submit_button("Sign in"),
             on_submit=SignInState.sign_in,
         ),
     )
@@ -291,10 +312,12 @@ def sign_in_page() -> rx.Component:
             style={"margin": "8px 0 14px"},
         ),
         rx.form(
-            _secret("code", "Sign-in code or link"),
-            _secret("new_passphrase", f"New passphrase (at least {vault.MIN_PASSPHRASE} letters)"),
-            _secret("repeat_passphrase", "The same passphrase again"),
-            _submit("Set up and sign in"),
+            secret_field("code", "Sign-in code or link"),
+            secret_field(
+                "new_passphrase", f"New passphrase (at least {vault.MIN_PASSPHRASE} letters)"
+            ),
+            secret_field("repeat_passphrase", "The same passphrase again"),
+            submit_button("Set up and sign in"),
             on_submit=SignInState.enrol,
         ),
     )

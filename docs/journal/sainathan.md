@@ -949,3 +949,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** console tests (237 passed), ruff, pip-audit on the new pin, and a browser run against a real local gateway: set up, sign in, wrong passphrase, sign out, re-confirm after five minutes, idle expiry. Running it found two faults the first tests missed: the sign-in page stopped the console starting, and the guard let signed-out events reach the review queue. Not verified: the container image, a moderator account in the browser, bhajan upload while signed in.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console A4: optional authenticator-app code (M4)
+
+**Asked for:** Step 4 of the Admin Console plan only: an optional TOTP second factor, after A3.
+
+**Produced:** `signin/totp.py`, the secret sealed in the same vault as the token, a code field at sign-in, a "My sign-in" page to turn it on (QR or typed key) and off; 14 new tests including the RFC 6238 examples. No new dependency and no gateway change.
+
+**Corrected:**
+
+**Decided differently:** wrote the 30-second code from the standard library, checked against the RFC, instead of adding pyotp. No recovery codes: an admin's new sign-in code is the way back. Asking again before dangerous actions still wants the passphrase only. Built in its own worktree on a copy of the uncommitted A3 files.
+
+**Verified by:** console tests (251 passed), ruff, and a browser run against a real local gateway: wrong code refused, turned on, sign-in refused without a code and accepted with it, turned off, phone width. Codes were computed by the console's own function, so not tried with a phone app or by scanning the QR.
+
+**Where it ran:** local
