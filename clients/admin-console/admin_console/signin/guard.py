@@ -35,6 +35,8 @@ DANGEROUS = {
     ("MembersState", "show_claim"),  # a sign-in code is the keys to that account
     ("AnnounceState", "send"),
     ("ExamplesState", "switch_off"),
+    ("BulkState", "apply"),  # many people's circles at once
+    ("BulkState", "undo"),
     ("ImportState", "confirm"),  # many accounts at once, and none can be removed
     ("ContactsState", "save"),  # who hears that something is wrong
     ("ContactsState", "confirm_remove"),
@@ -45,6 +47,7 @@ _MODULES = {
     "MembersState": "admin_console.org.members",
     "AnnounceState": "admin_console.org.announce",
     "ExamplesState": "admin_console.exemplars",
+    "BulkState": "admin_console.org.bulk",
     "ImportState": "admin_console.org.imports",
     "ContactsState": "admin_console.people",
 }

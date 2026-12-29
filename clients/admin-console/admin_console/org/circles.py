@@ -24,6 +24,7 @@ from contracts.chat.admin_org import AdminCircleCreate
 from contracts.chat.circles import CircleKind, MembershipRole
 
 CIRCLES_ROUTE = "/circles"
+BULK_ROUTE = "/circles/bulk"
 MEMBER_ROLES = [role.value for role in MembershipRole]
 REMOVE_WORD = "remove"
 KIND_WORDS = {
@@ -553,6 +554,11 @@ def circles_page() -> rx.Component:
                 ),
                 rx.fragment(),
             ),
+        ),
+        rx.link(
+            "Change many people at once, or merge circles",
+            href=BULK_ROUTE,
+            style={"color": COLOR["green"], "display": "inline-block", "margin_bottom": "16px"},
         ),
         ui.columns(
             rx.box(
