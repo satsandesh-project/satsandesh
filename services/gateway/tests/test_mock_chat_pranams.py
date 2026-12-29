@@ -250,9 +250,22 @@ def test_a_declined_pranam_allows_another_and_the_elder_learns_no_reason(client)
     card = client.get(f"/pranams/announcements/{message_id}", headers=lakshmi).json()
     assert card["announcement"]["my_pranam"]["state"] == "not_put_on_the_wall"
     assert "unclear" not in str(card)
-    withdraw = client.post(f"/pranams/{pranam_id}/withdraw", headers=lakshmi)
-    assert withdraw.status_code == 409
+    assert card["announcement"]["my_pranam"]["notice_text"]
     assert _send(client, lakshmi, message_id).status_code == 201
+
+
+@pytest.mark.parametrize("what", ["decline", "remove"])
+def test_one_not_put_up_can_still_be_taken_back_and_is_then_not_played(client, what) -> None:
+    _, message_id, lakshmi, _anand = _setup(client)
+    pranam_id = _sent(client, lakshmi, message_id)
+    _review(client)
+    if what == "remove":
+        _approve(client, pranam_id)
+    client.post(f"/pranams/{pranam_id}/{what}", json={"reason": "other"}, headers=MOD)
+
+    withdrawn = client.post(f"/pranams/{pranam_id}/withdraw", headers=lakshmi)
+    assert withdrawn.status_code == 200 and withdrawn.json()["state"] == "taken_back"
+    assert client.get(f"/pranams/review/{pranam_id}/audio", headers=MOD).status_code == 404
 
 
 def test_a_retry_returns_the_first_pranam(client) -> None:

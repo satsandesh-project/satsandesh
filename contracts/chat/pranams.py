@@ -20,15 +20,15 @@ days, and anything else is 404 on every elder route.
   a non-member; 422 for a recording that is not the caller's, is over 256 KiB, declares no length of
   1 to 15 s, or names a language other than en, hi, te; 409 while the caller already has one being
   checked or on that wall; 429 after 10 in 24 hours.
-- `POST /pranams/{id}/withdraw` -> `MyPranam`. The caller's own, else 404. Again is 200; 409 once it
-  was declined or removed.
+- `POST /pranams/{id}/withdraw` -> `MyPranam`. The caller's own, else 404. Works from any state, at
+  once; again is 200.
 - `GET /pranams/{id}/audio`: the caller's own, or a shown one the caller may hear, else 404.
 
 Moderators and admins (else 403), who need not be in the circle:
 
 - `GET /pranams/review?state=` -> `PranamReviewList`; `waiting` (default) is oldest first, the rest
   newest first. Not paged.
-- `GET /pranams/review/{id}/audio`
+- `GET /pranams/review/{id}/audio`. 404 once its author has taken it back.
 - `POST /pranams/{id}/approve` `PranamApprove` (waiting -> shown), `.../decline`
   `PranamReasonIn` (waiting -> declined), `.../remove` `PranamReasonIn` (shown -> removed), each
   -> `PranamReviewItem`. 404 unknown; 409 from any other state, and for `show_words` when there
@@ -160,11 +160,22 @@ class PranamReasonIn(VersionedModel):
 
 
 class MyPranam(VersionedModel):
-    """The caller's own pranam."""
+    """The caller's own pranam. `notice_text` is set only when it was not put on the wall: a gentle
+    fixed sentence in the author's language. Never the reason, and never the computer's label."""
 
     id: str
     state: MyPranamState
     sent_at: datetime
+    notice_text: str | None = Field(default=None, min_length=1)
+    notice_language: str | None = Field(default=None, pattern=LANGUAGE_PATTERN)
+
+    @model_validator(mode="after")
+    def _a_notice_only_when_not_put_up(self) -> MyPranam:
+        if (self.notice_text is None) != (self.notice_language is None):
+            raise ValueError("notice_text and notice_language come together or not at all")
+        if self.notice_text is not None and self.state is not MyPranamState.NOT_PUT_ON_THE_WALL:
+            raise ValueError("a notice is only for one that was not put on the wall")
+        return self
 
 
 class PranamAnnouncement(VersionedModel):
