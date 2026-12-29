@@ -9,6 +9,7 @@ from contracts.chat.library import (
     MAX_LIBRARY_MEDIA_BYTES,
     LibraryElderItem,
     LibraryElderList,
+    LibraryItem,
     LibraryItemCreate,
     LibraryItemList,
     LibraryItemPatch,
@@ -53,6 +54,12 @@ def test_golden_fixture_round_trips(name, model) -> None:
     raw = json.loads((FIXTURES_DIR / f"{name}.json").read_text(encoding="utf-8"))
     assert model.model_validate(raw).model_dump(mode="json") == raw
     assert raw["contract_version"] == CONTRACTS_VERSION
+
+
+def test_a_naive_timestamp_is_refused() -> None:
+    raw = json.loads((FIXTURES_DIR / "library_item_saved.json").read_text(encoding="utf-8"))
+    with pytest.raises(ValidationError, match="timezone"):
+        LibraryItem.model_validate({**raw["item"], "created_at": "2026-12-26T10:00:00"})
 
 
 @pytest.mark.parametrize("body", [IMAGE, {**IMAGE, "kind": "greeting"}, BHAJAN])

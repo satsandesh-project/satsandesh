@@ -29,10 +29,9 @@ Titles are keyed by a bare language subtag (`te`, `hi`, `en`): see LANGUAGE_PATT
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 from contracts.chat.common import VersionedModel, validate_media_uri
 from contracts.chat.renderings import LANGUAGE_PATTERN
@@ -98,8 +97,8 @@ class LibraryItem(_LibraryTarget):
     category: str = Field(min_length=1, max_length=MAX_LIBRARY_CATEGORY_CHARS)
     approved: bool
     approved_by: str | None = None
-    created_at: datetime
-    updated_at: datetime
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
 
     _titles = field_validator("titles")(_clean_titles)
 
