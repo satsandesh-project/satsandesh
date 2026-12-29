@@ -369,3 +369,14 @@ The gateway changes one person per request, so a change can stop half-way: each 
 line, it gives up after three failures in a row, and a move adds to the new circle before
 taking out of the old. The last change can be undone until the page is left. Each person's
 change is its own audit entry.
+
+## Announcements: several circles, saved messages
+
+`/announce` sends to everyone or to any chosen circles. Several circles are one request each
+with the same request id, so retrying a half-finished send cannot post twice. After a part
+send only the circles still to go stay chosen. Someone in two chosen circles gets it twice.
+
+Saved messages are in `CONSOLE_STATE_DIR/templates.db`, shared by all admins. Saving over a
+name or removing one asks first, and only adds a row, so old wording and who changed it are
+kept. That record is not on the Audit log page (that shows the gateway's log). Back the file
+up with the rest of the state folder.

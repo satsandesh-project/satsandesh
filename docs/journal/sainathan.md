@@ -1173,3 +1173,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 652 console tests and ruff; in a browser with sample data, a move previewed, done and undone, and the preview at 320px without sideways scrolling. Not tried against a real gateway, with a long list, with personal sign-in in the browser, or with a screen reader.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console E1: templates and multi-circle send (M4)
+
+**Asked for:** Step E1 of the Admin Console plan only: reusable announcement wording and sending to more than one circle.
+
+**Produced:** circle choice with more than one selection, a line-by-line result when only some circles got it, and saved messages that can be used, replaced or removed.
+
+**Corrected:**
+
+**Decided differently:** saved messages live in the console's own folder, because the gateway has nowhere to keep them. Their history is in that file, not the Audit log page. Preview, schedule, recall and override wait for the gateway (E2).
+
+**Verified by:** 666 console tests and ruff; in a browser with sample data, saved a message, sent one to two circles, reused it, and checked 320px without sideways scrolling. Not tried against a real gateway, with personal sign-in in the browser, or with a screen reader.
+
+**Where it ran:** local
