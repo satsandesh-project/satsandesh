@@ -194,3 +194,11 @@ checks.
 Exemplars: "Not a problem: add as exemplar" on a held message teaches the filter that phrase and releases it; the tile shows the share of reviewed holds released in 30 days.
 
 The Examples page (`/examples`) lists those phrases and switches one off (it asks first).
+
+## Audit log (`/audit`)
+
+Who did what, newest first, from `GET /admin/actions` (site admins only; read only).
+Filter by person, action, name and India-time date; "Save as CSV" saves everything that matches.
+It reads at most 5,000 entries and says so if older ones are left out.
+Not covered: moderation decisions, thoughts, examples, bhajan actions, reasons
+(`docs/design/owner-message-audit-log.md`).

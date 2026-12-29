@@ -34,6 +34,7 @@ import uuid
 
 import reflex as rx
 
+from admin_console.audit import AUDIT_ROUTE, audit_page
 from admin_console.bhajan.ui import bhajan_suggestions_section
 from admin_console.digest import DIGEST_ROUTE, digest_page
 from admin_console.exemplars import ROUTE as EXAMPLES_ROUTE
@@ -624,3 +625,4 @@ app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)
 app.add_page(digest_page, route=DIGEST_ROUTE, title="SatSandesh — Print the week")
+app.add_page(audit_page, route=AUDIT_ROUTE, title="SatSandesh — Audit log")
