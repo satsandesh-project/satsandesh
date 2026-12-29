@@ -59,6 +59,7 @@ NAV = [
     ("Health", "/health"),
     ("Incidents", "/incidents"),
     ("Examples", "/examples"),
+    ("Policy", "/policy"),
     ("Print", "/digest"),
     ("Audit log", "/audit"),
 ]

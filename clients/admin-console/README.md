@@ -380,3 +380,14 @@ Saved messages are in `CONSOLE_STATE_DIR/templates.db`, shared by all admins. Sa
 name or removing one asks first, and only adds a row, so old wording and who changed it are
 kept. That record is not on the Audit log page (that shows the gateway's log). Back the file
 up with the rest of the state folder.
+
+## Queue filters and the policy page
+
+The review queue can be narrowed by reason, language and whether it went to a circle or one
+person. Filtering hides nothing for good: it says how many of the waiting are shown. The line
+above names the longest wait over the whole queue, whatever is filtered; waits are worked out
+when the queue is loaded.
+
+`/policy` shows `docs/policy-taxonomy.md` read only, to moderators and admins. The image copies
+that one file in; set `CONSOLE_TAXONOMY_FILE` to use another. It is the written policy, not a
+reading of what the classifier does: each held message carries its own policy version.

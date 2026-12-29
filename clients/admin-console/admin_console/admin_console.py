@@ -30,11 +30,12 @@ should survive any redesign:
 from __future__ import annotations
 
 import dataclasses
+import time
 import uuid
 
 import reflex as rx
 
-from admin_console import alerts_device, bell  # noqa: F401 -- states, before pages build
+from admin_console import alerts_device, bell, queue_tools  # noqa: F401 -- states first
 from admin_console.alerts import (
     ALERTS_ROUTE,
     HISTORY_ROUTE,
@@ -71,6 +72,8 @@ from admin_console.source import (
     SourceError,
     build_source_from_env,
 )
+from admin_console.taxonomy import ROUTE as POLICY_ROUTE
+from admin_console.taxonomy import policy_page
 from contracts.chat.moderation import ModerationReviewIn
 
 # The organisation pages' palette for everything neutral, so the queue looks like the rest of
@@ -121,6 +124,14 @@ class Row:
     degraded: bool
     event_count: int
     latest_event_id: str
+    sent_at: float
+    waited: str  # as of the last load
+
+
+@dataclasses.dataclass
+class LanguageOption:
+    code: str
+    name: str
 
 
 @dataclasses.dataclass
@@ -139,7 +150,7 @@ def _to_row(item) -> Row:
     return Row(
         message_id=str(item.message_id),
         author=item.author_display_name,
-        target=f"{item.target_type}",
+        target=str(getattr(item.target_type, "value", item.target_type)),
         original_text=item.original_text or "",
         original_language=item.original_language or "",
         media_uri=item.original_media_ref.uri if item.original_media_ref else "",
@@ -153,6 +164,8 @@ def _to_row(item) -> Row:
         degraded=e.degraded,
         event_count=item.event_count,
         latest_event_id=str(e.id),
+        sent_at=item.created_at.timestamp(),
+        waited=queue_tools.waited(time.time() - item.created_at.timestamp()),
     )
 
 
@@ -166,6 +179,52 @@ class State(rx.State):
     source_label: str = ""
     false_hold: str = "—"
     false_hold_detail: str = ""
+    filter_reason: str = queue_tools.ANY
+    filter_language: str = queue_tools.ANY
+    filter_where: str = queue_tools.ANY
+
+    @rx.var
+    def shown(self) -> list[Row]:
+        return queue_tools.matching(
+            self.rows, self.filter_reason, self.filter_language, self.filter_where
+        )
+
+    @rx.var
+    def filtering(self) -> bool:
+        chosen = (self.filter_reason, self.filter_language, self.filter_where)
+        return any(value != queue_tools.ANY for value in chosen)
+
+    @rx.var
+    def found(self) -> str:
+        return f"Showing {len(self.shown)} of {len(self.rows)} waiting."
+
+    @rx.var
+    def oldest(self) -> str:
+        """Over everything waiting, whatever the filters show."""
+        if not self.rows:
+            return ""
+        row = min(self.rows, key=lambda r: r.sent_at)
+        return f"Longest waiting: {row.author}, {row.waited}."
+
+    @rx.var
+    def languages(self) -> list[str]:
+        return sorted({r.original_language for r in self.rows if r.original_language})
+
+    @rx.var
+    def language_options(self) -> list[LanguageOption]:
+        return [LanguageOption(c, org_ui.language_name(c)) for c in self.languages]
+
+    def set_filter_reason(self, value: str) -> None:
+        self.filter_reason = value
+
+    def set_filter_language(self, value: str) -> None:
+        self.filter_language = value
+
+    def set_filter_where(self, value: str) -> None:
+        self.filter_where = value
+
+    def clear_filters(self) -> None:
+        self.filter_reason = self.filter_language = self.filter_where = queue_tools.ANY
 
     def _say(self, message: str, *, error: bool) -> None:
         """Add to the banner rather than replace it. A decision that went
@@ -351,6 +410,7 @@ def queue_row(row: Row) -> rx.Component:
             width="100%",
         ),
         rx.text(row.author, style={"font_weight": "700", "color": COLOR["ink"]}),
+        rx.text("Waiting: ", row.waited, style={"font_size": "0.8rem", "color": COLOR["muted"]}),
         rx.text(
             rx.cond(row.has_pivot, row.pivot_text, row.original_text),
             no_of_lines=2,
@@ -524,6 +584,61 @@ def _empty_queue() -> rx.Component:
     )
 
 
+def _filter(label: str, value, on_change, *items) -> rx.Component:
+    return rx.select.root(
+        rx.select.trigger(aria_label=label, style=org_ui.SELECT_TRIGGER_STYLE),
+        rx.select.content(*items),
+        value=value,
+        on_change=on_change,
+        size="3",
+    )
+
+
+def queue_tools_bar() -> rx.Component:
+    return rx.cond(
+        State.rows.length() > 0,
+        rx.box(
+            rx.text(State.oldest, style={"font_weight": "700", "margin_bottom": "8px"}),
+            rx.flex(
+                _filter(
+                    "Show by reason",
+                    State.filter_reason,
+                    State.set_filter_reason,
+                    *[rx.select.item(words, value=v) for v, words in queue_tools.REASONS],
+                ),
+                _filter(
+                    "Show by language",
+                    State.filter_language,
+                    State.set_filter_language,
+                    rx.select.item("Any language", value=queue_tools.ANY),
+                    rx.foreach(
+                        State.language_options,
+                        lambda o: rx.select.item(o.name, value=o.code),
+                    ),
+                ),
+                _filter(
+                    "Show by who it was sent to",
+                    State.filter_where,
+                    State.set_filter_where,
+                    *[rx.select.item(words, value=v) for v, words in queue_tools.WHERE],
+                ),
+                wrap="wrap",
+                style={"gap": "8px"},
+            ),
+            rx.cond(
+                State.filtering,
+                rx.box(
+                    rx.text(State.found, role="status", style={"margin": "8px 0"}),
+                    org_ui.big_button("Show everything", State.clear_filters, primary=False),
+                ),
+                rx.fragment(),
+            ),
+            style={"padding": "12px 14px", "border_bottom": f"1px solid {COLOR['line']}"},
+        ),
+        rx.fragment(),
+    )
+
+
 def false_hold_tile() -> rx.Component:
     return rx.box(
         rx.text("False-hold rate", style={"font_size": "0.85rem", "color": COLOR["muted"]}),
@@ -551,9 +666,10 @@ def index() -> rx.Component:
         false_hold_tile(),
         rx.flex(
             rx.box(
+                queue_tools_bar(),
                 rx.cond(
                     State.rows.length() > 0,
-                    rx.foreach(State.rows, queue_row),
+                    rx.foreach(State.shown, queue_row),
                     _empty_queue(),
                 ),
                 # Which data the queue is showing, as on the other pages.
@@ -657,6 +773,7 @@ app.add_page(history_page, route=HISTORY_ROUTE, title="SatSandesh — Alert hist
 app.add_page(test_page, route=TEST_ROUTE, title="SatSandesh — Test alert")
 app.add_page(contacts_page, route=CONTACTS_ROUTE, title="SatSandesh — Contacts")
 register_org_pages(app)
+app.add_page(policy_page, route=POLICY_ROUTE, title="SatSandesh — Policy")
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)
 app.add_page(digest_page, route=DIGEST_ROUTE, title="SatSandesh — Print the week")
 app.add_page(audit_page, route=AUDIT_ROUTE, title="SatSandesh — Audit log")
