@@ -41,7 +41,7 @@ from pydantic import Field, model_validator
 from contracts.chat.common import VersionedModel
 from contracts.chat.renderings import LANGUAGE_PATTERN
 
-CONSENT_VERSION = "2026-12-1"
+CONSENT_VERSION = "2026-12-2"
 """Names the wording. Changing a word means a new version, and everyone is asked again."""
 
 CONSENT_TEXT_EN = (
@@ -50,10 +50,10 @@ CONSENT_TEXT_EN = (
     "safe. "
     "Second, some messages may also be read by community moderators, who are trusted people of "
     "your organisation. "
-    "Third, please do not share private or medical matters here. Messages are not secret, like a "
-    "closed letter is. "
-    "Fourth, you can see your information, or ask us to delete it, at any time under My data in "
-    "Settings. "
+    "Third, please do not share private or medical matters here. Your messages are not private in "
+    "the way a sealed letter is. "
+    "Fourth, you can ask a person at the organisation to show you your information, or to delete "
+    "it. "
     "If you agree, press Agree."
 )
 """The wording every other language is made from. About 90 words, so it is quick to hear."""

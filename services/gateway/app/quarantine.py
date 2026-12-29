@@ -31,6 +31,8 @@ from sqlalchemy.orm import Session
 from app.db.base import SessionLocal
 from app.db.models import Appeal, MediaObject, Message, MessageRendering, ThoughtRendering
 from app.db.moderation import latest_moderation_event, record_moderation_event
+from app.db.satsang import SatsangReminderRendering
+from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
 
 logger = logging.getLogger(__name__)
@@ -87,6 +89,17 @@ def _lock_if_still_due(session: Session, message_id: uuid.UUID, now: datetime) -
     return message
 
 
+# Every column that points at a media row. tests/test_appeals.py fails when a new one is missing:
+# the purge would delete audio that the new table still uses.
+MEDIA_USES = (
+    Message.media_object_id,
+    MessageRendering.audio_media_object_id,
+    ThoughtRendering.audio_media_object_id,
+    SatsangReminderRendering.audio_media_object_id,
+    Question.media_object_id,
+)
+
+
 def _delete_unused_media(session: Session, media_ids: set[uuid.UUID]) -> list[uuid.UUID]:
     """Delete the rows of the media nothing else carries, and return their ids.
 
@@ -104,16 +117,15 @@ def _delete_unused_media(session: Session, media_ids: set[uuid.UUID]) -> list[uu
         .with_for_update()
     )
     live = (Message.deleted_at.is_(None), Message.status != "cancelled")
-    in_use = union(
-        select(Message.media_object_id).where(Message.media_object_id.in_(media_ids), *live),
-        select(MessageRendering.audio_media_object_id)
-        .join(Message, Message.id == MessageRendering.message_id)
-        .where(MessageRendering.audio_media_object_id.in_(media_ids), *live),
-        select(ThoughtRendering.audio_media_object_id).where(
-            ThoughtRendering.audio_media_object_id.in_(media_ids)
-        ),
-    )
-    unused = media_ids - set(session.execute(in_use).scalars())
+    uses = []
+    for column in MEDIA_USES:
+        use = select(column).where(column.in_(media_ids))
+        if column.class_ is Message:
+            use = use.where(*live)
+        elif column.class_ is MessageRendering:
+            use = use.join(Message, Message.id == MessageRendering.message_id).where(*live)
+        uses.append(use)
+    unused = media_ids - set(session.execute(union(*uses)).scalars())
     if unused:
         session.execute(delete(MediaObject).where(MediaObject.id.in_(unused)))
     return list(unused)
