@@ -333,3 +333,17 @@ Search by any part of a name, and filter by role, language or circle; the filter
 together. The gateway has no search, so the console narrows the whole list it has read.
 Choosing a circle reads that circle's members. Fifty names are drawn at a time. Nothing typed
 goes into the page address. "Last seen" and "active" filters need the gateway to record them.
+
+## Adding many people (`/members/import`)
+
+Choose a CSV file (save it as "CSV UTF-8" so that Indian scripts survive) or paste rows from a
+spreadsheet. Columns: `name` (needed), `language`, `role` (elder or moderator), `circles`
+(names, `;` between two). 200 people and 100 KB at most.
+
+Nothing is added until you have seen the check and typed how many. A row with a problem is not
+added; neither is a name that is already a member, unless you tick the box. **There is no
+undo**: the gateway cannot delete a person. Each line then says Added, Failed or Not tried
+(after three failures in a row it stops). The result is on screen only; the audit log records
+each person added. Sign-in QR codes are still made one by one on Members.
+
+The file is read in the browser: the console opens no upload endpoint.

@@ -1131,3 +1131,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 576 console tests and ruff; tried in a browser with the three sample people (search, circle filter, clear, 320px without sideways scrolling). Not tried against a real gateway, with a long list in the browser, or with a screen reader.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console C2: CSV import of members (M4)
+
+**Asked for:** Step C2 of the Admin Console plan only: CSV import.
+
+**Produced:** a page that reads a CSV file or pasted rows, shows what would happen to each, adds the ready ones after the number is typed, and reports each result.
+
+**Corrected:**
+
+**Decided differently:** the file is read in the browser, not through Reflex's upload component, so no new upload endpoint. Administrators cannot be made by import. Names already on the list are left out unless asked for. No undo, because the gateway cannot delete a person.
+
+**Verified by:** 607 console tests and ruff; in a browser with sample data, a file chosen, checked and two people added, Telugu intact, 320px without sideways scrolling. Not tried against a real gateway, with personal sign-in (the passphrase prompt) in the browser, with the example download, or with a screen reader.
+
+**Where it ran:** local
