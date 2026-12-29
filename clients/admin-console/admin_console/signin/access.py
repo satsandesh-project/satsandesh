@@ -9,7 +9,8 @@ from __future__ import annotations
 
 # Group -> routes, in menu order. Routes still in open pull requests are listed already.
 GROUPS = [
-    ("Review", ("/", "/appeals", "/examples")),
+    ("", ("/",)),  # Home stands alone, above the groups
+    ("Review", ("/review", "/appeals", "/examples")),
     ("People", ("/members", "/circles")),
     ("Messages", ("/announce", "/library")),
     ("System", ("/health",)),
@@ -18,7 +19,7 @@ GROUPS = [
 UNGROUPED = "More"
 
 # What a moderator may open: the gateway's `require_moderator` routes, and their own sign-in.
-MODERATOR_ROUTES = {"/", "/appeals", "/examples", "/security"}
+MODERATOR_ROUTES = {"/review", "/appeals", "/examples", "/security"}
 # The same rule for page states, by the module that defines them.
 MODERATOR_MODULES = {
     "admin_console.admin_console",  # the review queue
@@ -42,6 +43,11 @@ def route_allowed(role: str, path: str) -> bool:
 
 def state_allowed(role: str, module: str) -> bool:
     return _allowed(role, module, MODERATOR_MODULES)
+
+
+def landing(role: str) -> str:
+    """Where someone is sent from a page that is not theirs. Home is for admins."""
+    return "/review" if role == "moderator" else "/"
 
 
 def grouped(links: list[tuple[str, str]]) -> list[tuple[str, list[tuple[str, str]]]]:

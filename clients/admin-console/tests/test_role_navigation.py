@@ -25,7 +25,9 @@ def personal(monkeypatch):
 # --- the menu ----------------------------------------------------------------------------------
 def test_the_menu_is_grouped_and_loses_no_page() -> None:
     groups = access.grouped(ui.NAV)
-    assert [name for name, _ in groups] == ["Review", "People", "Messages", "System", "Records"]
+    assert [name for name, _ in groups] == [
+        "", "Review", "People", "Messages", "System", "Records",
+    ]  # fmt: skip
     listed = [link for _, links in groups for link in links]
     assert sorted(listed) == sorted(ui.NAV)
     assert dict(groups)["People"] == [("Members", "/members"), ("Circles", "/circles")]
@@ -56,7 +58,7 @@ def test_with_the_shared_token_the_menu_is_the_same_for_everyone(monkeypatch) ->
 
 
 # --- the rules ---------------------------------------------------------------------------------
-@pytest.mark.parametrize("path", ["/", "/appeals", "/examples", "/security", "/examples/"])
+@pytest.mark.parametrize("path", ["/review", "/appeals", "/examples", "/security", "/examples/"])
 def test_what_a_moderator_may_open(path) -> None:
     assert access.route_allowed("moderator", path)
 
@@ -134,22 +136,22 @@ def _destination(out) -> str:
 
 def test_a_moderator_cannot_run_an_admin_pages_events_from_anywhere(personal) -> None:
     """Hiding the link is not enough: an event can be sent from the review queue's page."""
-    for path in ("/members", "/"):
+    for path in ("/members", "/review", "/"):
         out, token, state, store = _guard("moderator", path, MembersState)
         assert token is None and state.wiped
-        assert _destination(out).strip('"') == "/"
+        assert _destination(out).strip('"') == "/review"
         assert store.get("tab") is not None, "still signed in, just not allowed there"
 
 
 def test_a_moderator_opening_an_admin_address_is_sent_to_the_queue(personal) -> None:
     """The Print page has no events of its own: the strip's 'who am I' is what catches it."""
     out, _, state, _ = _guard("moderator", "/digest", signin_page.SessionState, "show")
-    assert out is not None and state.wiped and _destination(out).strip('"') == "/"
+    assert out is not None and state.wiped and _destination(out).strip('"') == "/review"
 
 
 def test_both_roles_still_reach_what_is_theirs(personal) -> None:
     for role in ("admin", "moderator"):
-        out, token, _, _ = _guard(role, "/", admin_console.State, "load_queue")
+        out, token, _, _ = _guard(role, "/review", admin_console.State, "load_queue")
         assert (out, token) == (None, "tok")
     out, token, _, _ = _guard("admin", "/members", MembersState)
     assert (out, token) == (None, "tok")
