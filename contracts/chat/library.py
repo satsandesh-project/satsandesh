@@ -19,16 +19,19 @@ approved item uses them, and to admins before that; otherwise 404. This is not
 A `bhajan` item points at a karaoke song (contracts/chat/karaoke.py) and holds
 no file: the recording and lyrics stay there.
 
+`GET /library/items` is the elders' list, for anyone signed in: approved items only,
+newest first, one kind if `?kind=` is given. It answers `LibraryElderList`, which says
+nothing about approval or dates.
+
 Titles are keyed by a bare language subtag (`te`, `hi`, `en`): see LANGUAGE_PATTERN.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 from contracts.chat.common import VersionedModel, validate_media_uri
 from contracts.chat.renderings import LANGUAGE_PATTERN
@@ -94,8 +97,8 @@ class LibraryItem(_LibraryTarget):
     category: str = Field(min_length=1, max_length=MAX_LIBRARY_CATEGORY_CHARS)
     approved: bool
     approved_by: str | None = None
-    created_at: datetime
-    updated_at: datetime
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
 
     _titles = field_validator("titles")(_clean_titles)
 
@@ -158,3 +161,36 @@ class LibraryMediaOut(VersionedModel):
     @classmethod
     def _ref_is_scheme_qualified(cls, value: str) -> str:
         return validate_media_uri(value)
+
+
+class LibraryMediaType(str, Enum):
+    """What an item's file is, so a client knows to show it or play it."""
+
+    IMAGE = "image"
+    AUDIO = "audio"
+
+
+class LibraryElderItem(_LibraryTarget):
+    """An approved item as an elder sees it. `media_type` is null for a bhajan, which has no
+    file; the exact MIME type comes with the file."""
+
+    id: str
+    titles: dict[str, str]
+    category: str = Field(min_length=1, max_length=MAX_LIBRARY_CATEGORY_CHARS)
+    media_type: LibraryMediaType | None = None
+
+    _titles = field_validator("titles")(_clean_titles)
+
+    @model_validator(mode="after")
+    def _media_type_matches_kind(self) -> LibraryElderItem:
+        if (self.media_type is None) != (self.kind is LibraryKind.BHAJAN):
+            raise ValueError("media_type is set exactly when the item has a file")
+        if self.kind is LibraryKind.IMAGE and self.media_type is not LibraryMediaType.IMAGE:
+            raise ValueError("an image item's file is an image")
+        return self
+
+
+class LibraryElderList(VersionedModel):
+    """Response for `GET /library/items`, newest first."""
+
+    items: list[LibraryElderItem]

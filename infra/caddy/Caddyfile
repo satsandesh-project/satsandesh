@@ -2,10 +2,10 @@
 	# Most specific matches first -- a catch-all further down would
 	# otherwise swallow everything ahead of it.
 
-	# AI services.
-	handle_path /ai/* {
-		reverse_proxy ai-services:8001
-	}
+	# No public route to the AI services. There used to be `handle_path /ai/*` here, pointing at the
+	# Week-1 health-check stub; nothing calls it (the gateway reaches the AI services over the
+	# compose network), and the real ASR opens whatever local path a request names with no auth, so
+	# the only safe public route to any of them is none (docs/security-checklist.md B1).
 
 	# Gateway's own routes -- services/gateway/'s real route set (Week 1
 	# correction, 2026-09-01: the skeleton now boots services/gateway/,
@@ -109,7 +109,10 @@
 	}
 	# Bhajan karaoke sessions (services/gateway/app/karaoke.py): songs, sessions, suggestions and
 	# the clock. The elders' page is /sing, served by the elder app below.
-	handle /karaoke* {
+	# `/karaoke/*`, not `/karaoke*`: the elder app's own /karaoke.js, /karaoke_admin.js and
+	# /karaoke_tap.js (what /sing and /sing-admin load) start the same way. Every gateway route is
+	# under /karaoke/, none is the bare /karaoke.
+	handle /karaoke/* {
 		reverse_proxy gateway:8000
 	}
 
@@ -125,7 +128,15 @@
 	# goes to the same place, and the split was actively wrong (pointing
 	# at a port nothing binds in prod mode) until fixed here.
 	handle {
-		reverse_proxy elder-app:3000
+		reverse_proxy elder-app:3000 {
+			# A page address typed without its trailing slash (/sing) is answered with a 307 to an
+			# absolute http:// URL: Reflex's server does not learn that the browser used HTTPS, so
+			# behind HTTPS the browser then spoke plain HTTP to the TLS port and got a 400. Give the
+			# redirect the scheme the browser used (no change on plain HTTP). Do NOT make it
+			# relative instead: for "//sing" that leaves "//sing/", which a browser reads as
+			# another site, one called "sing".
+			header_down Location ^http:// {scheme}://
+		}
 	}
 }
 
