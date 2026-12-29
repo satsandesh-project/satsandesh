@@ -24,6 +24,7 @@ import reflex as rx
 
 from admin_console.erasure.source import ErasureConflict, get_source
 from admin_console.org import ui
+from admin_console.org.source import NoClearAnswer
 from admin_console.org.ui import COLOR
 from admin_console.source import SourceError
 
@@ -147,6 +148,20 @@ class ErasureState(rx.State):
                 error=True,
             )
             self.load()
+            return
+        except NoClearAnswer:
+            # The gateway erases first and answers after, so this person may already be gone.
+            self.busy = False
+            self._close()
+            self.banner = ""
+            self.load()
+            stale = " The list could not be refreshed just now." if self.banner else ""
+            self._say(
+                f"We do not know whether this was done for {row.name}: the gateway gave no clear "
+                f"answer. Check the list again in a minute, before trying again: a request that "
+                f"was carried out is no longer on it.{stale}",
+                error=True,
+            )
             return
         except SourceError as exc:
             self.busy = False

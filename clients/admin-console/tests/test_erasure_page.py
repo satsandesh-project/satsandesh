@@ -17,7 +17,7 @@ from admin_console.erasure.source import (
     set_source,
 )
 from admin_console.org import ui
-from admin_console.org.source import GatewayOrgSource
+from admin_console.org.source import GatewayOrgSource, NoClearAnswer
 from admin_console.source import SourceError
 from fastapi.testclient import TestClient
 
@@ -331,3 +331,67 @@ def test_only_the_second_look_can_erase_and_only_the_decline_box_can_decline():
     assert "erase" in events(erasure_ui._erase_box(row))
     assert "decline" in events(erasure_ui._decline_box(row))
     assert "erase" not in events(erasure_ui._decline_box(row))
+
+
+# --- when the gateway gives no clear answer (it erases first and answers after) ------------------
+
+
+def _decide_against(handler):
+    http = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://g")
+    source = GatewayErasureSource(GatewayOrgSource("http://g", "t", client=http))
+    with pytest.raises(SourceError) as caught:
+        source.decide(uuid.UUID(int=1), "approve", None)
+    return caught.value
+
+
+def _raising(error):
+    def handler(request):
+        raise error("boom", request=request)
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        _raising(httpx.ReadTimeout),
+        _raising(httpx.RemoteProtocolError),
+        lambda r: httpx.Response(500, json={"detail": "boom"}),
+        lambda r: httpx.Response(502, text="bad gateway"),
+        lambda r: httpx.Response(200, text="not json"),
+    ],
+)
+def test_a_reply_that_says_neither_yes_nor_no_is_not_called_nothing_changed(handler):
+    error = _decide_against(handler)
+    assert isinstance(error, NoClearAnswer)
+    assert "Nothing was changed" not in str(error)
+
+
+@pytest.mark.parametrize(
+    "handler",
+    [
+        _raising(httpx.ConnectError),
+        _raising(httpx.ConnectTimeout),
+        lambda r: httpx.Response(403, json={"detail": "no"}),
+        lambda r: httpx.Response(422, json={"detail": "Say why"}),
+    ],
+)
+def test_a_request_never_sent_or_refused_is_a_plain_failure(handler):
+    assert not isinstance(_decide_against(handler), NoClearAnswer)
+
+
+def test_an_unclear_answer_to_erase_says_we_do_not_know_and_reloads(state):
+    class DoneThenSilent(FixtureErasureSource):
+        def decide(self, request_id, decision, note):
+            super().decide(request_id, decision, note)
+            raise NoClearAnswer("The gateway did not answer within 10 s.")
+
+    set_source(DoneThenSilent())
+    state.load()
+    row = state.rows[0]
+    state.ask_erase(row.id)
+    _run(state.erase())
+    assert state.banner_is_error and not state.busy
+    assert state.banner.startswith(f"We do not know whether this was done for {row.name}")
+    assert "Nothing was changed" not in state.banner
+    assert row.id not in {r.id for r in state.rows}, "the list is read again"
