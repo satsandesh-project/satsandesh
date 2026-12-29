@@ -742,3 +742,20 @@ def test_an_undone_copy_does_not_keep_blocked_audio(db_session, engine, purge_se
     purge_expired_quarantine()
 
     assert not _audio_exists(engine, media_id)
+
+
+def test_the_purge_knows_every_column_that_points_at_media():
+    """A new table that keeps audio must be added to app/quarantine.py's MEDIA_USES."""
+    import app.db.satsang
+    import app.db.satsang_questions
+    import app.main  # noqa: F401  (every model the app uses)
+    from app.db.base import Base
+
+    pointing = {
+        (table.name, column.name)
+        for table in Base.metadata.tables.values()
+        for column in table.columns
+        if any(key.column.table.name == "media_objects" for key in column.foreign_keys)
+    }
+    known = {(use.class_.__tablename__, use.key) for use in quarantine_module.MEDIA_USES}
+    assert pointing == known
