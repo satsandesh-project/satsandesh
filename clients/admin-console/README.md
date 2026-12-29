@@ -326,3 +326,10 @@ Quiet hours (India time) hold back warning emails, never serious ones; a held me
 sent later, and History says it was held. Phone numbers are for people to call. Quiet hours
 and levels apply to email only, not to the webhook or to phone and computer notifications.
 The page also lists devices with alerts, and can stop one.
+
+## Finding a member (`/members`)
+
+Search by any part of a name, and filter by role, language or circle; the filters work
+together. The gateway has no search, so the console narrows the whole list it has read.
+Choosing a circle reads that circle's members. Fifty names are drawn at a time. Nothing typed
+goes into the page address. "Last seen" and "active" filters need the gateway to record them.
