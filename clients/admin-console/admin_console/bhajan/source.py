@@ -32,6 +32,7 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
+from admin_console.signin import session
 from admin_console.source import GatewayQueueSource, SourceError, build_source_from_env
 from contracts.chat.karaoke import (
     MAX_SONG_AUDIO_BYTES,
@@ -169,7 +170,7 @@ class GatewayBhajanSource:
             client, url, extra = self._client, path, {}
         else:
             client, url, extra = httpx, f"{self._base}{path}", {"timeout": self._timeout}
-        headers = {**self._headers, **kwargs.pop("headers", {})}
+        headers = {**session.gateway_headers(self._headers), **kwargs.pop("headers", {})}
         try:
             response = client.request(method, url, headers=headers, **extra, **kwargs)
         except httpx.TimeoutException as exc:

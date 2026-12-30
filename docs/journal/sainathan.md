@@ -935,3 +935,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **2026-12-28, audit log page:** `/audit` lists `admin_actions` with filters and a CSV export, tests written first; checked in a browser against the chat mock, not the real gateway; moderation, thought, exemplar and bhajan actions are not in that log, so the page says so.
 
 **2026-12-28, confirm step:** removing someone from a circle now shows who is affected, needs the word `remove` and can be undone; tried in a browser on sample data, which showed the first scroll-to-undo ran before the message was drawn and left it off screen; not run against the real gateway.
+
+## 2026-12-28 — Admin Console A3: per-person sign-in, timeout, re-authentication (M4)
+
+**Asked for:** Step 3 of the Admin Console plan only: sign in as yourself, session timeout, and re-authentication before dangerous actions.
+
+**Produced:** `admin_console/signin/` (encrypted per-person token vault, sessions, a server-side guard on every event, sign-in page, re-confirm panel), opt-in with `CONSOLE_SIGN_IN=personal`; `cryptography` pinned; 35 new tests; owner message draft `docs/design/owner-message-sign-in.md`.
+
+**Corrected:**
+
+**Decided differently:** scrypt from the standard library instead of argon2, so only one new dependency. Off by default so a merge locks nobody out. No TOTP (that is A4) and no role-aware menu (A5).
+
+**Verified by:** console tests (237 passed), ruff, pip-audit on the new pin, and a browser run against a real local gateway: set up, sign in, wrong passphrase, sign out, re-confirm after five minutes, idle expiry. Running it found two faults the first tests missed: the sign-in page stopped the console starting, and the guard let signed-out events reach the review queue. Not verified: the container image, a moderator account in the browser, bhajan upload while signed in.
+
+**Where it ran:** local

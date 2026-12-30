@@ -35,6 +35,7 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
+from admin_console.signin import session
 from admin_console.source import (
     GatewayQueueSource,
     SourceError,
@@ -127,7 +128,9 @@ class GatewayOrgSource:
         else:
             client, url, extra = httpx, f"{self._base}{path}", {"timeout": self._timeout}
         try:
-            response = client.request(method, url, headers=self._headers, **extra, **kwargs)
+            response = client.request(
+                method, url, headers=session.gateway_headers(self._headers), **extra, **kwargs
+            )
         except httpx.TimeoutException as exc:
             raise SourceError(
                 f"The gateway did not answer within {self._timeout:g} s. "

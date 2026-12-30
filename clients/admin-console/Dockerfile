@@ -31,6 +31,10 @@ WORKDIR /app/clients/admin-console
 # clients/admin-console/DEPLOY.md, "If the build cannot download").
 RUN rm -rf .web reflex.lock && reflex init
 
+# Where personal sign-in keeps its encrypted accounts file. Mount a volume here, or everyone has
+# to set up sign-in again each time the container is recreated.
+ENV CONSOLE_STATE_DIR=/app/console-state
+
 # --env prod is Reflex's single-port mode: the compiled frontend and Reflex's own state backend
 # on ONE port, rxconfig's 3001 (clients/elder-app/Dockerfile explains the port model at length).
 # Nothing publishes this port: only console-proxy reaches it, inside the compose network.

@@ -80,6 +80,12 @@ header, the pivot is a fake `[en] <text>`, there is no WebSocket push.
   `services/gateway/OPEN_QUESTIONS.md` #33. Treat a moderator token as the most
   valuable credential in the system.
 
+## Signing in as yourself (opt-in)
+
+`CONSOLE_SIGN_IN=personal` (with `CONSOLE_SOURCE=gateway`): each admin or moderator sets up once with a single-use sign-in code and a passphrase; `CONSOLE_GATEWAY_TOKEN` is not used.
+Sessions end after `CONSOLE_IDLE_MINUTES` (15) idle, 12 hours, or a restart; role changes, removals, sign-in codes, announcements and switching off examples ask for the passphrase again after 5 minutes.
+`CONSOLE_STATE_DIR` holds the encrypted tokens: **put it on a volume**. Before switching, make your own code on the Members page. Gateway tokens last 30 days and cannot be revoked (demote to cut access).
+
 ## Failures a moderator will actually meet
 
 Every failure that is not a review conflict becomes a `SourceError` with a
@@ -172,7 +178,7 @@ checks.
 
 ## Not done yet
 
-- **The console has no login of its own.** It acts with the one token in
+- **By default the console has no login of its own** (see *Signing in as yourself*). It acts with the one token in
   `CONSOLE_GATEWAY_TOKEN`. The gateway enforces the rest (a signed token and a
   moderator or admin `users.role`, so a wrong token gets 401 or 403), but
   anyone who can open the console in a browser can use that token's powers:
