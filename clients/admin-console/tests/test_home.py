@@ -122,7 +122,7 @@ def test_one_search_finds_people_circles_messages_and_log_entries(sources) -> No
     sources.create_user(AdminUserCreate(name="Zarina Begum", preferred_language="te"))
     found = groups(search("zarina"))
     assert found["Members"].hits[0].text == "Zarina Begum"
-    assert found["Members"].hits[0].href == "/members"
+    assert found["Members"].hits[0].href.startswith("/members/")
     assert found["Audit log"].hits[0].href == "/audit"
 
     circle = sources.list_circles()[0]
