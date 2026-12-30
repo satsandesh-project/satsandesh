@@ -46,6 +46,8 @@ from admin_console.org import ui as org_ui
 from admin_console.signin import settings as sign_in_settings
 from admin_console.signin.guard import SIGN_IN_ROUTE, Guard
 from admin_console.signin.page import sign_in_page
+from admin_console.signin.security import ROUTE as SECURITY_ROUTE
+from admin_console.signin.security import security_page
 from admin_console.source import (
     QueueSource,
     ReviewConflict,
@@ -627,6 +629,7 @@ if sign_in_settings.personal():
     # First in line: it must see every event before anything answers it.
     app.add_middleware(Guard(), index=0)
     app.add_page(sign_in_page, route=SIGN_IN_ROUTE, title="SatSandesh — Sign in")
+    app.add_page(security_page, route=SECURITY_ROUTE, title="SatSandesh — My sign-in")
 app.add_page(index, title="SatSandesh — Review queue")
 app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 register_org_pages(app)

@@ -86,6 +86,8 @@ header, the pivot is a fake `[en] <text>`, there is no WebSocket push.
 Sessions end after `CONSOLE_IDLE_MINUTES` (15) idle, 12 hours, or a restart; role changes, removals, sign-in codes, announcements and switching off examples ask for the passphrase again after 5 minutes.
 `CONSOLE_STATE_DIR` holds the encrypted tokens: **put it on a volume**. Before switching, make your own code on the Members page. Gateway tokens last 30 days and cannot be revoked (demote to cut access).
 
+**Code from your phone (optional, per person):** *My sign-in* turns on a 6-digit authenticator-app code (RFC 6238) for sign-in. A lost phone means a new sign-in code and setting up again, which switches it off. It guards the console only, not the gateway, and needs the server's clock to be right.
+
 ## Failures a moderator will actually meet
 
 Every failure that is not a review conflict becomes a `SourceError` with a
