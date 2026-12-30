@@ -346,7 +346,7 @@ def _judge(rule: Rule, series: list[Sample], now: float, stale_after: float) -> 
         severity = "critical" if critical else "warning"
     since = bad[-1].at
     value = latest.value
-    shown = int(value) if float(value).is_integer() else round(value, 1)
+    shown = f"{round(value, 1):g}"
     return Condition(
         **base,
         status="firing",

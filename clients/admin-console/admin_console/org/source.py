@@ -71,6 +71,10 @@ ACTION_PAGE_SIZE = 200  # the most GET /admin/actions gives at once
 MAX_ACTIONS = 5000
 
 
+class SourceRefused(SourceError):
+    """The gateway answered, and said this caller may not."""
+
+
 class OrgSource(Protocol):
     label: str
 
@@ -144,11 +148,11 @@ class GatewayOrgSource:
 
         status = response.status_code
         if status == 401:
-            raise SourceError(
+            raise SourceRefused(
                 "The gateway did not accept this console's token (401). It may be wrong or expired."
             )
         if status == 403:
-            raise SourceError(
+            raise SourceRefused(
                 "This account is not an admin on that gateway (403), so it cannot "
                 "manage members, circles or announcements."
             )

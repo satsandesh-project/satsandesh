@@ -8,21 +8,22 @@ the only signal.
 from __future__ import annotations
 
 import dataclasses
+import os
 from datetime import UTC, datetime
 
 import reflex as rx
 
+from admin_console import health_tiles
+from admin_console.health_tiles import HEIGHT, STATUS_COLOR, WIDTH, Tile, duration
 from admin_console.org import ui
 from admin_console.org.context import get_source
-from admin_console.org.source import GatewayOrgSource
+from admin_console.org.source import GatewayOrgSource, SourceRefused
 from admin_console.org.ui import COLOR
 from admin_console.source import SourceError
 from contracts.chat.metrics import Metric, MetricsOut
 
 HEALTH_ROUTE = "/health"
 
-# Darkened so that white text on each measures at least 4.5 : 1.
-STATUS_COLOR = {"green": "#2F5D50", "amber": "#8A5A00", "red": "#A62B1F", "no_data": "#6E6047"}
 STATUS_WORD = {"green": "Good", "amber": "Watch", "red": "Act now", "no_data": "Not enough data"}
 TITLES = {
     "ai_readiness": "AI services",
@@ -53,16 +54,6 @@ def load_metrics() -> MetricsOut:
     if isinstance(source, GatewayOrgSource):
         return source._get(MetricsOut, "/admin/metrics")
     return MetricsOut(generated_at=datetime.now(UTC), healthy=False, metrics=FIXTURE)
-
-
-def duration(seconds: float) -> str:
-    if seconds < 120:
-        return f"{seconds:g} seconds"
-    if seconds < 2 * 3600:
-        return f"{seconds / 60:.0f} minutes"
-    if seconds < 48 * 3600:
-        return f"{seconds / 3600:.0f} hours"
-    return f"{seconds / 86400:.0f} days"
 
 
 def describe(m: Metric) -> tuple[str, str]:
@@ -99,26 +90,61 @@ class Card:
 
 
 class HealthState(rx.State):
-    cards: list[Card] = []
-    verdict: str = ""  # "", "healthy" or "attention"
+    cards: list[Card] = []  # the gateway's figures, when there is no monitor to ask
+    tiles: list[Tile] = []  # the monitor's, when there is
+    verdict: str = ""  # "", "attention", or healthy / degraded / down / unknown
     checked_at: str = ""
+    monitor_note: str = ""
     error: str = ""
 
     def load(self) -> None:
+        out, failure = None, None
         try:
             out = load_metrics()
-        except SourceError as exc:
-            # Old figures would read as current ones.
-            self.cards, self.verdict, self.checked_at = [], "", ""
-            self.error = f"Could not check the system — {exc}"
+        except SourceRefused as exc:
+            # Someone the server turns away sees nothing, from either place.
+            self._clear(f"Could not check the system — {exc}")
             return
-        self.error = ""
-        self.verdict = "healthy" if out.healthy else "attention"
-        self.checked_at = f"Checked at {out.generated_at:%H:%M} UTC, {out.generated_at:%d %b}."
-        self.cards = [
-            Card(TITLES[m.key], *describe(m), STATUS_WORD[m.status], STATUS_COLOR[m.status])
-            for m in out.metrics
-        ]
+        except SourceError as exc:
+            failure = exc
+
+        view = health_tiles.read(os.environ.get("CONSOLE_MONITOR_STATE_DIR", ""))
+        if view.tiles:  # the monitor has something to say even with the server down
+            self._clear("")
+            self.tiles, self.verdict = view.tiles, view.status
+            self.checked_at = _checked(datetime.fromtimestamp(view.evaluated_at, UTC))
+        elif failure:
+            # Old figures would read as current ones.
+            self._clear(f"Could not check the system — {failure}")
+            self.monitor_note = view.note
+        else:
+            self._clear("")
+            self.monitor_note = view.note
+            self.verdict = "healthy" if out.healthy else "attention"
+            self.checked_at = _checked(out.generated_at)
+            self.cards = [
+                Card(TITLES[m.key], *describe(m), STATUS_WORD[m.status], STATUS_COLOR[m.status])
+                for m in out.metrics
+            ]
+
+    def _clear(self, error: str) -> None:
+        self.cards, self.tiles = [], []
+        self.verdict, self.checked_at, self.monitor_note = "", "", ""
+        self.error = error
+
+
+def _checked(at: datetime) -> str:
+    return f"Checked at {at:%H:%M} UTC, {at:%d %b}."
+
+
+# What the banner says for each verdict.
+BANNERS = {
+    "healthy": ("Healthy", "green"),
+    "attention": ("Needs attention", "red"),
+    "degraded": ("Degraded: something needs attention", "amber"),
+    "down": ("Down: people cannot use the app", "red"),
+    "unknown": ("Not known yet", "no_data"),
+}
 
 
 def _banner(text: str, color: str) -> rx.Component:
@@ -128,29 +154,81 @@ def _banner(text: str, color: str) -> rx.Component:
     )
 
 
+def _pill(word: rx.Var, color: rx.Var) -> rx.Component:
+    return rx.box(
+        word,
+        style={
+            "background": color,
+            "color": "white",
+            "display": "inline-block",
+            "padding": "4px 14px",
+            "border_radius": "999px",
+            "font_weight": "700",
+        },
+    )
+
+
+def _card_style(color: rx.Var) -> dict:
+    return {
+        "background": COLOR["card"],
+        "border": f"1px solid {COLOR['line']}",
+        "border_left": "10px solid",
+        "border_left_color": color,
+        "border_radius": "16px",
+        "padding": "16px",
+        "min_width": "0",
+    }
+
+
 def _card(card: rx.Var) -> rx.Component:
     return rx.box(
         rx.heading(card.title, size="4", as_="h3"),
         rx.text(card.figure, size="8", weight="bold"),
-        rx.box(
-            card.word,
-            style={
-                "background": card.color,
-                "color": "white",
-                "display": "inline-block",
-                "padding": "4px 14px",
-                "border_radius": "999px",
-                "font_weight": "700",
-            },
-        ),
+        _pill(card.word, card.color),
         rx.text(card.detail, style={"color": COLOR["muted"], "margin_top": "8px"}),
+        style=_card_style(card.color),
+    )
+
+
+def _sparkline(tile: rx.Var) -> rx.Component:
+    """The last 24 hours. Hidden from screen readers: the line of text under it says the same."""
+    stroke = {"fill": "none", "vector_effect": "non-scaling-stroke", "stroke_linecap": "round"}
+    return rx.el.svg(
+        rx.el.path(d=tile.limit_line, stroke="#8A5A00", stroke_dasharray="4 4", **stroke),
+        rx.el.path(d=tile.line, stroke=COLOR["ink"], stroke_width="2", **stroke),
+        view_box=f"0 0 {WIDTH} {HEIGHT}",
+        preserve_aspect_ratio="none",
+        aria_hidden="true",
+        style={"width": "100%", "height": f"{HEIGHT}px", "margin_top": "8px"},
+    )
+
+
+def _tile(tile: rx.Var) -> rx.Component:
+    muted = {"color": COLOR["muted"]}
+    return rx.box(
+        rx.heading(tile.title, size="4", as_="h3"),
+        rx.text(tile.figure, size="7", weight="bold"),
+        _pill(tile.word, tile.color),
+        rx.text(tile.meaning, style={"margin_top": "8px"}),
+        rx.cond(
+            tile.advice != "",
+            rx.text("What to do: ", tile.advice, weight="bold", style={"margin_top": "8px"}),
+        ),
+        rx.cond(tile.line != "", _sparkline(tile)),
+        rx.cond(tile.history != "", rx.text(tile.history, style=muted)),
+        rx.cond(tile.limits != "", rx.text(tile.limits, style=muted)),
+        style=_card_style(tile.color),
+    )
+
+
+def _grid(items: rx.Var, draw) -> rx.Component:
+    return rx.box(
+        rx.foreach(items, draw),
         style={
-            "background": COLOR["card"],
-            "border": f"1px solid {COLOR['line']}",
-            "border_left": "10px solid",
-            "border_left_color": card.color,
-            "border_radius": "16px",
-            "padding": "16px",
+            "display": "grid",
+            "gap": "12px",
+            "grid_template_columns": "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
+            "margin_bottom": "12px",
         },
     )
 
@@ -161,11 +239,10 @@ def health_page() -> rx.Component:
         rx.heading("System health", size="7", as_="h1"),
         rx.box(
             rx.cond(HealthState.error != "", _banner(HealthState.error, STATUS_COLOR["red"])),
-            rx.cond(HealthState.verdict == "healthy", _banner("Healthy", STATUS_COLOR["green"])),
-            rx.cond(
-                HealthState.verdict == "attention",
-                _banner("Needs attention", STATUS_COLOR["red"]),
-            ),
+            *[
+                rx.cond(HealthState.verdict == key, _banner(text, STATUS_COLOR[color]))
+                for key, (text, color) in BANNERS.items()
+            ],
             role="status",
             aria_live="polite",
             style={"margin": "16px 0"},
@@ -176,13 +253,8 @@ def health_page() -> rx.Component:
             on_click=HealthState.load,
             style={"min_height": "56px", "font_size": "18px", "margin": "8px 0 16px"},
         ),
-        rx.box(
-            rx.foreach(HealthState.cards, _card),
-            style={
-                "display": "grid",
-                "gap": "12px",
-                "grid_template_columns": "repeat(auto-fit, minmax(260px, 1fr))",
-            },
-        ),
+        rx.cond(HealthState.monitor_note != "", rx.text(HealthState.monitor_note)),
+        _grid(HealthState.tiles, _tile),
+        _grid(HealthState.cards, _card),
         on_mount=HealthState.load,
     )

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 import httpx
+import pytest
 from alerting.__main__ import build, settings_from_env
 from alerting.monitor import HISTORY_SECONDS, Monitor, run
 from alerting.rules import Sample
@@ -135,3 +138,22 @@ def test_without_a_certificate_address_there_are_no_certificate_rows(tmp_path):
     snapshot = m.tick()
     assert not [c for c in snapshot["conditions"] if c["check"].startswith("tls_")]
     assert any("certificate" in item["name"] for item in snapshot["not_measured"])
+
+
+def test_the_snapshot_carries_the_limits_in_force(tmp_path):
+    snapshot = monitor(tmp_path, Clock(), Switch()).tick()
+    queue = next(r for r in snapshot["rules"] if r["key"] == "queue_depth")
+    assert (queue["warn"], queue["critical"], queue["kind"]) == (5, 20, "above")
+    assert queue["advice"] and snapshot["interval"] == 30
+
+
+def test_reading_the_state_file_never_makes_or_changes_it(tmp_path):
+    with pytest.raises(sqlite3.OperationalError):
+        Store(tmp_path / "none" / "monitor.db", read_only=True).snapshot()
+    assert not (tmp_path / "none").exists()
+
+    Store(tmp_path / "state.db").add([Sample("a", 1, 1.0)])
+    reader = Store(tmp_path / "state.db", read_only=True)
+    assert reader.series()["a"]
+    with pytest.raises(sqlite3.OperationalError):
+        reader.prune(5)
