@@ -1,0 +1,16 @@
+# The Week 15 gate (a moderated wall of voices), on top of the Week 11/12 gate override
+# (infra/satsang/docker-compose.gate.yml, copied unchanged from feat/m2-w12-gate):
+#
+#   docker compose -p w15 --env-file _w15.env \
+#     -f docker-compose.yml -f docker-compose.ai.yml -f docker-compose.satsang.yml \
+#     -f infra/satsang/docker-compose.gate.yml -f infra/pranams/docker-compose.w15.yml \
+#     up -d postgres gateway speech mt moderation render caddy
+#
+# The env file holds throwaway secrets and is never committed. The speech and translation weights
+# are in the project's own `ai_models` volume, seeded beforehand (HF_HUB_OFFLINE).
+services:
+  gateway:
+    environment:
+      # contracts/ai 0.2.0 has webm_opus, so a browser's recording is sent to speech as what it is,
+      # not relabelled as Ogg (the Week 11 workaround the gate override still switches on).
+      AI_ACCEPT_WEBM_AS_OGG_OPUS: "false"
