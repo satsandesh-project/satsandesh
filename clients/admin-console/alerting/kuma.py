@@ -7,22 +7,20 @@ kept: it can carry addresses.
 
 from __future__ import annotations
 
-import hmac
-import json
 import re
 import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from alerting import receiver
 from alerting.rules import Condition
 
-MAX_BODY = 64 * 1024
+MAX_BODY = receiver.MAX_BODY
 MAX_MONITORS = 100
 NAME_LIMIT = 80
-MIN_TOKEN = 16
+MIN_TOKEN = receiver.MIN_TOKEN
 PATH = "/kuma"
 
 # Kuma's numbers. 2 is "pending": it has not made up its mind, so nothing changes.
@@ -112,43 +110,6 @@ def serve(
     port: int,
     *,
     clock: Callable[[], float] = time.time,
-) -> ThreadingHTTPServer:
-    """A server ready for `serve_forever`. It offers one thing: POST /kuma with the token."""
-    if len(token) < MIN_TOKEN:
-        raise ValueError(f"the Uptime-Kuma token must be {MIN_TOKEN} characters or more")
-    expected = f"Bearer {token}".encode()
-
-    class Handler(BaseHTTPRequestHandler):
-        timeout = 10  # a caller that stalls is dropped
-
-        def _reply(self, status: int) -> None:
-            self.send_response(status)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
-        def do_POST(self) -> None:  # noqa: N802 -- the name the base class calls
-            length = self.headers.get("Content-Length", "")
-            if not length.isdigit():
-                return self._reply(411)
-            if int(length) > MAX_BODY:
-                # Read a bounded amount so the caller can hear the answer.
-                self.rfile.read(min(int(length), 2 * MAX_BODY))
-                return self._reply(413)
-            body = self.rfile.read(int(length))
-            given = self.headers.get("Authorization", "").encode()
-            if not hmac.compare_digest(given, expected):
-                return self._reply(401)
-            if self.path != PATH:
-                return self._reply(404)
-            try:
-                state.record(json.loads(body), clock())
-            except (ValueError, TypeError):
-                return self._reply(400)
-            except sqlite3.Error:
-                return self._reply(503)
-            return self._reply(200)
-
-        def log_message(self, *args) -> None:  # requests are not logged
-            pass
-
-    return ThreadingHTTPServer((host, port), Handler)
+):
+    """Offers one thing: POST /kuma with the token."""
+    return receiver.serve(PATH, token, host, port, lambda body: state.record(body, clock()))

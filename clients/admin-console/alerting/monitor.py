@@ -13,6 +13,7 @@ from pathlib import Path
 
 from alerting.actions import Actions
 from alerting.channels import Sender
+from alerting.heartbeat import Heartbeat
 from alerting.lifecycle import Timing, load_timing
 from alerting.rules import (
     NO_CERTIFICATE,
@@ -52,6 +53,7 @@ class Monitor:
         sources: list[Source] | None = None,
         sender: Sender | None = None,
         unavailable: tuple[dict, ...] = (),
+        heartbeat: Heartbeat | None = None,
     ) -> None:
         self.store = store
         self.probes = probes
@@ -65,7 +67,8 @@ class Monitor:
         self.actions = actions
         # Conditions that do not come from readings: Uptime-Kuma, the channels' own health.
         self.sender = sender
-        self.sources = [*(sources or []), *([sender.conditions] if sender else [])]
+        self.heartbeat = heartbeat
+        self.sources = [*(sources or []), *(x.conditions for x in (sender, heartbeat) if x)]
         self._last_from: dict[int, list[Condition]] = {}
         self.unavailable = list(unavailable)
 
@@ -147,6 +150,9 @@ class Monitor:
             answers=self.actions.read() if self.actions else None,
         )
         self.store.save_snapshot(snapshot)
+        # Before sending: it says the checks are running, and a slow send must not look like death.
+        if self.heartbeat:
+            self.heartbeat.send(now)
         if self.sender:  # after saving, so a slow mail server delays no reading
             self.sender.send(now)
         return snapshot

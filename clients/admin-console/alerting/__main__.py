@@ -22,8 +22,9 @@ import httpx
 from alerting import devices, kuma, probes, push
 from alerting.actions import Actions
 from alerting.channels import Sender, channels_from_env, send_test
+from alerting.heartbeat import Heartbeat
 from alerting.monitor import Monitor, run
-from alerting.rules import NO_CHANNEL, Condition
+from alerting.rules import NO_CHANNEL, NO_HEARTBEAT, Condition
 from alerting.store import Store
 
 
@@ -113,6 +114,21 @@ def all_channels(env: Mapping[str, str], state_dir: Path, store: Store) -> tuple
     return channels, problems
 
 
+def heartbeat_from_env(env: Mapping[str, str]) -> Heartbeat | None:
+    url = env.get("MONITOR_HEARTBEAT_URL", "").strip()
+    if not url:
+        return None
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("MONITOR_HEARTBEAT_URL must start with http:// or https://")
+    token = env.get("MONITOR_HEARTBEAT_TOKEN", "").strip()
+    if path := env.get("MONITOR_HEARTBEAT_TOKEN_FILE", "").strip():
+        try:
+            token = Path(path).read_text(encoding="utf-8").strip()
+        except OSError as error:
+            raise ValueError("MONITOR_HEARTBEAT_TOKEN_FILE cannot be read") from error
+    return Heartbeat(url, token)
+
+
 def build(settings: Settings, client: httpx.Client, env: Mapping[str, str]) -> Monitor:
     checks = [
         probes.health(client, "gateway", f"{settings.gateway_url}/health"),
@@ -132,6 +148,15 @@ def build(settings: Settings, client: httpx.Client, env: Mapping[str, str]) -> M
         kuma_settings(env)
     except ValueError as error:
         problems.append(str(error))
+    heartbeat, unavailable = None, []
+    try:
+        heartbeat = heartbeat_from_env(env)
+        if heartbeat is None:
+            unavailable.append(NO_HEARTBEAT)
+    except ValueError as error:
+        problems.append(str(error))
+    if not channels and not problems:
+        unavailable.append(NO_CHANNEL)
     return Monitor(
         store,
         checks,
@@ -145,7 +170,8 @@ def build(settings: Settings, client: httpx.Client, env: Mapping[str, str]) -> M
             _channel_settings(problems),
         ],
         sender=Sender(store, channels) if channels else None,
-        unavailable=() if channels or problems else (NO_CHANNEL,),
+        unavailable=tuple(unavailable),
+        heartbeat=heartbeat,
     )
 
 
