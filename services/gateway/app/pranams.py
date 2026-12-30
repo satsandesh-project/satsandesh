@@ -555,8 +555,12 @@ def approve(
     db: Session = Depends(get_db),
 ) -> PranamReviewItem:
     pranam = _pranam_or_404(db, pranam_id)
+    if pranam.author_id == caller.id:
+        raise HTTPException(status_code=403, detail="someone else has to approve your own pranam")
     if pranam.status != "waiting":
         raise _conflict(pranam)
+    if pranam.media_object_id is None:  # swept: it would go up as a tile with nothing to play
+        raise HTTPException(status_code=409, detail="the recording is no longer there")
     if body.show_words and not pranam.transcript:
         raise HTTPException(status_code=409, detail="there are no words to show")
     moved = store.approve(db, pranam.id, moderator_id=caller.id, show_words=body.show_words)

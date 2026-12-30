@@ -16,7 +16,7 @@ from contracts.chat.pranams import (
 
 from app import pranams_job
 from app.db import pranams as store
-from app.db.models import Job, Membership
+from app.db.models import Job, MediaObject, Membership
 from app.tokens import issue_token
 from tests._pranams import announcement, circle, person
 
@@ -524,3 +524,27 @@ def test_the_lists_cost_the_same_queries_however_long_they_are(w, engine):
     assert len(w.wall(w.friend).items) == 9 and len(w.get("/announcements").json()["items"]) == 10
     print(f"\nqueries, 1 tile vs 9 (list, wall, review, shown): {few} {many}")
     assert few == many
+
+
+def test_a_moderator_cannot_approve_their_own(w):
+    w.db.add(Membership(circle_id=w.circle.id, user_id=w.mod.id))
+    w.db.commit()
+    pranam_id = w.checked(w.mod)
+    for show_words in (False, True):
+        refused = w.act(pranam_id, "approve", show_words=show_words)
+        assert refused.status_code == 403, refused.text
+    assert "approved" not in [e.what for e in store.events_of(w.db, uuid.UUID(pranam_id))]
+    # another moderator can
+    other = person(w.db, "Admin", "admin")
+    assert w.act(pranam_id, "approve", who=other).status_code == 200
+
+
+def test_one_whose_recording_is_gone_cannot_be_put_up(w):
+    pranam_id = w.checked()
+    row = store.get_pranam(w.db, uuid.UUID(pranam_id))
+    w.db.delete(w.db.get(MediaObject, row.media_object_id))  # what the 30-day sweep does
+    w.db.commit()
+    refused = w.act(pranam_id, "approve")
+    assert refused.status_code == 409 and "recording" in refused.json()["detail"]
+    assert w.get("/review", w.mod).json()["items"][0]["state"] == "waiting"
+    assert w.act(pranam_id, "decline").status_code == 200  # it can still be cleared away
