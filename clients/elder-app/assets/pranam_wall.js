@@ -188,7 +188,16 @@
     if (!page) return;
     page.host.querySelectorAll("[data-key]").forEach(function (b) {
       set(b, say(b.getAttribute("data-key") === playing ? "stop" : b.getAttribute("data-idle")));
+      nameButton(b);
     });
+  }
+
+  // A tile's button says whose voice it is, and a screen reader must hear what it does now.
+  function nameButton(b) {
+    var who = b.getAttribute("data-name");
+    if (who === null) return;
+    var does = b.getAttribute("data-key") === playing ? "stop" : "play";
+    b.setAttribute("aria-label", say(does) + " " + who);
   }
 
   function stopAudio() {
@@ -412,7 +421,9 @@
       drafts[current.card.id] = draft;
       if (!page) return;
       paint(current.card);
-      // hear it back at once; "Hear it" is there if the phone will not start it
+      // hear it back at once; "Hear it" is there if the phone will not start it. Not from a page that
+      // has been put away: hiding it is one of the things that stops a recording.
+      if (root.document.visibilityState === "hidden") return;
       play("draft:" + current.card.id, "", current.card, draft.url);
     };
     current.recorder.stop();
@@ -553,7 +564,8 @@
     set(parts.name, shownName);
     words(parts.said, parts.small, item.words);
     parts.play.setAttribute("data-key", "tile:" + item.id);
-    parts.play.setAttribute("aria-label", say("play") + " " + shownName);
+    parts.play.setAttribute("data-name", shownName);
+    nameButton(parts.play);
   }
 
   function build(card) {
