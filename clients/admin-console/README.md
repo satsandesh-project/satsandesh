@@ -356,3 +356,16 @@ drop-down and a sign-in code for a new phone (both ask for the passphrase, as on
 
 It shows no messages. Moderation history, consent, suspension and signing out a lost phone need
 gateway work: today a new code does not sign the old phone out.
+
+## Many at once (`/circles/bulk`)
+
+Reached from Circles. Add people, take people out, or move them to another circle; moving
+everyone merges one circle into another (the emptied circle stays: nothing can delete it).
+Choose, then read what will happen, then do it. Taking out and moving need a typed word, and
+all of it asks for the passphrase again. If the circle changed since the preview, nothing
+happens and the preview is redrawn.
+
+The gateway changes one person per request, so a change can stop half-way: each person gets a
+line, it gives up after three failures in a row, and a move adds to the new circle before
+taking out of the old. The last change can be undone until the page is left. Each person's
+change is its own audit entry.

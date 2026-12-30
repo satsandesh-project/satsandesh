@@ -1159,3 +1159,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 616 console tests and ruff; in a browser with sample data, opened from the list, role changed, sign-in code shown, reloaded at 320px without sideways scrolling. Not tried against a real gateway, with personal sign-in in the browser, or with a screen reader.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console D1: many at once, move and merge (M4)
+
+**Asked for:** Step D1 of the Admin Console plan only: bulk circle membership and a move or merge preview.
+
+**Produced:** a page to add, take out or move many people, with a preview, typed confirmation, a line per person and an undo. Also restored the A2 confirm step, which had been left out of every later branch.
+
+**Corrected:**
+
+**Decided differently:** merge is "move everyone", because circles cannot be deleted. It runs one request per person because the gateway has no bulk route. Messages are not moved.
+
+**Verified by:** 652 console tests and ruff; in a browser with sample data, a move previewed, done and undone, and the preview at 320px without sideways scrolling. Not tried against a real gateway, with a long list, with personal sign-in in the browser, or with a screen reader.
+
+**Where it ran:** local
