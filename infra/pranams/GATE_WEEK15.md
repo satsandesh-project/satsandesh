@@ -46,9 +46,9 @@ The Telugu elder, a member of both announcement circles, saw **1** card. The ann
 | Step | Time |
 |---|---|
 | Tap the button to recording | 0.9 s |
-| Stop to the draft on the screen | about 1 s; she heard it back (`currentTime` 0.56) |
-| Send to her own tile, "being checked" | 0.9 s |
-| Before approval, her voice on the Hindi and English walls | **0 and 0** |
+| Stop to the draft on the screen | about 1 s (8.1 s from the start of a 7.2 s recording); the elder heard it back (`currentTime` 0.56) |
+| Send to the sender's own tile, "being checked" | 0.9 s |
+| Before approval, that voice on the Hindi and English walls | **0 and 0** |
 | Send to the moderator's page | 45.3 s (the script watched the other walls for 16 s first; the page reads every 15 s) |
 | Moderator: play to the end (8 s recording) | 9.5 s; approve was off before |
 | Approve "voice and words" | 0.9 s |
@@ -112,12 +112,12 @@ All 30 were with the moderator 282 s after the first was sent, about 9 s each. T
 ## What this run found
 
 1. **Telugu is transcribed in the wrong script.** 37 Telugu recordings were transcribed, all with the hint `te`, and
-   **none** came out in Telugu letters; all were Devanagari. (30 were the same clip.) The English made from them is
+   **none** came out in Telugu letters; every one read during the run was Devanagari. (30 were the same clip.) The English made from them is
    nonsense, and so is the advice. This is `OPEN_QUESTIONS` #31, known since Week 8; the speech model is M3's. Synthetic
    speech only.
 2. **With the script guard off, that advice reads "looks fine".** With it on, the pranam reads "not checked", which is
    true. **Any server that runs pranams should have `PIPELINE_SCRIPT_CHECK_ENABLED=true`.** It also holds voice messages,
-   as it does on staging today.
+   as it has on staging since 9 October (`OPEN_QUESTIONS`).
 3. **The guard does not stop the words.** A pranam the guard refused still offers the moderator "Voice and words", and
    approving it put Devanagari nonsense on a Telugu reader's tile:
    जैं, जीच, च्रिशन, अन्दर की ना प्रना मालो… This is in the gateway and the review page (M2's). Not fixed here.
