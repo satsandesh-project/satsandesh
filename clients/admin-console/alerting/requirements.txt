@@ -1,0 +1,4 @@
+# The monitor is its own process: these are all it needs.
+httpx>=0.27
+# Reads the served certificate's dates (Apache-2.0 / BSD).
+cryptography==51.0.1
