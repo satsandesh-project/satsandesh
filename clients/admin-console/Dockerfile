@@ -20,6 +20,8 @@ COPY clients/admin-console/requirements.txt clients/admin-console/requirements.t
 RUN pip install --no-cache-dir -r clients/admin-console/requirements.txt
 
 COPY contracts contracts
+# Shown on the console's Policy page.
+COPY docs/policy-taxonomy.md docs/
 COPY clients/admin-console clients/admin-console
 # `contracts` is imported as a top-level package from /app.
 ENV PYTHONPATH=/app

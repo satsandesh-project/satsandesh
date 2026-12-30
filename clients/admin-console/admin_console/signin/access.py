@@ -10,7 +10,7 @@ from __future__ import annotations
 # Group -> routes, in menu order. Routes still in open pull requests are listed already.
 GROUPS = [
     ("", ("/",)),  # Home stands alone, above the groups
-    ("Review", ("/review", "/appeals", "/examples")),
+    ("Review", ("/review", "/appeals", "/examples", "/policy")),
     ("People", ("/members", "/circles", "/contacts")),
     ("Messages", ("/announce", "/library")),
     ("System", ("/status", "/alerts", "/health", "/incidents")),
@@ -19,12 +19,13 @@ GROUPS = [
 UNGROUPED = "More"
 
 # What a moderator may open: the gateway's `require_moderator` routes, and their own sign-in.
-MODERATOR_ROUTES = {"/review", "/appeals", "/examples", "/security"}
+MODERATOR_ROUTES = {"/review", "/appeals", "/examples", "/policy", "/security"}
 # The same rule for page states, by the module that defines them.
 MODERATOR_MODULES = {
     "admin_console.admin_console",  # the review queue
     "admin_console.bhajan.ui",
     "admin_console.exemplars",
+    "admin_console.taxonomy",  # the written policy
     "admin_console.appeals.ui",
     "admin_console.signin.page",
     "admin_console.signin.security",

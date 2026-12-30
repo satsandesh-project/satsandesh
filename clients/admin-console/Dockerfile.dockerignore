@@ -23,7 +23,8 @@ ai-services/
 backbone/
 clients/elder-app/
 db/
-docs/
+docs/*
+!docs/policy-taxonomy.md
 eda_output/
 infra/
 services/

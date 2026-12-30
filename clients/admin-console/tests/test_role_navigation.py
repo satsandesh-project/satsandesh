@@ -97,7 +97,8 @@ def test_the_states_a_moderator_may_use_are_exactly_these() -> None:
         c.__name__ for c in _every_state() if access.state_allowed("moderator", c.__module__)
     }
     assert allowed == {
-        "State", "BhajanState", "ExamplesState", "SessionState", "ReauthState", "SecurityState",
+        "State", "BhajanState", "ExamplesState", "PolicyState",
+        "SessionState", "ReauthState", "SecurityState",
     }  # fmt: skip
 
 

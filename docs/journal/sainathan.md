@@ -1201,3 +1201,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** the gateway code on main at c6b6b2b was read; none of it was run, and no code changed. Not sent to anyone.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console F1: queue filters, oldest hold, policy page (M4)
+
+**Asked for:** Step F1 of the Admin Console plan only: filters on the review queue, an oldest-hold indicator and a taxonomy viewer.
+
+**Produced:** three filters, a longest-waiting line and each message's wait, and a read-only Policy page for moderators and admins.
+
+**Corrected:**
+
+**Decided differently:** built without PR 266, which is still open with changes requested, so whichever merges second has a small conflict in the queue page. The policy page shows the document as written, including that it is still a draft.
+
+**Verified by:** 682 console tests and ruff; in a browser with sample data, filtered by language and opened the policy page, both at 320px without sideways scrolling. Docker image not built; not tried against a real gateway, with personal sign-in in the browser, or with a screen reader.
+
+**Where it ran:** local
