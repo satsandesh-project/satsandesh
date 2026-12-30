@@ -284,10 +284,15 @@ def columns(*children: rx.Component) -> rx.Component:
     )
 
 
-def banner(message: rx.Var, is_error: rx.Var) -> rx.Component:
+def banner(message: rx.Var, is_error: rx.Var, spoken: rx.Var | None = None) -> rx.Component:
     """What just happened, and what to do about it. The outer box is a live region that is
     always on the page: a screen reader announces text that CHANGES inside an existing
-    region, but not a region that only appears together with its text."""
+    region, but not a region that only appears together with its text.
+
+    `spoken` is read out from the same region and not drawn, for something the page already
+    shows elsewhere, such as how many names a search found."""
+    hidden = {"position": "absolute", "width": "1px", "height": "1px", "overflow": "hidden"}
+    extra = [] if spoken is None else [rx.box(spoken, style=hidden | {"clip": "rect(0 0 0 0)"})]
     return rx.box(
         rx.cond(
             message != "",
@@ -303,6 +308,7 @@ def banner(message: rx.Var, is_error: rx.Var) -> rx.Component:
             ),
             rx.fragment(),
         ),
+        *extra,
         role="status",
         aria_live="polite",
         aria_atomic=True,

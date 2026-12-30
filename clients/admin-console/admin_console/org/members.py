@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import unicodedata
 
 import reflex as rx
 
@@ -46,6 +47,19 @@ def elder_app_url() -> str:
 
 
 ROLES = [role.value for role in SiteRole]
+ANY = "any"  # a filter that is not narrowing anything
+PAGE = 50  # names drawn at a time
+
+
+def _fold(text: str) -> str:
+    """So that capitals, and the two ways of typing an accented letter, do not matter."""
+    return unicodedata.normalize("NFC", text).casefold()
+
+
+@dataclasses.dataclass
+class Option:
+    value: str
+    label: str
 
 
 @dataclasses.dataclass
@@ -72,6 +86,13 @@ class MembersState(rx.State):
     banner_is_error: bool = False
     source_label: str = ""
 
+    query: str = ""
+    filter_role: str = ANY
+    filter_language: str = ANY
+    filter_circle: str = ANY
+    circle_member_ids: list[str] = []
+    limit: int = PAGE
+
     form_name: str = ""
     form_language: str = "te"
     form_role: str = "elder"
@@ -88,8 +109,91 @@ class MembersState(rx.State):
         self.banner = message
         self.banner_is_error = error
 
+    # -- finding someone ----------------------------------------------------------
+    # The whole list is already here (the gateway has no search), so it is narrowed here. None
+    # of this goes into the page's address: names do not belong in a server's request log.
+
+    def _matching(self) -> list[UserRow]:
+        needle = _fold(self.query.strip())
+        in_circle = set(self.circle_member_ids)
+        return [
+            u
+            for u in self.users
+            if needle in _fold(u.name)
+            and self.filter_role in (ANY, u.role)
+            and self.filter_language in (ANY, u.language_code)
+            and (self.filter_circle == ANY or u.id in in_circle)
+        ]
+
+    @rx.var
+    def shown(self) -> list[UserRow]:
+        return self._matching()[: self.limit]
+
+    @rx.var
+    def hidden(self) -> int:
+        return max(0, len(self._matching()) - self.limit)
+
+    @rx.var
+    def filtering(self) -> bool:
+        chosen = (self.filter_role, self.filter_language, self.filter_circle)
+        return bool(self.query.strip()) or any(value != ANY for value in chosen)
+
+    @rx.var
+    def found(self) -> str:
+        total = len(self.users)
+        people = "person" if total == 1 else "people"
+        matching = len(self._matching())
+        return f"{total} {people}" if matching == total else f"{matching} of {total} {people}"
+
+    @rx.var
+    def announced(self) -> str:
+        """The count, for a screen reader, once someone is narrowing the list."""
+        return f"Showing {self.found}." if self.filtering else ""
+
+    @rx.var
+    def language_options(self) -> list[Option]:
+        codes = sorted({u.language_code for u in self.users})
+        return [Option(code, ui.language_name(code)) for code in codes]
+
+    def set_query(self, value: str) -> None:
+        self.query, self.limit = value, PAGE
+
+    def set_filter_role(self, value: str) -> None:
+        self.filter_role, self.limit = value, PAGE
+
+    def set_filter_language(self, value: str) -> None:
+        self.filter_language, self.limit = value, PAGE
+
+    def set_filter_circle(self, value: str) -> None:
+        self.limit = PAGE
+        # The value comes from the browser, so it must be a circle that is listed.
+        self.filter_circle = value if any(c.id == value for c in self.circles) else ANY
+        self.banner = ""
+        self._read_circle()
+
+    def _read_circle(self) -> None:
+        self.circle_member_ids = []
+        if self.filter_circle == ANY:
+            return
+        try:
+            found = get_source().list_members(self.filter_circle)
+        except SourceError as exc:
+            # An empty list would say the circle has nobody in it.
+            self.filter_circle = ANY
+            self._say(f"Could not see who is in that circle — {exc}", error=True)
+            return
+        self.circle_member_ids = [m.user_id for m in found]
+
+    def clear_filters(self) -> None:
+        self.query, self.limit, self.circle_member_ids = "", PAGE, []
+        self.filter_role = self.filter_language = self.filter_circle = ANY
+
+    def show_more(self) -> None:
+        self.limit += PAGE
+
     def open_page(self) -> None:
         self.hide_claim()
+        self.clear_filters()
         self.load()
 
     def load(self) -> None:
@@ -119,6 +223,9 @@ class MembersState(rx.State):
             CircleChoice(id=c.id, name=c.name, kind=c.kind.value, ticked=c.id in ticked)
             for c in circles
         ]
+        if all(c.id != self.filter_circle for c in self.circles):
+            self.filter_circle = ANY
+        self._read_circle()
 
     # -- the form -------------------------------------------------------------
 
@@ -383,11 +490,73 @@ def _person_row(row: UserRow) -> rx.Component:
     )
 
 
+def _filter(label: str, value: rx.Var, on_change, any_label: str, *items) -> rx.Component:
+    """A drop-down whose first choice narrows nothing. The name goes on the trigger (ui.select)."""
+    return rx.select.root(
+        rx.select.trigger(aria_label=label, style=ui.SELECT_TRIGGER_STYLE),
+        rx.select.content(rx.select.item(any_label, value=ANY), *items),
+        value=value,
+        on_change=on_change,
+        size="3",
+    )
+
+
+def _option(option: rx.Var) -> rx.Component:
+    return rx.select.item(option.label, value=option.value)
+
+
+def _finder() -> rx.Component:
+    return rx.box(
+        rx.input(
+            value=MembersState.query,
+            on_change=MembersState.set_query,
+            placeholder="Search by name",
+            aria_label="Search by name",
+            style=ui.FIELD_STYLE,
+        ),
+        rx.flex(
+            _filter(
+                "Filter by role",
+                MembersState.filter_role,
+                MembersState.set_filter_role,
+                "Any role",
+                *[rx.select.item(role, value=role) for role in ROLES],
+            ),
+            _filter(
+                "Filter by language",
+                MembersState.filter_language,
+                MembersState.set_filter_language,
+                "Any language",
+                rx.foreach(MembersState.language_options, _option),
+            ),
+            _filter(
+                "Filter by circle",
+                MembersState.filter_circle,
+                MembersState.set_filter_circle,
+                "Any circle",
+                rx.foreach(MembersState.circles, lambda c: rx.select.item(c.name, value=c.id)),
+            ),
+            wrap="wrap",
+            style={"gap": "10px", "margin_top": "10px"},
+        ),
+        rx.flex(
+            rx.text(MembersState.found),
+            rx.cond(
+                MembersState.filtering,
+                ui.big_button("Show everyone", MembersState.clear_filters, primary=False),
+            ),
+            align="center",
+            wrap="wrap",
+            style={"gap": "16px", "margin_top": "10px"},
+        ),
+    )
+
+
 def members_page() -> rx.Component:
     return ui.page(
         MEMBERS_ROUTE,
         ui.heading("Members", "Everyone in the community. Add a new person here."),
-        ui.banner(MembersState.banner, MembersState.banner_is_error),
+        ui.banner(MembersState.banner, MembersState.banner_is_error, MembersState.announced),
         _claim_box(),
         ui.columns(
             _add_form(),
@@ -395,7 +564,22 @@ def members_page() -> rx.Component:
                 rx.heading("Everyone", size="5"),
                 rx.cond(
                     MembersState.users.length() > 0,
-                    rx.foreach(MembersState.users, _person_row),
+                    rx.box(
+                        _finder(),
+                        rx.foreach(MembersState.shown, _person_row),
+                        rx.cond(
+                            MembersState.shown.length() == 0,
+                            rx.text("No one matches.", style={"padding": "12px 0"}),
+                        ),
+                        rx.cond(
+                            MembersState.hidden > 0,
+                            rx.box(
+                                rx.text(MembersState.hidden, " more not shown."),
+                                ui.big_button("Show more", MembersState.show_more, primary=False),
+                                style={"padding": "12px 0"},
+                            ),
+                        ),
+                    ),
                     rx.text("No one yet.", style={"color": COLOR["muted"]}),
                 ),
             ),

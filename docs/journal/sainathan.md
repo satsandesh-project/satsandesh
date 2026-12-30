@@ -1117,3 +1117,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 562 console tests and ruff; the pages tried in a browser with made-up data (acknowledge, add and remove a contact, test request, history, 320px without sideways scrolling); one real monitor round sending the requested test to a stand-in mail server. Not tried with a real mail server, with personal sign-in in the browser, or with a screen reader.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console C1: member search and filters (M4)
+
+**Asked for:** Step C1 of the Admin Console plan only: search and filters for members.
+
+**Produced:** on the Members page, search by name and filters by role, language and circle, a count, "Show everyone", and fifty names at a time.
+
+**Corrected:**
+
+**Decided differently:** filtering happens in the console, since the gateway has no search. The search is not put in the page address, so names stay out of request logs. No "last seen" or "active" filter: nothing records them.
+
+**Verified by:** 576 console tests and ruff; tried in a browser with the three sample people (search, circle filter, clear, 320px without sideways scrolling). Not tried against a real gateway, with a long list in the browser, or with a screen reader.
+
+**Where it ran:** local
