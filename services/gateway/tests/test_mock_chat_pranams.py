@@ -427,3 +427,14 @@ def test_a_withdrawn_recording_is_not_played_to_a_moderator(client, state) -> No
     assert client.get(audio, headers=MOD).status_code == 200
     assert client.post(f"/pranams/{pranam_id}/withdraw", headers=lakshmi).status_code == 200
     assert client.get(audio, headers=MOD).status_code == 404
+
+
+def test_a_moderator_cannot_approve_their_own(client) -> None:
+    _, message_id, lakshmi, _ = _setup(client)
+    pranam_id = _sent(client, lakshmi, message_id)
+    client.get("/pranams/review", headers=MOD)  # the "pipeline" finishes on a read
+    themself = {**MOD, **lakshmi}
+    body = {"show_words": False}
+    refused = client.post(f"/pranams/{pranam_id}/approve", json=body, headers=themself)
+    assert refused.status_code == 403
+    assert _approve(client, pranam_id).status_code == 200  # another moderator can
