@@ -805,3 +805,30 @@ test("your own is one tile, with its words, and it plays", async () => {
   await t.click("play", own);
   assert.equal(t.gets(/^\/pranams\/p-mine\/audio$/).length, 1);
 });
+
+test("a recording stopped by hiding the page does not sound from the hidden phone", async () => {
+  const t = await world();
+  await t.down();
+  await t.grant();
+  await t.advance(3000);
+  await t.setVisible(false);
+  assert.ok(!t.log.some((l) => l.startsWith("play:")), "nothing is played while hidden");
+  await t.setVisible(true);
+  assert.ok(t.shown(t.button("send")), "the recording is kept");
+  await t.click("hear");
+  assert.ok(t.log.some((l) => l.startsWith("play:blob:")), "and can still be heard");
+});
+
+test("a tile's button is named for what it does now", async () => {
+  const t = await world({ walls: TWO });
+  const label = (i) => t.button("play", tiles(t)[i]).getAttribute("aria-label");
+  const names = [label(0), label(1)].map((l) => l.slice(EN.play.length + 1));
+  await t.click("play", tiles(t)[0]);
+  assert.equal(label(0), `${EN.stop} ${names[0]}`);
+  assert.equal(label(1), `${EN.play} ${names[1]}`);
+  await t.advance(16000); // the next look repaints the tiles
+  assert.equal(label(0), `${EN.stop} ${names[0]}`, "a repaint keeps it");
+  await t.click("play", tiles(t)[1]);
+  assert.equal(label(0), `${EN.play} ${names[0]}`);
+  assert.equal(label(1), `${EN.stop} ${names[1]}`);
+});
