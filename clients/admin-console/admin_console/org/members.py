@@ -558,6 +558,11 @@ def members_page() -> rx.Component:
         ui.heading("Members", "Everyone in the community. Add a new person here."),
         ui.banner(MembersState.banner, MembersState.banner_is_error, MembersState.announced),
         _claim_box(),
+        rx.link(
+            "Add many people from a spreadsheet",
+            href="/members/import",
+            style={"color": COLOR["green"], "display": "inline-block", "padding": "8px 0 16px"},
+        ),
         ui.columns(
             _add_form(),
             ui.card(
