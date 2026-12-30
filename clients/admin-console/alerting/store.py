@@ -248,11 +248,12 @@ class Store:
     def latest_notice(self) -> int:
         return self._rows("SELECT COALESCE(MAX(id), 0) AS id FROM notices")[0]["id"]
 
-    def log_send(self, at: float, channel: str, notice_id: int, error: str) -> None:
+    def log_send(self, at: float, channel: str, notice_id: int, error: str, note: str = "") -> None:
+        """`note` says why something that did not fail did not reach everyone."""
         with closing(self._connect()) as db, db:
             db.execute(
                 "INSERT INTO sends VALUES (?, ?, ?, ?, ?)",
-                (at, channel, notice_id, not error, error),
+                (at, channel, notice_id, not error, error or note),
             )
 
     def sends(self, limit: int = 100, channel: str | None = None) -> list[dict]:

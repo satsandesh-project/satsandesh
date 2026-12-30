@@ -30,7 +30,11 @@ def test_the_menu_is_grouped_and_loses_no_page() -> None:
     ]  # fmt: skip
     listed = [link for _, links in groups for link in links]
     assert sorted(listed) == sorted(ui.NAV)
-    assert dict(groups)["People"] == [("Members", "/members"), ("Circles", "/circles")]
+    assert dict(groups)["People"] == [
+        ("Members", "/members"),
+        ("Circles", "/circles"),
+        ("Contacts", "/contacts"),
+    ]
 
 
 def test_a_page_added_by_another_branch_still_appears() -> None:

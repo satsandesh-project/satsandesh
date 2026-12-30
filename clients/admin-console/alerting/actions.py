@@ -57,22 +57,41 @@ class Actions:
             raise ValueError(f"a snooze is 1 to {MAX_SNOOZE_MINUTES} minutes")
         self._add("snooze", rule, started, who, at, at + minutes * 60)
 
-    def read(self) -> dict[tuple[str, float], Answer]:
-        """The latest of each kind per alert. A file that cannot be read silences nothing."""
+    def request_test(self, who: str, at: float) -> None:
+        """The console has no mail settings: it asks, and the monitor sends."""
+        self._add("test", "", 0, who, at)
+
+    def _rows(self, query: str) -> list[tuple]:
+        """A file that cannot be read gives nothing, so it silences nothing."""
         if not self.path.exists():
-            return {}
-        found: dict[tuple[str, float], dict] = {}
+            return []
         try:
             uri = f"{self.path.resolve().as_uri()}?mode=ro"
             with closing(sqlite3.connect(uri, uri=True, timeout=10)) as db:
-                query = "SELECT at, kind, rule, started, until FROM actions ORDER BY rowid"
-                for at, kind, rule, started, until in db.execute(query):
-                    answer = found.setdefault((rule, started), {})
-                    if kind == "ack":
-                        answer["ack_at"] = at
-                    else:
-                        answer["snooze_at"], answer["snooze_until"] = at, until
+                return db.execute(query).fetchall()
         except sqlite3.Error as error:
             log.warning("the actions file could not be read: %s", type(error).__name__)
-            return {}
+            return []
+
+    def test_asked(self) -> float | None:
+        """When a test alert was last asked for."""
+        rows = self._rows("SELECT MAX(at) FROM actions WHERE kind = 'test'")
+        return rows[0][0] if rows else None
+
+    def history(self, limit: int = 100) -> list[dict]:
+        """Who did what, newest first."""
+        query = "SELECT at, kind, rule, started, who, until FROM actions ORDER BY rowid DESC"
+        names = ("at", "kind", "rule", "started", "who", "until")
+        return [dict(zip(names, row, strict=True)) for row in self._rows(query)[:limit]]
+
+    def read(self) -> dict[tuple[str, float], Answer]:
+        """The latest of each kind per alert."""
+        found: dict[tuple[str, float], dict] = {}
+        query = "SELECT at, kind, rule, started, until FROM actions ORDER BY rowid"
+        for at, kind, rule, started, until in self._rows(query):
+            if kind == "ack":
+                found.setdefault((rule, started), {})["ack_at"] = at
+            elif kind == "snooze":
+                answer = found.setdefault((rule, started), {})
+                answer["snooze_at"], answer["snooze_until"] = at, until
         return {key: Answer(**answer) for key, answer in found.items()}

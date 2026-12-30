@@ -28,6 +28,7 @@ from alerting.rules import (
 )
 from alerting.store import Store
 
+TEST_WITHIN = 300  # seconds: an older request for a test is forgotten
 log = logging.getLogger("alerting")
 
 HISTORY_SECONDS = 48 * 3600  # the tiles draw 24 h; the rest covers a long weekend's look back
@@ -119,6 +120,14 @@ class Monitor:
             )
         return None
 
+    def _test_if_asked(self, now: float) -> None:
+        asked = self.actions.test_asked() if self.actions else None
+        if asked is None or asked <= (self.store.get("test_at") or 0):
+            return
+        self.store.put("test_at", asked)  # first: a test is never sent twice
+        if now - asked <= TEST_WITHIN:
+            self.sender.test(now)
+
     def tick(self) -> dict:
         now = self.clock()
         self.store.add(self._read(now))
@@ -154,6 +163,7 @@ class Monitor:
         if self.heartbeat:
             self.heartbeat.send(now)
         if self.sender:  # after saving, so a slow mail server delays no reading
+            self._test_if_asked(now)
             self.sender.send(now)
         return snapshot
 

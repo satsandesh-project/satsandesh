@@ -1103,3 +1103,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 519 console tests and ruff; one run of the monitor and the receiver as two processes on one machine, each killed in turn, with stand-in webhooks. Not run on a second machine, over a real network, with a real mail server or Kuma, or as a service.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console H5: alerts, contacts, history, test alert (M4)
+
+**Asked for:** Step 15 of the Admin Console plan only: the alerts, contacts, history and test alert pages.
+
+**Produced:** the four pages; a contacts list with escalation levels and quiet hours that the monitor emails; a "send test alert" request that the monitor carries out. The bell now opens Alerts.
+
+**Corrected:**
+
+**Decided differently:** the console sends nothing itself, so it never holds mail credentials. Levels and quiet hours apply to email only. A message held by quiet hours is not sent afterwards. The on-call roster is the contacts list with levels, not a weekly rota.
+
+**Verified by:** 562 console tests and ruff; the pages tried in a browser with made-up data (acknowledge, add and remove a contact, test request, history, 320px without sideways scrolling); one real monitor round sending the requested test to a stand-in mail server. Not tried with a real mail server, with personal sign-in in the browser, or with a screen reader.
+
+**Where it ran:** local

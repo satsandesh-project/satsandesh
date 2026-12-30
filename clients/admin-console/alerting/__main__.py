@@ -22,6 +22,7 @@ import httpx
 from alerting import devices, kuma, probes, push
 from alerting.actions import Actions
 from alerting.channels import Sender, channels_from_env, send_test
+from alerting.contacts import Contacts
 from alerting.heartbeat import Heartbeat
 from alerting.monitor import Monitor, run
 from alerting.rules import NO_CHANNEL, NO_HEARTBEAT, Condition
@@ -97,7 +98,7 @@ def _channel_settings(problems: list[str]):
 
 def all_channels(env: Mapping[str, str], state_dir: Path, store: Store) -> tuple[list, list[str]]:
     """Email and webhook from the environment, and Web Push if a contact address is set."""
-    channels, problems = channels_from_env(env)
+    channels, problems = channels_from_env(env, contacts=Contacts(state_dir / "contacts.db"))
     subject = env.get("MONITOR_VAPID_SUBJECT", "").strip()
     if subject.startswith(("mailto:", "https://")):
         hosts = env.get("MONITOR_PUSH_HOSTS", "")

@@ -12,7 +12,7 @@ from pathlib import Path
 import reflex as rx
 from alerting.actions import Actions
 
-from admin_console import incidents
+from admin_console import alerts, incidents
 from admin_console.org import ui
 from admin_console.org.ui import COLOR
 
@@ -67,7 +67,7 @@ def _bell() -> rx.Component:
                 rx.el.span(BellState.label, style={"white_space": "nowrap"}),
                 # Read out when it appears. The page keeps its one polite region for messages.
                 rx.cond(BellState.urgent != "", rx.el.span(BellState.urgent, role="alert")),
-                href=incidents.INCIDENTS_ROUTE,
+                href=alerts.ALERTS_ROUTE,
                 style={
                     "display": "flex",
                     "align_items": "center",
@@ -97,4 +97,4 @@ def _bell() -> rx.Component:
 
 
 def bell() -> rx.Component:
-    return ui._for_admins(_bell(), [incidents.INCIDENTS_ROUTE])
+    return ui._for_admins(_bell(), [alerts.ALERTS_ROUTE])

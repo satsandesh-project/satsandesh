@@ -11,9 +11,9 @@ from __future__ import annotations
 GROUPS = [
     ("", ("/",)),  # Home stands alone, above the groups
     ("Review", ("/review", "/appeals", "/examples")),
-    ("People", ("/members", "/circles")),
+    ("People", ("/members", "/circles", "/contacts")),
     ("Messages", ("/announce", "/library")),
-    ("System", ("/status", "/health", "/incidents")),
+    ("System", ("/status", "/alerts", "/health", "/incidents")),
     ("Records", ("/audit", "/erasure", "/digest")),
 ]
 UNGROUPED = "More"
