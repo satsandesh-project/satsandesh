@@ -245,3 +245,12 @@ running for part of it. Restart the monitor once so it creates the new tables.
 Notes are append-only, at most 500 characters, kept in `incident-notes.db` in
 `CONSOLE_STATE_DIR`, not in the gateway audit log. Status is the short view for
 the liaison: admins and observers only, and "Not known" without fresh readings.
+
+## The life of an alert
+
+One rule has one open alert at a time. It is over only after 5 minutes of fine readings
+(30 if it has returned 3 times in an hour). A critical alert nobody answers is escalated
+after 15 and 45 minutes, then repeated hourly. An acknowledgement or snooze (24 hours at
+most) stops that, unless the alert gets worse. Change timings under `_timing` in
+`rules.json`; answer with `python -m alerting alerts|ack|snooze`. Answers are kept in
+`actions.db` in `MONITOR_STATE_DIR`. **Nothing is sent yet**: notices wait in `monitor.db`.

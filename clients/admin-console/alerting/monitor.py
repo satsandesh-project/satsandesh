@@ -11,6 +11,8 @@ from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
+from alerting.actions import Actions
+from alerting.lifecycle import Timing, load_timing
 from alerting.rules import (
     NO_CERTIFICATE,
     NOT_MEASURED,
@@ -44,6 +46,7 @@ class Monitor:
         services: tuple[str, ...] = (),
         rules_path: Path | None = None,
         certificate: bool = True,
+        actions: Actions | None = None,
     ) -> None:
         self.store = store
         self.probes = probes
@@ -53,6 +56,8 @@ class Monitor:
         self.certificate = certificate
         self.defaults = default_rules(services)
         self.rules: list[Rule] = self.defaults
+        self.timing = Timing()
+        self.actions = actions
 
     def _read(self, now: float) -> list[Sample]:
         samples: list[Sample] = []
@@ -70,7 +75,9 @@ class Monitor:
         if self.rules_path is None:
             return None
         try:
-            self.rules = load_rules(self.rules_path, self.defaults)
+            rules = load_rules(self.rules_path, self.defaults)
+            self.timing = load_timing(self.rules_path)
+            self.rules = rules
         except (OSError, ValueError) as error:
             return Condition(
                 rule="rules_file",
@@ -108,6 +115,8 @@ class Monitor:
             snapshot,
             gap=max(90, STALE_INTERVALS * self.interval),
             keep_since=now - INCIDENT_SECONDS,
+            timing=self.timing,
+            answers=self.actions.read() if self.actions else None,
         )
         self.store.save_snapshot(snapshot)
         return snapshot

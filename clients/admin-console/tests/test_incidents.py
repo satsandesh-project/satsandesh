@@ -54,11 +54,11 @@ def watched(tmp_path):
 
 
 def outage(watched):
-    """Ten minutes of waiting work, over again, ending now."""
-    watched.now = time.time() - 30 * 16
+    """Five minutes of waiting work, over again and long enough fine to count, ending now."""
+    watched.now = time.time() - 30 * 25
     watched.run(3)
     watched.run(10, queue_depth=30)
-    return watched.run(3, queue_depth=0)
+    return watched.run(12, queue_depth=0)
 
 
 def page(cls):
@@ -78,7 +78,7 @@ def test_an_incident_has_a_start_an_end_and_its_worst_severity(watched) -> None:
     assert open_["severity"] == "critical"  # the worst it got, not the latest
 
     closed_at = watched.now + 30
-    (done,) = watched.run(1, queue_depth=0).incidents()
+    (done,) = watched.run(11, queue_depth=0).incidents()
     assert done["ended"] == closed_at
     assert [c["status"] for c in store.changes()][::-1] == [
         "healthy",
@@ -98,7 +98,7 @@ def test_time_the_monitor_was_not_running_is_said(watched) -> None:
     watched.run(3)
     watched.run(3, queue_depth=30)
     watched.now += 3600
-    store = watched.run(3, queue_depth=0)
+    store = watched.run(13, queue_depth=0)
 
     assert "not_watched" in [c["status"] for c in store.changes()]
     (done,) = store.incidents()
@@ -150,6 +150,16 @@ def test_status_says_what_is_wrong_now(watched) -> None:
     assert state.verdict == "Down: people cannot use the app"
     assert [r.title for r in state.wrong] == ["The app's server"]
     assert state.checked_at
+
+
+def test_status_says_when_a_problem_is_still_being_watched(watched) -> None:
+    watched.now = time.time() - 30 * 8
+    watched.run(3)
+    watched.run(3, queue_depth=30)
+    watched.run(2, queue_depth=0)
+    (row,) = page(incidents.StatusState).wrong
+
+    assert "Waiting to be sure" in row.note
 
 
 def test_status_when_all_is_well_counts_the_week(watched) -> None:
