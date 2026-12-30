@@ -1,7 +1,7 @@
 """add satsang_reminder_deliveries: who has been pushed a satsang's reminder
 
 Revision ID: c8f2a6d41e93
-Revises: 7b2f9d4c1a86
+Revises: 9c4e7a1b3d52
 Create Date: 2026-10-16 00:00:00.000000
 
 One row per (satsang, user): the ledger that lets the reminder be sent without holding the satsang row
@@ -17,7 +17,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c8f2a6d41e93"
-down_revision: str | Sequence[str] | None = "7b2f9d4c1a86"
+down_revision: str | Sequence[str] | None = "9c4e7a1b3d52"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
