@@ -1,7 +1,7 @@
 """add pranams, pranam_words and pranam_events (the Pranam Wall)
 
 Revision ID: b8d2f6a41c95
-Revises: 7b2f9d4c1a86
+Revises: 9c4e7a1b3d52
 Create Date: 2026-12-29
 
 The rules these tables hold on their own are described in app/db/pranams.py. An "announcement sent to
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b8d2f6a41c95"
-down_revision: str | Sequence[str] | None = "7b2f9d4c1a86"
+down_revision: str | Sequence[str] | None = "9c4e7a1b3d52"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
