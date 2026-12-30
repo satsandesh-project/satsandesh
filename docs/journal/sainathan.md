@@ -1187,3 +1187,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 666 console tests and ruff; in a browser with sample data, saved a message, sent one to two circles, reused it, and checked 320px without sideways scrolling. Not tried against a real gateway, with personal sign-in in the browser, or with a screen reader.
 
 **Where it ran:** local
+
+## 2026-12-29 — Admin Console E2: owner message for announcement controls (M4)
+
+**Asked for:** Step E2 of the Admin Console plan only: a message to the gateway owner for preview, schedule, recall and override.
+
+**Produced:** a draft in docs/design/owner-message-announcement-controls.md. It puts first a problem found while reading the gateway: moderation can hold an announcement while the console says "Sent".
+
+**Corrected:**
+
+**Decided differently:** "override" is read as getting through quiet hours, and is marked to wait for the satsang's agreement. Editing is left as a question.
+
+**Verified by:** the gateway code on main at c6b6b2b was read; none of it was run, and no code changed. Not sent to anyone.
+
+**Where it ran:** local
