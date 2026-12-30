@@ -19,7 +19,7 @@ from pathlib import Path
 
 import httpx
 
-from alerting import kuma, probes
+from alerting import devices, kuma, probes, push
 from alerting.actions import Actions
 from alerting.channels import Sender, channels_from_env, send_test
 from alerting.monitor import Monitor, run
@@ -94,6 +94,25 @@ def _channel_settings(problems: list[str]):
     return lambda now: [condition]
 
 
+def all_channels(env: Mapping[str, str], state_dir: Path, store: Store) -> tuple[list, list[str]]:
+    """Email and webhook from the environment, and Web Push if a contact address is set."""
+    channels, problems = channels_from_env(env)
+    subject = env.get("MONITOR_VAPID_SUBJECT", "").strip()
+    if subject.startswith(("mailto:", "https://")):
+        hosts = env.get("MONITOR_PUSH_HOSTS", "")
+        listed = devices.Devices(
+            state_dir / "push.db", tuple(h.strip() for h in hosts.split(",") if h.strip())
+        )
+        key = push.make_key(state_dir)
+        channels.append(push.PushChannel(listed, store, key, subject))
+    else:
+        # The console offers "Turn on" only while this file is there.
+        (state_dir / devices.PUBLIC_KEY_FILE).unlink(missing_ok=True)
+        if subject:
+            problems.append("MONITOR_VAPID_SUBJECT must start with mailto: or https://")
+    return channels, problems
+
+
 def build(settings: Settings, client: httpx.Client, env: Mapping[str, str]) -> Monitor:
     checks = [
         probes.health(client, "gateway", f"{settings.gateway_url}/health"),
@@ -108,7 +127,7 @@ def build(settings: Settings, client: httpx.Client, env: Mapping[str, str]) -> M
     if settings.tls:
         checks.append(probes.certificate(*settings.tls))
     store = Store(settings.state_dir / "monitor.db")
-    channels, problems = channels_from_env(env)
+    channels, problems = all_channels(env, settings.state_dir, store)
     try:
         kuma_settings(env)
     except ValueError as error:
@@ -194,10 +213,10 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
     settings = settings_from_env(os.environ)
     if args.do == "test":
-        channels, problems = channels_from_env(os.environ)
+        store = Store(settings.state_dir / "monitor.db")
+        channels, problems = all_channels(os.environ, settings.state_dir, store)
         for problem in problems:
             print(problem)
-        store = Store(settings.state_dir / "monitor.db")
         raise SystemExit(send_test(store, channels, time.time()) or bool(problems))
     if args.do:
         raise SystemExit(

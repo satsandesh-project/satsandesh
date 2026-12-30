@@ -34,6 +34,7 @@ import uuid
 
 import reflex as rx
 
+from admin_console import alerts_device, bell  # noqa: F401 -- states, before pages build
 from admin_console.audit import AUDIT_ROUTE, audit_page
 from admin_console.bhajan.ui import bhajan_suggestions_section
 from admin_console.digest import DIGEST_ROUTE, digest_page

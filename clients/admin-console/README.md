@@ -275,3 +275,18 @@ In Kuma add a notification of type Webhook: URL `http://<monitor>:8790/kuma`, co
 `application/json`, additional header `{"Authorization": "Bearer <the token>"}`. The
 receiver is plain HTTP, so keep it on this machine or its private network. Kuma says
 nothing when a monitor is deleted: use `python -m alerting forget kuma:<id>`.
+
+## Alerts on phones and computers, and the bell
+
+Set `MONITOR_VAPID_SUBJECT` (`mailto:you@example.org`) and restart the monitor; admins then
+press **Turn on** under Status on each device. The monitor makes its own key (`vapid.pem`
+in `MONITOR_STATE_DIR`; keep it, or every device must turn alerts on again). The console
+needs write access to that folder for `push.db`.
+
+Messages are encrypted and pass through the browser maker's push service, so the monitor
+needs outbound internet, and browsers need the console over trusted https (or localhost).
+Only the known push services are sent to; add another with `MONITOR_PUSH_HOSTS`. A device
+stays on after its owner loses console access: turn it off on that device.
+
+The bell in the header counts open alerts and names an unanswered serious one. It
+refreshes every 30 seconds and says "not known" if the monitor stops reporting.

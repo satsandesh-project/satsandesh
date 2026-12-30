@@ -67,7 +67,7 @@ NOT_MEASURED = [
 
 NO_CHANNEL = {
     "name": "Alerts sent by email or webhook",
-    "needs": "MONITOR_SMTP_HOST or MONITOR_WEBHOOK_URL to be set",
+    "needs": "MONITOR_SMTP_HOST, MONITOR_WEBHOOK_URL or MONITOR_VAPID_SUBJECT to be set",
 }
 NO_CERTIFICATE = {"name": "Security certificate expiry", "needs": "MONITOR_TLS to be set"}
 

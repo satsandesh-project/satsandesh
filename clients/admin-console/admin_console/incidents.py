@@ -326,6 +326,8 @@ def _wrong(row: rx.Var) -> rx.Component:
 
 
 def status_page() -> rx.Component:
+    from admin_console.alerts_device import device_card  # it is built from this module
+
     return ui.page(
         STATUS_ROUTE,
         rx.heading("Status", size="7", as_="h1"),
@@ -367,5 +369,6 @@ def status_page() -> rx.Component:
             on_click=StatusState.load,
             style={"min_height": "56px", "font_size": "18px", "margin_top": "8px"},
         ),
+        device_card(),
         on_mount=StatusState.load,
     )

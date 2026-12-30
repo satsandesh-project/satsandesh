@@ -166,10 +166,16 @@ def nav_bar(current: str) -> rx.Component:
 
     On a phone each group is one row, its name and then its links. On a wide screen the
     groups sit side by side, each as wide as its links, and wrap when there are too many."""
+    from admin_console.bell import bell  # here: the bell is built from this module
     from admin_console.signin import access
 
     return rx.flex(
-        rx.heading("SatSandesh", size="6", style={"color": COLOR["green"]}),
+        # The bell under the title, so that it takes no width from the menu.
+        rx.box(
+            rx.heading("SatSandesh", size="6", style={"color": COLOR["green"]}),
+            bell(),
+            style={"flex_shrink": "0", "@media (min-width: 768px)": {"max_width": "230px"}},
+        ),
         rx.el.nav(
             *[_nav_group(name, links, current) for name, links in access.grouped(NAV)],
             aria_label="Pages",
