@@ -91,6 +91,7 @@ import time
 import reflex as rx
 from rxconfig import config
 
+import elder_app.pages.pranam_review as pranam_review_pg
 import elder_app.pages.pranam_wall as pranam_wall_page
 import elder_app.pages.settings as settings_page
 from elder_app.display_prefs import display_script
@@ -4682,6 +4683,7 @@ app.add_page(satsang_queue.page, route=satsang_queue.ROUTE, title=satsang_queue.
 app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
 app.add_page(settings_page.page, route=settings_page.ROUTE, title=settings_page.TITLE)
 app.add_page(pranam_wall_page.page, route=pranam_wall_page.ROUTE, title=pranam_wall_page.TITLE)
+app.add_page(pranam_review_pg.page, route=pranam_review_pg.ROUTE, title=pranam_review_pg.TITLE)
 
 # Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
 from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402
