@@ -199,7 +199,8 @@ class Message(Base):
         # that bypasses the Pydantic boundary can't create a "voice message
         # with no audio" state.
         sa.CheckConstraint(
-            "(kind = 'text' AND text IS NOT NULL) "
+            "purged_at IS NOT NULL "
+            "OR (kind = 'text' AND text IS NOT NULL) "
             "OR (kind = 'voice' AND original_media_ref IS NOT NULL)",
             name="ck_messages_kind_payload",
         ),
@@ -332,6 +333,12 @@ class Message(Base):
     # for Week 4. NULL for message types/paths that don't support undo.
     undo_expires_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    # Appeals and the 72-hour quarantine (app/appeals.py): set by set_message_status when a
+    # message becomes held or blocked (72 hours on), cleared when it is released. Past it, with
+    # no open appeal, app/quarantine.py purges the content: `purged_at` says so, and the text,
+    # transcript, audio and renderings are gone while the row and its moderation trail stay.
+    quarantine_until: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    purged_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
     )
@@ -831,3 +838,43 @@ class ThoughtDelivery(Base):
     status: Mapped[str] = mapped_column(
         sa.Text, nullable=False, server_default=sa.text("'pending'")
     )
+
+
+class Appeal(Base):
+    """A sender's one appeal of a held or blocked message (contracts/chat/appeals.py). One per
+    message, whatever its outcome (the unique constraint); open until a moderator or admin
+    resolves it. The moderator's identity and note live here and are never sent to the sender."""
+
+    __tablename__ = "appeals"
+    __table_args__ = (
+        sa.CheckConstraint("status IN ('open', 'upheld', 'overturned')", name="ck_appeals_status"),
+        sa.CheckConstraint("length(reason) BETWEEN 1 AND 1000", name="ck_appeals_reason_length"),
+        sa.CheckConstraint(
+            "(status = 'open') = (resolved_at IS NULL) "
+            "AND (status = 'open') = (resolved_by IS NULL)",
+            name="ck_appeals_resolved_iff_not_open",
+        ),
+        sa.UniqueConstraint("message_id", name="uq_appeals_message_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("messages.id", ondelete="RESTRICT"), nullable=False
+    )
+    appellant_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    status: Mapped[str] = mapped_column(sa.Text, nullable=False, server_default=sa.text("'open'"))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    resolution_note: Mapped[str | None] = mapped_column(sa.Text)
+    outcome_notice: Mapped[str | None] = mapped_column(sa.Text)
+    outcome_notice_language: Mapped[str | None] = mapped_column(sa.Text)
