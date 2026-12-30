@@ -236,3 +236,12 @@ set to that same state folder.
 Admins land on Home: status, open alerts, what waits, today's admin changes and one search over
 people, circles, held messages and the audit log. The review queue is now at `/review`, where
 moderators land. Announcement text is not searchable: the audit log does not keep it.
+
+## Status (`/status`) and Incidents (`/incidents`)
+
+The monitor records an incident when a rule fires: start, end, worst severity. It
+stays open while the check cannot be read, and says so if the monitor was not
+running for part of it. Restart the monitor once so it creates the new tables.
+Notes are append-only, at most 500 characters, kept in `incident-notes.db` in
+`CONSOLE_STATE_DIR`, not in the gateway audit log. Status is the short view for
+the liaison: admins and observers only, and "Not known" without fresh readings.
