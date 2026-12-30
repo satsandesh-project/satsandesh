@@ -738,3 +738,4 @@ the server for its DB-backed tests (the local Python lacks
 - Review of #299: merged main, moved the pranam migration onto `9c4e7a1b3d52` (one head again), and listed `pranams` audio in the purge's `MEDIA_USES`.
 - Review of #300: approving your own pranam is now 403 (route, mock, contract), and one whose recording has been swept is 409 instead of a tile with nothing to play.
 - Review of #323: a recording stopped by hiding the page is kept but no longer plays from the hidden phone; a tile button's spoken label follows it between Play and Stop. MP4-only iPhones are still not handled (the server has no MP4 format).
+- Review of #324: on your own pranam the approve buttons are gone and the card says another moderator has to (Decline stays); the gateway's "recording is no longer there" no longer reads as somebody else having decided. The new Telugu and Hindi line is machine-written.

@@ -215,6 +215,7 @@
     p.name = el("h2", "");
     p.length = el("p", "pr-small");
     p.own = el("p", "pr-small", say("own"));
+    p.ownWaiting = el("p", "pr-strong", say("own_waiting"));
     p.play = button("play", "pr-main", say("play"));
     p.play.setAttribute("data-id", card.id);
     p.heard = el("p", "pr-heard");
@@ -251,7 +252,7 @@
     p.note.setAttribute("role", "alert");
 
     node.append(
-      p.gone, p.ok, p.answers, p.announcement, p.day, p.name, p.length, p.own, p.play,
+      p.gone, p.ok, p.answers, p.announcement, p.day, p.name, p.length, p.own, p.ownWaiting, p.play,
       el("p", "pr-label", say("heard_label")), p.heard, p.englishLabel, p.english,
       p.advice, p.words, p.actions, p.note
     );
@@ -274,6 +275,7 @@
     set(p.name, item.display_name);
     set(p.length, say("seconds").replace("{n}", String(item.seconds)));
     p.own.hidden = !item.is_mine;
+    p.ownWaiting.hidden = !(waiting && item.is_mine) || !!card.gone;
     set(p.heard, item.transcript || say("no_transcript"));
     p.heard.setAttribute("lang", item.transcript ? item.transcript_language : page.lang);
     p.englishLabel.hidden = p.english.hidden = !item.english;
@@ -284,7 +286,7 @@
     set(p.words, item.words ? say("words_shown") + " " + item.words.text : "");
 
     p.actions.hidden = !!card.gone;
-    p.approve.hidden = !waiting;
+    p.approve.hidden = !waiting || item.is_mine; // the gateway refuses it: another moderator has to
     var done = !!heard[card.id];
     set(p.listen, say(done ? "heard_done" : "listen_first"));
     p.voiceOnly.disabled = !done || card.busy;
@@ -353,6 +355,8 @@
         }
         if (/no words/.test(detail)) {
           card.note = "no_words";
+        } else if (/recording/.test(detail)) {
+          card.note = "no_audio"; // swept: nobody else decided it, and it can still be declined
         } else {
           var state = detail.match(/this pranam is (\w+)/);
           card.gone = (state && GONE[state[1]]) || "gone_other";
