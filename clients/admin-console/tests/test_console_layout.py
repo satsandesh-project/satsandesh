@@ -37,9 +37,9 @@ def test_release_and_block_are_big_enough_for_a_finger():
     assert text.count("48px") >= 3  # Back to the queue, Release, Block
 
 
-def test_on_a_phone_the_four_links_share_two_rows_evenly():
+def test_on_a_phone_each_group_is_a_row_with_its_name_beside_it():
     nav_style = _text(ui.nav_bar("/"))
-    assert "minmax(0, 1fr) minmax(0, 1fr)" in nav_style
+    assert "74px minmax(0, 1fr)" in nav_style
 
 
 def test_on_a_wide_screen_the_links_do_not_stretch_across_it():

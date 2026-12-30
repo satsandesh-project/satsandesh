@@ -112,10 +112,12 @@ class SignInState(rx.State):
 
 class SessionState(rx.State):
     who: str = ""
+    role: str = ""  # only decides which links are drawn; the guard decides what may be done
 
     def show(self) -> None:
         found = session.sessions.get(self.router.session.client_token)
         self.who = found.name if found else ""
+        self.role = found.role if found else ""
 
     def heartbeat(self) -> None:
         """Nothing to do: reaching the guard is the point. It clears an ended session's screen."""
