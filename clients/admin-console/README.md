@@ -253,4 +253,25 @@ One rule has one open alert at a time. It is over only after 5 minutes of fine r
 after 15 and 45 minutes, then repeated hourly. An acknowledgement or snooze (24 hours at
 most) stops that, unless the alert gets worse. Change timings under `_timing` in
 `rules.json`; answer with `python -m alerting alerts|ack|snooze`. Answers are kept in
-`actions.db` in `MONITOR_STATE_DIR`. **Nothing is sent yet**: notices wait in `monitor.db`.
+`actions.db` in `MONITOR_STATE_DIR`. Sending is below.
+
+## Sending alerts, and hearing from Uptime-Kuma
+
+The monitor reads these. A secret can also come from a file: add `_FILE` to its name.
+
+| Setting | Meaning |
+|---|---|
+| `MONITOR_SMTP_HOST`, `_FROM`, `_TO` | email; `_TO` may list several addresses |
+| `MONITOR_SMTP_SECURITY`, `_PORT` | `starttls` (default), `tls` or `none`; no password with `none` |
+| `MONITOR_SMTP_USER`, `_PASSWORD` | if the mail server asks |
+| `MONITOR_WEBHOOK_URL`, `_TOKEN` | JSON POST; the token goes as `Authorization: Bearer` |
+| `MONITOR_KUMA_TOKEN` | 16 characters or more; turns the receiver on |
+| `MONITOR_KUMA_LISTEN` | default `127.0.0.1:8790`; in a container, `0.0.0.0:8790` |
+
+Each notice goes once per channel, in order, and is retried until it is a day old. Three
+failures in a row raise an alert. `python -m alerting test` sends a test alert.
+
+In Kuma add a notification of type Webhook: URL `http://<monitor>:8790/kuma`, content type
+`application/json`, additional header `{"Authorization": "Bearer <the token>"}`. The
+receiver is plain HTTP, so keep it on this machine or its private network. Kuma says
+nothing when a monitor is deleted: use `python -m alerting forget kuma:<id>`.

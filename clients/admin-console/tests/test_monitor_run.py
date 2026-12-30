@@ -133,7 +133,7 @@ def test_one_failed_tick_does_not_end_the_loop(tmp_path):
 
 def test_without_a_certificate_address_there_are_no_certificate_rows(tmp_path):
     with httpx.Client() as client:
-        m = build(settings_from_env({"MONITOR_STATE_DIR": str(tmp_path)}), client)
+        m = build(settings_from_env({"MONITOR_STATE_DIR": str(tmp_path)}), client, {})
     m.probes = []
     snapshot = m.tick()
     assert not [c for c in snapshot["conditions"] if c["check"].startswith("tls_")]

@@ -8,10 +8,11 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from alerting.actions import Actions
+from alerting.channels import Sender
 from alerting.lifecycle import Timing, load_timing
 from alerting.rules import (
     NO_CERTIFICATE,
@@ -33,6 +34,7 @@ STALE_INTERVALS = 3
 INCIDENT_SECONDS = 400 * 24 * 3600  # a year of incidents, and a little over
 
 Probe = Callable[[float], list[Sample]]
+Source = Callable[[float], list[Condition]]
 
 
 class Monitor:
@@ -47,6 +49,9 @@ class Monitor:
         rules_path: Path | None = None,
         certificate: bool = True,
         actions: Actions | None = None,
+        sources: list[Source] | None = None,
+        sender: Sender | None = None,
+        unavailable: tuple[dict, ...] = (),
     ) -> None:
         self.store = store
         self.probes = probes
@@ -58,6 +63,11 @@ class Monitor:
         self.rules: list[Rule] = self.defaults
         self.timing = Timing()
         self.actions = actions
+        # Conditions that do not come from readings: Uptime-Kuma, the channels' own health.
+        self.sender = sender
+        self.sources = [*(sources or []), *([sender.conditions] if sender else [])]
+        self._last_from: dict[int, list[Condition]] = {}
+        self.unavailable = list(unavailable)
 
     def _read(self, now: float) -> list[Sample]:
         samples: list[Sample] = []
@@ -68,6 +78,22 @@ class Monitor:
                 # The type only: an HTTP error's text can carry a URL or a header.
                 log.warning("a probe failed: %s", type(error).__name__)
         return samples
+
+    def _from_sources(self, now: float) -> list[Condition]:
+        """A source that fails keeps what it last said, as "unknown", so that nothing is
+        closed just because it could not be asked."""
+        conditions: list[Condition] = []
+        for number, source in enumerate(self.sources):
+            try:
+                self._last_from[number] = source(now)
+            except Exception as error:  # noqa: BLE001
+                log.warning("a source failed: %s", type(error).__name__)
+                self._last_from[number] = [
+                    replace(c, status="unknown", message="Could not be checked.")
+                    for c in self._last_from.get(number, [])
+                ]
+            conditions += self._last_from[number]
+        return conditions
 
     def _rules_problem(self) -> Condition | None:
         """Reload the rules file, so an edit applies without a restart. A bad file
@@ -102,6 +128,8 @@ class Monitor:
         conditions = evaluate(rules, self.store.series(), now, STALE_INTERVALS * self.interval)
         if problem is not None:
             conditions.append(problem)
+        conditions += self._from_sources(now)
+        not_measured = [*not_measured, *self.unavailable]
         snapshot = {
             "evaluated_at": now,
             "interval": self.interval,
@@ -119,6 +147,8 @@ class Monitor:
             answers=self.actions.read() if self.actions else None,
         )
         self.store.save_snapshot(snapshot)
+        if self.sender:  # after saving, so a slow mail server delays no reading
+            self.sender.send(now)
         return snapshot
 
 
