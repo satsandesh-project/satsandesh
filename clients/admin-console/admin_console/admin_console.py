@@ -41,6 +41,7 @@ from admin_console.exemplars import ROUTE as EXAMPLES_ROUTE
 from admin_console.exemplars import TITLE as EXAMPLES_TITLE
 from admin_console.exemplars import examples_page
 from admin_console.health import HEALTH_ROUTE, health_page
+from admin_console.home import HOME_ROUTE, QUEUE_ROUTE, home_page
 from admin_console.org import register_org_pages
 from admin_console.org import ui as org_ui
 from admin_console.signin import settings as sign_in_settings
@@ -525,7 +526,7 @@ def false_hold_tile() -> rx.Component:
 
 def index() -> rx.Component:
     return org_ui.full_frame(
-        "/",
+        QUEUE_ROUTE,
         # The same banner as the other pages: a live region a screen reader announces.
         rx.box(
             org_ui.banner(State.banner, State.banner_is_error),
@@ -630,7 +631,8 @@ if sign_in_settings.personal():
     app.add_middleware(Guard(), index=0)
     app.add_page(sign_in_page, route=SIGN_IN_ROUTE, title="SatSandesh — Sign in")
     app.add_page(security_page, route=SECURITY_ROUTE, title="SatSandesh — My sign-in")
-app.add_page(index, title="SatSandesh — Review queue")
+app.add_page(home_page, route=HOME_ROUTE, title="SatSandesh — Home")
+app.add_page(index, route=QUEUE_ROUTE, title="SatSandesh — Review queue")
 app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)

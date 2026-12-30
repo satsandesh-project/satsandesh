@@ -1019,3 +1019,17 @@ says not built; speech output: `services/ai/render/`). "Not yet piloted" is from
 **Verified by:** 257 console tests and ruff; a browser look in sample mode with 22 hours of made-up readings, at desktop and phone width. Not seen with a live monitor beside a live gateway, or in a container; no compose file yet shares the state folder.
 
 **Where it ran:** local
+
+## 2026-12-28 — Admin Console B2: Home page and search (M4)
+
+**Asked for:** Step 9 of the Admin Console plan only: the Home page and search.
+
+**Produced:** `/` is now Home (status, open alerts, items waiting, today's changes, one search). The review queue moved to `/review`; moderators are sent there.
+
+**Corrected:**
+
+**Decided differently:** the branch combines copies of A1, A3 to A5, B1 and G1, which are not committed. Appeals due and erasure requests say "not shown yet" and show no number. Search reads the lists and matches in the console; announcement text is not searchable.
+
+**Verified by:** 366 console tests and ruff; a browser look in sample mode at 320, 375 and 1280 px with a search run. Not tried against a real gateway, or signed in as a moderator in the browser.
+
+**Where it ran:** local

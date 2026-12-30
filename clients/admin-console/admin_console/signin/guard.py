@@ -104,7 +104,7 @@ class Guard(Middleware):
         if not access.state_allowed(found.role, cls.__module__) or (
             path and not access.route_allowed(found.role, path)
         ):
-            return await self._leave(state, "/")
+            return await self._leave(state, access.landing(found.role))
 
         self.sessions.touch(tab)
         if (cls.__name__, handler) in DANGEROUS and not found.recently_confirmed(

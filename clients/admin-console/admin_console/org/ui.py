@@ -48,7 +48,8 @@ def language_name(code: str) -> str:
 
 
 NAV = [
-    ("Review queue", "/"),
+    ("Home", "/"),
+    ("Review queue", "/review"),
     ("Members", "/members"),
     ("Circles", "/circles"),
     ("Announcements", "/announce"),
@@ -139,10 +140,10 @@ def _nav_group(name: str, links: list[tuple[str, str]], current: str) -> rx.Comp
             style={"display": "flex", "flex_wrap": "wrap", "gap": "2px"},
         ),
         role="group",
-        aria_label=name,
+        aria_label=name or links[0][0],
         style={
             PHONE: {
-                "display": "grid",
+                "display": "grid" if name else "block",
                 # The group's name beside its links, not above: five names above took half
                 # of a 320px phone's screen.
                 "grid_template_columns": "74px minmax(0, 1fr)",
@@ -150,6 +151,10 @@ def _nav_group(name: str, links: list[tuple[str, str]], current: str) -> rx.Comp
             },
         },
     )
+    if not name:  # Home: on a phone it sits beside the title, not on a row of its own
+        group = rx.box(
+            group, style={PHONE: {"position": "absolute", "top": "4px", "right": "16px"}}
+        )
     return _for_admins(group, [route for _, route in links])
 
 
@@ -180,6 +185,7 @@ def nav_bar(current: str) -> rx.Component:
         gap="2",
         width="100%",
         style={
+            "position": "relative",
             "padding": "10px 16px",
             "background": COLOR["card"],
             "border_bottom": f"1px solid {COLOR['line']}",
