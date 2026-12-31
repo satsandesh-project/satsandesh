@@ -29,6 +29,7 @@ should survive any redesign:
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import uuid
 
@@ -68,12 +69,31 @@ COLOR = {
 # Chosen by the environment (CONSOLE_SOURCE, see source.py), fixture by default.
 _source: QueueSource = build_source_from_env()
 
+# How often the open review queue asks for new holds.
+REFRESH_MS = 5000
+
 
 def set_source(source: QueueSource) -> None:
     """Swap the backend. Called by tests, and by whatever wires the real
     gateway in once PR #81's routes exist."""
     global _source
     _source = source
+
+
+def _fetch_false_hold_rate():
+    """The rate tile, or None if it could not be loaded."""
+    try:
+        return _source.false_hold_rate()
+    except SourceError:
+        return None
+
+
+def _fetch_for_refresh(seen: set[str]):
+    """Everything an automatic refresh asks the gateway for, so none of it is asked while
+    holding the state lock. The rate is asked for only when messages have come or gone."""
+    items = _source.fetch_queue().items
+    moved = {str(i.message_id) for i in items} != seen
+    return items, moved, _fetch_false_hold_rate() if moved else None
 
 
 @dataclasses.dataclass
@@ -143,6 +163,12 @@ class State(rx.State):
     source_label: str = ""
     false_hold: str = "—"
     false_hold_detail: str = ""
+    stale: str = ""  # the last automatic refresh failed
+    changed: str = ""  # the open message is out of date
+    # Bumped by every load, so a slower automatic fetch cannot undo a newer one.
+    _version: int = 0
+    _fetching: bool = False
+    _seen: set[str] = set()  # the ids in the last fetch
 
     def _say(self, message: str, *, error: bool) -> None:
         """Add to the banner rather than replace it. A decision that went
@@ -153,6 +179,7 @@ class State(rx.State):
         self.banner_is_error = self.banner_is_error or error
 
     def load_queue(self) -> None:
+        self._version += 1
         self.source_label = _source.label
         try:
             items = _source.fetch_queue().items
@@ -164,16 +191,70 @@ class State(rx.State):
                 f"Could not refresh the queue — {exc} Showing the last list loaded.", error=True
             )
             return
+        self.stale = self.changed = ""
         self.rows = [_to_row(i) for i in items]
+        self._seen = {r.message_id for r in self.rows}
         self._load_false_hold_rate()
         if self.selected_id and all(r.message_id != self.selected_id for r in self.rows):
             self.selected_id = ""
             self.trail = []
 
-    def _load_false_hold_rate(self) -> None:
+    @rx.event(background=True)
+    async def auto_refresh(self, _time: str = ""):
+        """Fetches off the state lock, so a slow gateway never delays a moderator's tap."""
+        async with self:
+            if self._fetching:
+                return
+            self._fetching = True
+            version, seen = self._version, set(self._seen)
         try:
-            tile = _source.false_hold_rate()
-        except SourceError:
+            items, moved, tile, error = None, False, None, ""
+            try:
+                items, moved, tile = await asyncio.to_thread(_fetch_for_refresh, seen)
+            except SourceError as exc:
+                error = str(exc)
+            async with self:
+                self._apply_auto(version, items, error, moved, tile)
+        finally:
+            async with self:
+                self._fetching = False
+
+    def _apply_auto(
+        self, version: int, items: list | None, error: str, moved: bool = False, tile=None
+    ) -> None:
+        """Take in an automatic fetch without changing the message being read."""
+        if version != self._version:
+            return
+        if items is None:
+            self.stale = f"Could not refresh the queue — {error} Showing the last list loaded."
+            return
+        self.stale = ""
+        rows = [_to_row(i) for i in items]
+        self._seen = {r.message_id for r in rows}
+        shown = self._selected_row
+        if shown is not None:
+            fresh = next((r for r in rows if r.message_id == shown.message_id), None)
+            if fresh is None or fresh.latest_event_id != shown.latest_event_id:
+                # Keep what is on screen: a decision made on it is refused by the source,
+                # rather than applied to something this moderator has not read.
+                at = self.rows.index(shown)
+                rows = [r for r in rows if r.message_id != shown.message_id]
+                rows.insert(at, shown)
+                self.changed = (
+                    "This message changed while you had it open. "
+                    "Go back to the queue to see where it stands."
+                )
+            else:
+                self.changed = ""
+        self.rows = rows
+        if moved:
+            self._show_false_hold_rate(tile)
+
+    def _load_false_hold_rate(self) -> None:
+        self._show_false_hold_rate(_fetch_false_hold_rate())
+
+    def _show_false_hold_rate(self, tile) -> None:
+        if tile is None:
             self.false_hold, self.false_hold_detail = "—", "Could not load this figure."
             return
         if tile.rate is None:
@@ -202,6 +283,8 @@ class State(rx.State):
         self._say("Saved as an example the filter will not hold again.", error=False)
 
     def select(self, message_id: str) -> None:
+        if self.changed:
+            self.load_queue()
         self.selected_id = message_id
         self.note = ""
         self.banner = ""
@@ -231,6 +314,8 @@ class State(rx.State):
         self.selected_id = ""
         self.trail = []
         self.note = ""
+        if self.changed:
+            self.load_queue()
 
     def set_note(self, value: str) -> None:
         self.note = value
@@ -493,8 +578,7 @@ def _empty_queue() -> rx.Component:
     return rx.box(
         rx.text("Nothing is waiting for review.", style={"font_weight": "700"}),
         rx.text(
-            "Messages the classifier holds appear here. Open this page again to check for "
-            "new ones.",
+            "Messages the classifier holds appear here. New ones show up by themselves.",
             style={"color": COLOR["muted"], "margin_top": "4px"},
         ),
         style={"padding": "20px"},
@@ -523,9 +607,18 @@ def index() -> rx.Component:
         # The same banner as the other pages: a live region a screen reader announces.
         rx.box(
             org_ui.banner(State.banner, State.banner_is_error),
+            org_ui.banner(State.stale, True),
+            org_ui.banner(State.changed, True),
             style={"padding": "0 16px", "& > [role=status] > div": {"margin": "12px 0"}},
         ),
         false_hold_tile(),
+        # Draws nothing: its tick is what refreshes the queue while this page is open.
+        rx.moment(
+            interval=REFRESH_MS,
+            format="HH:mm:ss",
+            on_change=State.auto_refresh,
+            display="none",
+        ),
         rx.flex(
             rx.box(
                 rx.cond(
