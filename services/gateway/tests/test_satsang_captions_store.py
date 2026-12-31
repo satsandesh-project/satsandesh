@@ -278,8 +278,80 @@ def test_showing_a_card_takes_the_one_before_down(db_session) -> None:
     assert show_card(db_session, second.id, now=later, delay_s=DELAY, lifetime_s=LIFETIME)
     db_session.refresh(first)
     db_session.refresh(second)
-    assert (first.status, first.cleared_at) == ("cleared", later)
+    # It comes down when the new one appears on the listeners' screens, not before: they are still
+    # hearing what the old one went with (the stream's delay).
+    assert (first.status, first.cleared_at) == ("cleared", second.visible_at)
+    assert second.visible_at == later + timedelta(seconds=DELAY)
     assert second.status == "shown"
+
+
+def test_a_card_that_was_replaced_stays_current_until_the_new_one_is_visible(db_session) -> None:
+    satsang = _satsang(db_session)
+    first, second = _card(db_session, satsang), _card(db_session, satsang)
+    show_card(db_session, first.id, now=NOW, delay_s=DELAY, lifetime_s=LIFETIME)
+    later = NOW + timedelta(seconds=20)
+    show_card(db_session, second.id, now=later, delay_s=DELAY, lifetime_s=LIFETIME)
+    during = later + timedelta(seconds=14)  # the new one is still on its way
+    assert current_card(db_session, satsang.id, now=during).id == first.id
+    handover = later + timedelta(seconds=DELAY)  # the moment the new one is visible
+    assert current_card(db_session, satsang.id, now=handover).id == second.id
+
+
+def test_a_card_that_runs_out_before_its_replacement_arrives_is_not_kept_past_its_lifetime(
+    db_session,
+) -> None:
+    satsang = _satsang(db_session)
+    first, second = _card(db_session, satsang), _card(db_session, satsang)
+    show_card(db_session, first.id, now=NOW, delay_s=DELAY, lifetime_s=LIFETIME)
+    late = NOW + timedelta(seconds=DELAY + LIFETIME - 5)  # five seconds of life left
+    show_card(db_session, second.id, now=late, delay_s=DELAY, lifetime_s=LIFETIME)
+    db_session.refresh(first)
+    assert first.cleared_at == first.expires_at  # not the later moment the new one appears
+
+
+def test_a_clear_holds_the_take_down_back_by_the_delay_like_the_show(db_session) -> None:
+    satsang = _satsang(db_session)
+    card = _card(db_session, satsang)
+    show_card(db_session, card.id, now=NOW, delay_s=DELAY, lifetime_s=LIFETIME)
+    at = NOW + timedelta(seconds=40)
+    assert clear_card(db_session, card.id, now=at, delay_s=DELAY) is True
+    db_session.refresh(card)
+    assert card.status == "cleared" and card.cleared_at == at + timedelta(seconds=DELAY)
+    assert current_card(db_session, satsang.id, now=at + timedelta(seconds=14)).id == card.id
+    assert current_card(db_session, satsang.id, now=at + timedelta(seconds=16)) is None
+
+
+def test_a_card_cleared_straight_after_it_was_shown_is_seen_for_as_long_as_it_was_up(
+    db_session,
+) -> None:
+    satsang = _satsang(db_session)
+    card = _card(db_session, satsang)
+    show_card(db_session, card.id, now=NOW, delay_s=DELAY, lifetime_s=LIFETIME)
+    clear_card(db_session, card.id, now=NOW + timedelta(seconds=2), delay_s=DELAY)
+    db_session.refresh(card)
+    assert card.cleared_at == card.visible_at + timedelta(seconds=2)
+    assert (
+        current_card(db_session, satsang.id, now=card.visible_at + timedelta(seconds=1)).id
+        == card.id
+    )
+    assert current_card(db_session, satsang.id, now=card.visible_at + timedelta(seconds=3)) is None
+
+
+def test_a_clear_never_holds_a_card_past_its_lifetime(db_session) -> None:
+    satsang = _satsang(db_session)
+    card = _card(db_session, satsang)
+    show_card(db_session, card.id, now=NOW, delay_s=DELAY, lifetime_s=LIFETIME)
+    near_the_end = NOW + timedelta(seconds=DELAY + LIFETIME - 3)
+    clear_card(db_session, card.id, now=near_the_end, delay_s=DELAY)
+    db_session.refresh(card)
+    assert card.cleared_at == card.expires_at
+
+
+def test_a_draft_that_was_never_shown_is_thrown_away_at_once_whatever_the_delay(db_session) -> None:
+    card = _card(db_session, _satsang(db_session))
+    assert clear_card(db_session, card.id, now=NOW, delay_s=DELAY) is True
+    db_session.refresh(card)
+    assert card.cleared_at == NOW
 
 
 def test_showing_is_not_repeated_and_a_cleared_card_is_not_shown_again(db_session) -> None:
