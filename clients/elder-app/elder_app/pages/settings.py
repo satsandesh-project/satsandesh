@@ -97,6 +97,12 @@ WORDS: dict[str, tuple[str, str, str]] = {
     ),
     "on": ("ఆన్", "चालू", "On"),
     "off": ("ఆఫ్", "बंद", "Off"),
+    "my_data": ("నా వివరాలు", "मेरी जानकारी", "My data"),
+    "my_data_hint": (
+        "మీ వివరాల కాపీ తీసుకోండి, లేదా వాటిని తొలగించమని అడగండి.",
+        "अपनी जानकारी की प्रति लें, या उसे हटाने के लिए कहें।",
+        "Get a copy of your data, or ask for it to be erased.",
+    ),
     "saving": ("సేవ్ అవుతోంది…", "सहेजा जा रहा है…", "Saving…"),
     "saved": ("సేవ్ అయ్యింది", "सहेजा गया", "Saved"),
     "error": (
@@ -507,6 +513,17 @@ def page() -> rx.Component:
                 ],
                 rx.text(
                     SettingsState.t["notify_note"], style={"font_size": "1.1rem", "color": MUTED}
+                ),
+            ),
+            _card(
+                _heading("my_data"),
+                rx.text(
+                    SettingsState.t["my_data_hint"], style={"font_size": "1.2rem", "color": MUTED}
+                ),
+                rx.link(
+                    SettingsState.t["my_data"],
+                    href="/mydata",
+                    style={"font_size": "1.4rem", "font_weight": "800", "color": GREEN},
                 ),
             ),
             spacing="5",

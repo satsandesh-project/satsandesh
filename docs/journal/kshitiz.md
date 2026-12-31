@@ -513,3 +513,53 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** 42 new gateway tests (17 consent, 25 erasure and my data) against a real Postgres, 20 deliberate breaks of the code (renderings kept, files kept, account not closed, name kept, other people's messages erased, audit log not rewritten, purge window left open, roles not checked, own request decided, decline without a note, erased token accepted in both modes, half a result saved, no cool-down, first agreement overwritten, old version accepted and more) each failed a test, and the migration up, down and up with one head. **Not verified:** any real Telugu or Hindi wording (a native speaker must read it before real use), the render service itself (faked, as in the thoughts tests), the console and the elder app (next PRs).
 
 **Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the console erasure queue (Week 15, part 3)
+
+**Asked for:** an erasure queue in the admin console.
+
+**Produced:** the Erasure page (`/erasure`, in the navigation): the waiting requests oldest first, each with the person's own reason and counts of what erasing them would delete (never the content), and two choices. Erasing asks twice: the first button only opens a box that says it cannot be undone and what goes, and only "Yes, erase it all" erases. Declining needs a note the person reads in their own app. It uses the organisation pages' admin connection; the 403 message now also mentions erasure requests.
+
+**Chose:** a request that someone else already decided shows a calm "decided first, list refreshed" message, but the gateway's other 409 (the person is still an admin or moderator) is NOT taken for that: its own words reach the admin, because "someone else decided" would send them looking for the wrong thing.
+
+**Verified by:** 23 tests (the sample source, the gateway source through the chat mock, the page's state, and that the events that erase and decline are wired only to the second-look and decline buttons); 8 deliberate breaks (no second look, decline without a note, newest first, any 409 as a conflict, wrong status asked for, note dropped, the gateway's words hidden, the first button wired straight to erase) each failed a test; the whole console suite passes (248 + 1); and I used the page in the browser on the sample data: list, the second look, and an erase with its result message. **Not verified:** against the real gateway with a real admin token (the console talks to the chat mock in the tests), the page on a phone-sized screen.
+
+**Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the elder app (Week 15, part 4)
+
+**Asked for:** the first-run consent screen with a play button, and a "My data" page.
+
+**Produced:** `/consent` (the wording in the person's language, Listen, Agree), `/mydata` (download a copy, ask to be erased, see "waiting" or the decline note, take it back), a link to it from Settings, and a check in the main page that sends anyone who has not agreed to the consent screen once they have a name. If the check cannot be made (no network) nothing is blocked.
+
+**Chose:** the voice is fetched only when Listen is pressed, never on its own, and from the path the gateway gives with the words (the mock and the real gateway use different paths); the button is called "Agree" because the wording itself says "press Agree"; asking to be erased takes two presses; after an approval the old token gets a 401, so the page keeps a small mark on the phone saying a request was sent and reads a 401 after that mark as "your data was erased", then clears this phone's identity so the app starts fresh. A 401 with no such mark is only "please sign in".
+
+**Verified by:** 42 new tests (the browser scripts run under Node, and the pages' state); 16 deliberate breaks (the check never sends anyone, or blocks someone who agreed, the voice fetched on load, no sign-in sent with the voice, no version sent, a stale version taken as agreed, a double tap sending twice, a 401 never read as erased, asking without the second press, asking while one waits, the mark never set, the identity kept, the reason not trimmed, a new or a returning person not checked) each failed a test; the whole elder suite passes (672); and I used the real pages in the browser against the chat mock: the gate sent a named person who had not agreed to `/consent`, Listen fetched the voice, Agree recorded the agreement, an erasure request went "waiting", and after an admin approved it the page said the data was erased and the phone's identity was gone. **Not verified:** the voice actually playing out loud (the browser pane has no speakers; the test only checks the file was fetched and `play()` called), the real gateway and render service (only the mock), a real phone, and the download file opening on one. Telugu and Hindi sentences unread by a native speaker.
+
+**Where it ran:** local
+
+## 2026-12-25 — Fixes from Veerendra's review of the appeals, low-bandwidth and consent PRs
+
+**Asked for:** fix what the review of #265, #266, #268 and #275 found in my own work.
+
+**Produced:** the 72-hour purge now locks and re-checks each message, a purged message can never change status, and the downgrade says why it cannot run. The console says an open appeal keeps the original. ffmpeg reads only the declared container, at most two run at once, and waiting cannot outlast the database's idle limit. Erasure closes open appeals and WebSockets, and the audit-log exception is written down.
+
+**Found along the way (my own bugs, not in the review):** a release waiting on a purged message would have delivered it empty; a message still in the pipeline could get its transcript, translation or spoken audio written back after its author was erased; and my own ffmpeg queue could have failed an upload.
+
+**Chose:** merged each fix forward up the stacked branches, no rebase. The pipeline holds the author's row while it writes, which erasure takes first, so one of them always waits.
+
+**Verified by:** new tests for each fix, each fix deliberately broken to see a test fail; gateway, console and elder suites at the top of the stack (only the job-queue tests this laptop fails at random). **Not verified:** a staging run, the server image build, and transcription accuracy on the 20 kbps copy.
+
+**Where it ran:** local
+
+## 2026-12-27 — Consent and "my data" behind the web server
+
+**Asked for:** commit and push the fix to #279.
+
+**Found (my own bug, Week 15):** behind Caddy, the app and the gateway share one address, and the consent and "my data" paths were never sent to the gateway, so those screens got the app's "not found" page. The app's consent page was also on `/consent`, the gateway's own address. The tests missed it because they run without the web server.
+
+**Produced:** Caddy routes for consent and "my data" with matching checks in `tls_check.py`, the app's consent page moved to `/agree`, the download button now saves the zip with the voice recordings, and tests that read the Caddyfile.
+
+**Verified by:** the elder suite (678 passed, 2026-12-25) and the consent and "my data" tests again today; removing the `/me/export*` route made a test fail. **Not verified:** `tls_check.py`, a running Caddy, or a browser.
+
+**Where it ran:** local

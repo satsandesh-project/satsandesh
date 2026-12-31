@@ -91,6 +91,8 @@ import time
 import reflex as rx
 from rxconfig import config
 
+import elder_app.pages.consent as consent_page
+import elder_app.pages.mydata as mydata_page
 import elder_app.pages.settings as settings_page
 from elder_app.display_prefs import display_script
 from elder_app.pages import claim, satsang_admin, satsang_listen, satsang_queue, satsang_upcoming
@@ -2589,7 +2591,7 @@ class State(rx.State):
             return None
         self.my_display_name = name
         self.joined = True
-        return self.connect_chat()
+        return [self.connect_chat(), self.check_consent()]
 
     def on_contacts_loaded(self, contacts_json: str):
         try:
@@ -2632,6 +2634,18 @@ class State(rx.State):
         }
         return rx.call_script(js)
 
+    def check_consent(self):
+        """Has this person agreed to the current wording? If not, the consent screen is next
+        (elder_app/pages/consent.py). Asked once a person has a name, so a new person has chosen
+        their language first and a person from before this existed is asked on their next visit.
+        If it cannot be asked (no network) nothing is blocked."""
+        return rx.call_script(consent_page.check_js(), callback=State.on_consent_checked)
+
+    def on_consent_checked(self, result: str):
+        if result == "needed":
+            return rx.redirect(consent_page.ROUTE)
+        return None
+
     def set_display_name_input(self, value: str):
         self.display_name_input = value
 
@@ -2649,6 +2663,7 @@ class State(rx.State):
         return [
             rx.call_script(SAVE_NAME_JS_TEMPLATE % {"name": json.dumps(name)}),
             self.connect_chat(),
+            self.check_consent(),
             # Persists the language picked before this screen -- fails soft like every
             # other /me/settings call.
             self.save_settings(),
@@ -4954,6 +4969,8 @@ app.add_page(satsang_listen.page, route=satsang_listen.ROUTE, title=satsang_list
 app.add_page(satsang_queue.page, route=satsang_queue.ROUTE, title=satsang_queue.TITLE)
 app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
 app.add_page(settings_page.page, route=settings_page.ROUTE, title=settings_page.TITLE)
+app.add_page(consent_page.page, route=consent_page.ROUTE, title=consent_page.TITLE)
+app.add_page(mydata_page.page, route=mydata_page.ROUTE, title=mydata_page.TITLE)
 
 # Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
 from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402
