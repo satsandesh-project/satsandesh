@@ -585,13 +585,21 @@ def test_nobody_subscribed_is_still_a_completed_reminder_not_an_error(
 
 
 def test_main_py_gained_only_the_import_and_the_register_handler_call():
+    import ast
     from pathlib import Path
 
     source = (Path(__file__).resolve().parent.parent / "app" / "main.py").read_text(encoding="utf8")
     lines = [ln for ln in source.splitlines() if "satsang_reminder" in ln]
     assert len(lines) == 2, lines
-    # isort keeps one `from app import ...` per module, so a later feature's import shares the line
-    assert any(ln.startswith("from app import") for ln in lines)
+    # isort keeps one `from app import ...` per module, so later features' imports share the statement,
+    # and ruff puts it on several lines once it is too long: read the statement, not the line
+    imported = [
+        alias.name
+        for node in ast.parse(source).body
+        if isinstance(node, ast.ImportFrom) and node.module == "app"
+        for alias in node.names
+    ]
+    assert imported.count("satsang_reminder") == 1
     assert sum("register_handler(" in ln for ln in lines) == 1
     # at module level, not inside the lifespan: register_handler raises on a second registration and
     # every TestClient context re-runs the lifespan
