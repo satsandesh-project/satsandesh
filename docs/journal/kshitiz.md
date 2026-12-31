@@ -513,3 +513,15 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** 42 new gateway tests (17 consent, 25 erasure and my data) against a real Postgres, 20 deliberate breaks of the code (renderings kept, files kept, account not closed, name kept, other people's messages erased, audit log not rewritten, purge window left open, roles not checked, own request decided, decline without a note, erased token accepted in both modes, half a result saved, no cool-down, first agreement overwritten, old version accepted and more) each failed a test, and the migration up, down and up with one head. **Not verified:** any real Telugu or Hindi wording (a native speaker must read it before real use), the render service itself (faked, as in the thoughts tests), the console and the elder app (next PRs).
 
 **Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the console erasure queue (Week 15, part 3)
+
+**Asked for:** an erasure queue in the admin console.
+
+**Produced:** the Erasure page (`/erasure`, in the navigation): the waiting requests oldest first, each with the person's own reason and counts of what erasing them would delete (never the content), and two choices. Erasing asks twice: the first button only opens a box that says it cannot be undone and what goes, and only "Yes, erase it all" erases. Declining needs a note the person reads in their own app. It uses the organisation pages' admin connection; the 403 message now also mentions erasure requests.
+
+**Chose:** a request that someone else already decided shows a calm "decided first, list refreshed" message, but the gateway's other 409 (the person is still an admin or moderator) is NOT taken for that: its own words reach the admin, because "someone else decided" would send them looking for the wrong thing.
+
+**Verified by:** 23 tests (the sample source, the gateway source through the chat mock, the page's state, and that the events that erase and decline are wired only to the second-look and decline buttons); 8 deliberate breaks (no second look, decline without a note, newest first, any 409 as a conflict, wrong status asked for, note dropped, the gateway's words hidden, the first button wired straight to erase) each failed a test; the whole console suite passes (248 + 1); and I used the page in the browser on the sample data: list, the second look, and an erase with its result message. **Not verified:** against the real gateway with a real admin token (the console talks to the chat mock in the tests), the page on a phone-sized screen.
+
+**Where it ran:** local
