@@ -29,6 +29,7 @@ from sqlalchemy import delete, exists, select, union, update
 from sqlalchemy.orm import Session
 
 from app.db.base import SessionLocal
+from app.db.events import EventText
 from app.db.models import Appeal, MediaObject, Message, MessageRendering, ThoughtRendering
 from app.db.moderation import latest_moderation_event, record_moderation_event
 from app.db.satsang import SatsangReminderRendering
@@ -97,6 +98,7 @@ MEDIA_USES = (
     ThoughtRendering.audio_media_object_id,
     SatsangReminderRendering.audio_media_object_id,
     Question.media_object_id,
+    EventText.audio_media_object_id,
 )
 
 
