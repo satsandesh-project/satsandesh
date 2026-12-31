@@ -249,8 +249,31 @@ def run_report(run):
     print(json.dumps(out, indent=2))
 
 
+def smoke_problems(result):
+    """What in a smoke run's report says the TEST is broken, so that long runs would measure
+    nothing. A missed target is not on this list: that is what the runs are for."""
+    problems = []
+    sound_ = result.get("sound", {})
+    if sound_.get("never_started", 1) or sound_.get("max_behind_s") is None:
+        problems.append("listeners never started, or their position was never matched")
+    cards = result.get("captions")
+    if not cards or any(card["own_never"] > 1 for card in cards):
+        problems.append("no card went up, or its translations never reached the listeners")
+    asked = result.get("questions")
+    if not asked or asked["accepted"] < asked["asked"] or asked["lost"] >= asked["asked"]:
+        problems.append("questions were refused, or none got a verdict")
+    sent = result.get("messages")
+    if not sent or not sent["sent"] or sent["unfinished"] >= sent["sent"]:
+        problems.append("no voice message finished")
+    return problems
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "baseline":
+    if sys.argv[1] == "smoke":
+        found = smoke_problems(json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")))
+        print("\n".join(found))
+        sys.exit(1 if found else 0)
+    elif sys.argv[1] == "baseline":
         baseline(sys.argv[2])
     else:
         run_report(sys.argv[1])

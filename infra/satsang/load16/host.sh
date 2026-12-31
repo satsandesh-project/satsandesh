@@ -6,6 +6,7 @@
 #   infra/satsang/load16/host.sh voices     the synthetic recordings and the discourse
 #   infra/satsang/load16/host.sh run NAME   baseline | smoke | a | b | c | d | cl
 #   infra/satsang/load16/host.sh down       remove everything named w16
+#   (unattended.sh runs all of these by itself)
 #
 # It touches only containers, images and volumes named w16. Stop rule (TARGETS.md): a run is
 # killed when the host's MemAvailable falls under 4 GB.
@@ -106,6 +107,8 @@ up() {
       sleep 5
     done
     say "$s: $(docker inspect -f '{{.State.Health.Status}}' "w16-$s-1")"
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "w16-$s-1")" = healthy ] \
+      || { echo "$s never became healthy" >&2; exit 1; }
   done
   for _ in $(seq 1 30); do
     compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$WORK/root.crt" >/dev/null 2>&1 && break
@@ -174,7 +177,8 @@ run() {
   mkdir -p "$out/listeners"
   host_state
   need_memory $((MIN_GB + 2))
-  trap kill_load EXIT INT TERM
+  trap kill_load EXIT
+  trap 'exit 143' INT TERM # leave: the EXIT trap cleans up
 
   compose exec -T -e PYTHONPATH=/app gateway python /tmp/seed.py
   compose cp gateway:/tmp/load16_people.json "$out/people.json"
@@ -242,7 +246,7 @@ run() {
   local running
   running="$(docker ps -q --filter 'name=^w16-listener-' --filter 'name=^w16-chrome-' \
     --filter 'name=^w16-driver$')"
-  [ -n "$running" ] && timeout 150 docker wait $running >/dev/null || true
+  [ -n "$running" ] && timeout --foreground 150 docker wait $running >/dev/null || true
   [ -e "$out/STOPPED_LOW_MEMORY" ] && say "STOPPED: memory fell under $MIN_GB GB"
 
   for ((i = 0; i < listeners; i++)); do
@@ -286,5 +290,5 @@ case "${1:-}" in
   voices) voices ;;
   run) run "${2:?which run}" ;;
   down) down ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac
