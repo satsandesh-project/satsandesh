@@ -5,21 +5,34 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import satsang_questions, satsang_reminder, thoughts
+from app.admin_org import router as admin_org_router
+from app.appeals import console_router as appeals_console_router
+from app.appeals import router as appeals_router
 from app.audio_labels import router as audio_labels_router
 from app.auth import get_current_user
 from app.circles import router as circles_router
 from app.config import get_settings
 from app.db.base import check_database_connection
-from app.jobs import run_worker_loop, worker_id
+from app.digest import router as digest_router
+from app.exemplars import router as exemplars_router
+from app.jobs import register_handler, run_worker_loop, worker_id
+from app.karaoke import router as karaoke_router
+from app.log_redact import install_redaction
 from app.media import router as media_router
 from app.messages import router as messages_router
+from app.metrics import router as metrics_router
 from app.models import User
 from app.moderation import router as moderation_router
 from app.onboarding import router as onboarding_router
+from app.pipeline_watchdog import run_pipeline_watchdog_loop
 from app.push import router as push_router
 from app.recovery import recover_pending_fan_outs
 from app.retention import run_retention_sweep_loop
+from app.satsang import router as satsang_router
+from app.satsang_questions import router as satsang_questions_router
 from app.users import router as users_router
+from app.voice_command import router as voice_router
 from app.ws import router as ws_router
 
 # Called at import time, not inside a request handler: a missing DATABASE_URL
@@ -28,6 +41,15 @@ from app.ws import router as ws_router
 settings = get_settings()
 
 logging.basicConfig(level=settings.LOG_LEVEL)
+install_redaction()  # a session or invite token in a URL must not reach `docker logs`
+
+# This job handler is registered here, at import, not in the lifespan: register_handler raises on a
+# second registration and every TestClient context re-runs the lifespan.
+register_handler(satsang_reminder.JOB_TYPE, satsang_reminder.handle_satsang_reminder)
+register_handler(satsang_questions.JOB_TYPE, satsang_questions.handle_process_question)
+register_handler(thoughts.RENDER_JOB, thoughts.handle_thought_render)
+register_handler(thoughts.DELIVERY_JOB, thoughts.handle_thought_delivery)
+register_handler(thoughts.PUSH_RETRY_JOB, thoughts.handle_thought_push_retry)
 
 
 @asynccontextmanager
@@ -47,10 +69,15 @@ async def lifespan(app: FastAPI):
     stop_event = asyncio.Event()
     worker_task: asyncio.Task | None = None
     retention_task: asyncio.Task | None = None
+    watchdog_task: asyncio.Task | None = None
     if settings.JOB_WORKER_ENABLED:
         worker_task = asyncio.create_task(run_worker_loop(stop_event, this_worker_id=worker_id()))
     if settings.MEDIA_RETENTION_SWEEP_ENABLED:
         retention_task = asyncio.create_task(run_retention_sweep_loop(stop_event))
+    if settings.PIPELINE_ENABLED and settings.PIPELINE_WATCHDOG_ENABLED:
+        # OPEN_QUESTIONS #20: only meaningful with the pipeline on (otherwise no message is
+        # ever pipeline-pending), and the same loop shape as the retention sweeper.
+        watchdog_task = asyncio.create_task(run_pipeline_watchdog_loop(stop_event))
     if settings.STARTUP_RECOVERY_ENABLED:
         # A failure here must never keep the gateway from starting: the
         # worst case is the pre-existing behavior (a pending message that
@@ -67,6 +94,8 @@ async def lifespan(app: FastAPI):
             await worker_task
         if retention_task is not None:
             await retention_task
+        if watchdog_task is not None:
+            await watchdog_task
 
 
 app = FastAPI(
@@ -89,6 +118,8 @@ app.add_middleware(
 
 app.include_router(ws_router)
 app.include_router(messages_router)
+app.include_router(appeals_router)
+app.include_router(appeals_console_router)
 app.include_router(circles_router)
 app.include_router(onboarding_router)
 app.include_router(push_router)
@@ -96,6 +127,15 @@ app.include_router(audio_labels_router)
 app.include_router(media_router)
 app.include_router(moderation_router)
 app.include_router(users_router)
+app.include_router(thoughts.router)
+app.include_router(voice_router)
+app.include_router(admin_org_router)
+app.include_router(satsang_router)
+app.include_router(karaoke_router)
+app.include_router(satsang_questions_router)
+app.include_router(exemplars_router)
+app.include_router(metrics_router)
+app.include_router(digest_router)
 
 
 @app.get("/health")

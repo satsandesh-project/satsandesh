@@ -16,7 +16,10 @@ services:
       # this stack reaches Postgres via the host port; every other
       # service talks to it over the compose-internal network by service
       # name, so remapping this is always safe.
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      # Loopback only: on the shared campus host an all-interfaces mapping is Postgres on the whole
+      # network (docs/security-checklist.md B1). `psql` from the host still works; from another
+      # machine, use an SSH tunnel.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s
@@ -63,6 +66,10 @@ services:
       # own "Docker gotcha" note, written in advance of this exact step.
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       JWT_SECRET: ${GATEWAY_JWT_SECRET}
+      # How a bearer token becomes a user: `legacy` (default; a UUID is that user, the old stub)
+      # or `jwt` (only a signed token is accepted). Do NOT set `jwt` on a deployment whose
+      # elder app cannot yet obtain a signed token (services/gateway/OPEN_QUESTIONS.md #32).
+      AUTH_MODE: ${AUTH_MODE:-legacy}
       VAPID_PRIVATE_KEY: ${GATEWAY_VAPID_PRIVATE_KEY}
       VAPID_PUBLIC_KEY: ${GATEWAY_VAPID_PUBLIC_KEY}
       VAPID_SUBJECT: ${GATEWAY_VAPID_SUBJECT:-mailto:dev@example.com}

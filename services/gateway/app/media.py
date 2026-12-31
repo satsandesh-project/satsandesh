@@ -12,7 +12,7 @@ has no id-like parameter for a client to make one up with.
 Size limit and format check (CLAUDE.md's security checklist: "file/media
 uploads have an explicit size limit and type check") are both enforced
 here, at the boundary, before a single byte reaches storage or the
-database -- see _read_body_capped and the `format: AudioFormat` parameter
+database -- see read_body_capped and the `format: AudioFormat` parameter
 type below.
 
 No-orphan guarantee: bytes are written to storage BEFORE the database row
@@ -33,9 +33,10 @@ import uuid
 from contracts.chat.common import AudioFormat
 from contracts.chat.media import MediaUploadOut
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user
+from app.auth import bearer, get_current_user
 from app.config import get_settings
 from app.db.base import get_db
 from app.db.repository import (
@@ -48,6 +49,7 @@ from app.db.repository import (
 from app.id import generate_uuid7
 from app.media_storage import get_media_storage
 from app.models import User
+from app.tokens import looks_like_jwt
 
 router = APIRouter()
 
@@ -66,7 +68,7 @@ _CONTENT_TYPE_BY_FORMAT: dict[AudioFormat, str] = {
 }
 
 
-async def _read_body_capped(request: Request, max_bytes: int) -> bytes:
+async def read_body_capped(request: Request, max_bytes: int) -> bytes:
     """Reads the request body in chunks, aborting the instant max_bytes is
     exceeded -- never buffers an oversized body fully into memory (a
     denial-of-service surface a naive `await request.body()` wouldn't
@@ -103,7 +105,7 @@ async def upload_media(
     db: Session = Depends(get_db),
 ) -> MediaUploadOut:
     settings = get_settings()
-    data = await _read_body_capped(request, settings.MEDIA_MAX_UPLOAD_BYTES)
+    data = await read_body_capped(request, settings.MEDIA_MAX_UPLOAD_BYTES)
     if not data:
         raise HTTPException(status_code=422, detail="empty upload")
 
@@ -170,6 +172,7 @@ async def upload_media(
 def fetch_media(
     media_id: str,
     user: User = Depends(get_current_user),
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> Response:
     try:
@@ -180,7 +183,12 @@ def fetch_media(
     media = get_media_object(db, media_uuid)
     # Not found and not-allowed-to-hear-it are deliberately one response:
     # a 403 would confirm the (guessable) id is a real voice note.
-    if media is None or not user_can_fetch_media(db, media, uuid.UUID(user.id)):
+    # A moderator's allowance (held/blocked audio) needs a SIGNED token: a bare UUID is "that user"
+    # in legacy mode, so it must not unlock review access (OPEN_QUESTIONS #23).
+    signed = creds is not None and looks_like_jwt(creds.credentials)
+    if media is None or not user_can_fetch_media(
+        db, media, uuid.UUID(user.id), moderator_may_review=signed
+    ):
         raise HTTPException(status_code=404, detail="media not found")
 
     storage = get_media_storage()

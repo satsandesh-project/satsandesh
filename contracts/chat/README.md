@@ -8,7 +8,7 @@ mirrors their conventions (golden fixtures, mock latency headers,
 `CONTRACTS_VERSION`, `DECISIONS.md`/`OPEN_QUESTIONS.md`) so the two contract
 folders read as siblings, not as two different projects.
 
-Contract shape version: `CONTRACTS_VERSION = "0.5.0"`
+Contract shape version: `CONTRACTS_VERSION = "0.7.0"`
 (`contracts/chat/common.py`). Every request/response/frame-data payload
 carries `contract_version` so you can tell which shape you're looking at as
 this evolves week to week. Independent of `contracts/ai/`'s version counter
@@ -45,6 +45,10 @@ and a real AI/moderation pipeline:
   This opts one in to `delivered` straight away, with renderings, so the
   receiver side of a voice note can be built against the mock. See
   "Renderings" below.
+- `X-Mock-Role: moderator` (or `admin`) header — required by every
+  `/moderation/*` route (anything else is a 403). The real gateway checks the
+  user's role in its database; the mock has no role table. See "Moderator
+  console routes" below.
 - WebSocket `/ws?user_id=...` — same idea over the WS transport, mirroring
   how `services/gateway/app/ws.py`'s real `/ws` reads a token from a query
   param because browsers can't set custom headers on a WS handshake.
@@ -158,7 +162,7 @@ merge logic doesn't need two code paths for the two transports.
 Request (`MessageIn`):
 ```json
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "client_msg_id": "8f14e45f-ceea-467e-adde-3fb5d3a5fa1c",
   "target_type": "circle",
   "target_id": "circle-satsang-evening",
@@ -177,7 +181,7 @@ package doesn't import `contracts/ai/`.
 Response (`AckOut`):
 ```json
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "client_msg_id": "8f14e45f-ceea-467e-adde-3fb5d3a5fa1c",
   "id": "msg-01H8X5Q7Z1",
   "status": "pending"
@@ -192,12 +196,12 @@ full history. `limit` defaults to 50, capped at 200.
 Response (`SyncBatch`):
 ```json
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "target_type": "circle",
   "target_id": "circle-satsang-evening",
   "messages": [
     {
-      "contract_version": "0.5.0",
+      "contract_version": "0.6.0",
       "id": "msg-01H8X5Q7Z1",
       "author_id": "user-elder-42",
       "target_type": "circle",
@@ -228,12 +232,12 @@ rendered the message — see "Renderings" below.
 
 `POST /circles` request (`CircleCreate`):
 ```json
-{ "contract_version": "0.5.0", "name": "Evening Satsang" }
+{ "contract_version": "0.6.0", "name": "Evening Satsang" }
 ```
 Response (`Circle`):
 ```json
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "id": "circle-satsang-evening",
   "name": "Evening Satsang",
   "created_by": "user-moderator-1",
@@ -247,7 +251,7 @@ it can't be spoofed by a client.
 
 Request (`MembershipCreate`):
 ```json
-{ "contract_version": "0.5.0", "user_id": "user-elder-42", "role": "member" }
+{ "contract_version": "0.6.0", "user_id": "user-elder-42", "role": "member" }
 ```
 `role` defaults to `member` if omitted. `circle_id` on the response comes
 from the URL path, not the body.
@@ -255,7 +259,7 @@ from the URL path, not the body.
 Response (`Membership`):
 ```json
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "circle_id": "circle-satsang-evening",
   "user_id": "user-elder-42",
   "role": "member",
@@ -283,7 +287,7 @@ client's own recorder already knows.
 Response (`MediaUploadOut`):
 ```json
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "uri": "media:7c1e6e2a-9b0e-4c4a-8f2e-4a2e6b1c9d3a",
   "format": "webm_opus",
   "duration_ms": 4200
@@ -380,7 +384,7 @@ are what it already sends and reads.
 Response (`UserSettingsOut`, also returned by a successful PATCH):
 ```json
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "preferred_language": "hi",
   "tts_on": false,
   "quiet_hours_start": "22:00:00",
@@ -406,6 +410,33 @@ clears the saved time). `preferred_language` and `tts_on` cannot be cleared -- a
 - A token that is not a user id (the stub's fixed fallback identity) has no settings: 404.
 
 The chat mock serves the same two routes, in memory per `X-Mock-User-Id`.
+
+## Moderator console routes (Week 7)
+
+M4's contract is `contracts/chat/moderation.py`; the real routes are
+`services/gateway/app/moderation.py` (issue #65). The mock serves the same four, so the
+console (`clients/admin-console/`) can be built against it:
+
+| Route | What it does |
+|---|---|
+| `GET /moderation/queue?cursor=&limit=` | `held` messages that have an event, oldest first, keyset-paged; each with the original, the pivot, and the latest event. |
+| `GET /moderation/messages/{id}/events` | The full trail, oldest first. 404 for an unknown message. |
+| `POST /moderation/messages/{id}/release` | Appends a moderator `ALLOW` event; the message becomes `sent` (as on the real gateway; delivery to readers follows). Works on `held` or `blocked`. |
+| `POST /moderation/messages/{id}/block` | Appends a moderator `BLOCK` event; the message becomes `blocked`. Only on `held`. |
+
+Send `X-Mock-Role: moderator`. A 409 means the message is not in a state that action
+accepts, or `expected_event_id` is no longer the latest event (someone else decided first).
+
+**How to get something into the queue:** send a text message containing the word `hold`
+(or `block`, which goes straight to `blocked` and is *not* queued, as on the real gateway).
+It gets one classifier event; a release or block adds a moderator event.
+
+**What the mock does not do:** no real classifier (the keyword trick), no WebSocket push on a
+release (the status flips, nothing is sent), voice notes are never queued (they stay
+`pending`), the pivot is an obviously fake `[en] <text>`, and non-UUID mock identities such as
+`mock-user-1` are mapped to a stable UUID because the contract's ids are UUIDs.
+`notice_sent` is always `false`, as on the real gateway (the sender-notice surface is
+undecided, `services/gateway/OPEN_QUESTIONS.md` #18).
 
 ## WebSocket envelope
 

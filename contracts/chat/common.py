@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.5.0"
+CONTRACTS_VERSION = "0.28.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -12,6 +12,41 @@ consumer can tell which shape it is looking at. The two version strings are
 independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
+
+0.27.0 -> 0.28.0 (Week 13): new payloads for appeals and the 72-hour quarantine
+(contracts/chat/appeals.py, `/messages/{id}/appeal`, `/moderation/appeals*`). MessageOut gained
+`quarantine_until` and `appeal_status` (author-only, optional; an older payload still parses).
+
+0.11.0 -> 0.12.0 (Week 11): new payloads for bhajan karaoke sessions
+(contracts/chat/karaoke.py, `/karaoke/*`). No existing payload changed.
+
+0.10.0 -> 0.11.0 (Week 9): four new `AdminActionKind` values for the satsang
+broadcast -- `session.create`, `session.cancel`, `session.rotate_key`,
+`session.end` -- and "session" as an `AdminActionOut.target_type`. No existing
+payload changed.
+
+0.9.0 -> 0.10.0 (Week 9): new payloads for the scheduled satsang broadcast
+(contracts/chat/satsang.py, `/sessions*`). No existing payload changed.
+
+0.8.0 -> 0.9.0 (Week 9): new payloads for bhajan rooms with floor control
+(contracts/chat/rooms.py, `/rooms/*`). No existing payload changed.
+
+0.7.0 -> 0.8.0 (Week 9): new payloads for the single-use sign-in claim
+(contracts/chat/claims.py, `POST /onboarding/claim`; contracts/chat/admin_org.py
+`AdminClaimOut`, `POST /admin/users/{id}/claim`) and one new `AdminActionKind`
+value, `user.issue_claim`. No existing payload changed.
+
+0.6.0 -> 0.7.0 (Week 9): new payloads for the organisation admin routes
+(contracts/chat/admin_org.py, `/admin/*`). No existing payload changed.
+
+0.5.0 -> 0.6.0 (Week 7): answers to the three questions issue #65 asked of
+M4. MessageOut gained `moderation_notice`/`moderation_notice_language`
+(author-only) and MessageStatusOut gained `notice_text`/`notice_language`,
+so a nudged, held or blocked sender is actually told -- previously
+ModerationReviewOut.notice_sent could only ever be false, because nothing
+carried a notice. ModerationQueueItem gained `transcript`/
+`transcript_language`. All additive and optional; an older payload without
+them still parses.
 
 0.1.0 -> 0.2.0 (Week 6): MediaRef gained a required `format` field and a
 constrained `uri` shape, and MessageOut gained `media_ref` — see
@@ -28,6 +63,38 @@ and DECISIONS.md #16.
 
 0.4.0 -> 0.5.0 (Week 7): new payloads for `GET/PATCH /me/settings`
 (contracts/chat/users.py). No existing payload changed.
+0.12.0 -> 0.16.0: exemplars (contracts/chat/exemplars.py). 0.13-0.15 are taken by open PRs.
+
+0.16.0 -> 0.17.0: display and notification fields on /me/settings.
+
+0.17.0 -> 0.18.0: GET /admin/metrics (contracts/chat/metrics.py).
+
+0.18.0 -> 0.21.0: REMOVED the bhajan rooms payloads (contracts/chat/rooms.py, `/rooms/*`,
+added in 0.9.0). Bhajan karaoke sessions (0.12.0) replace the live rooms; no client ever
+shipped against `/rooms/*`. No other payload changed. 0.19-0.20 are taken by open PRs.
+
+0.21.0 -> 0.22.0: new payloads for circle invites (contracts/chat/invites.py,
+`/admin/circles/{id}/invites`, `POST /circles/invites/redeem`). No existing
+payload changed.
+
+0.22.0 -> 0.23.0: new payloads for Thought for the Day (contracts/chat/thoughts.py).
+No existing payload changed.
+
+0.23.0 -> 0.24.0 (Week 11): new payload `SongUpdate` for `PUT /karaoke/songs/{id}` (an
+organiser changes a song's title, lyrics and length after it was added). `SongCreate` now
+shares its rules through a base class; its shape did not change. No other payload changed.
+
+0.24.0 -> 0.25.0 (Week 11): new payloads for a listener's question to the speaker during a live
+satsang (contracts/chat/satsang.py, `/sessions/{id}/questions*`): `QuestionCreate`, `QuestionOut`,
+`QuestionList`, `QuestionAskerOut`, `QuestionAskerList` and their status types. No existing payload
+changed. 0.27.0 is taken by the weekly digest (#233), 0.26.0 by voice commands (#238).
+
+0.25.0 -> 0.26.0: new payloads for voice commands (contracts/chat/voice.py, `/voice-command*`).
+No existing payload changed. 0.27.0 is taken
+by the weekly digest (#233); a version never goes back.
+
+0.26.0 -> 0.27.0: GET /admin/digest, a PDF (contracts/chat/digest.py). No existing payload
+changed; its models are a query and the content the PDF is built from, not JSON responses.
 """
 
 

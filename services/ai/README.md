@@ -4,7 +4,7 @@ Owned by Student 3 (AI/GPU). This is the consumer-facing reference for the
 `contracts/ai/` Pydantic models and the mock server other members build against.
 You should not need to read the implementation to use this.
 
-Contract shape version: `CONTRACTS_VERSION = "0.1.0"` (`contracts/ai/common.py`).
+Contract shape version: `CONTRACTS_VERSION = "0.2.0"` (`contracts/ai/common.py`).
 Every request/response carries `contract_version` so you can tell which shape you
 are looking at as this evolves week to week.
 
@@ -73,7 +73,7 @@ the user (e.g. `tts_skipped` means show text, don't expect audio to arrive).
 Request (`TranscribeRequest`):
 ```json
 {
-  "contract_version": "0.1.0",
+  "contract_version": "0.2.0",
   "audio": {
     "uri": "file:///tmp/sample.wav",
     "format": "wav_pcm16",
@@ -88,7 +88,7 @@ Request (`TranscribeRequest`):
 Response (`TranscribeResponse`):
 ```json
 {
-  "contract_version": "0.1.0",
+  "contract_version": "0.2.0",
   "text": "నమస్తే, ఈ రోజు సత్సంగం ఎప్పుడు జరుగుతుంది?",
   "detected_language": "te",
   "model_version": "faster-whisper-small-int8@1",
@@ -106,7 +106,7 @@ Response (`TranscribeResponse`):
 
 Request (`PivotRequest`):
 ```json
-{ "contract_version": "0.1.0", "text": "నమస్తే...", "source_language": "te" }
+{ "contract_version": "0.2.0", "text": "నమస్తే...", "source_language": "te" }
 ```
 `source_language` may be `en` (identity pass) — some content may already be
 English.
@@ -114,7 +114,7 @@ English.
 Response (`PivotResponse`):
 ```json
 {
-  "contract_version": "0.1.0",
+  "contract_version": "0.2.0",
   "pivot_text": "Namaste, what time is today's satsang?",
   "source_language": "te",
   "model_version": "indictrans2-distilled@1",
@@ -131,7 +131,7 @@ fans out to many receivers in one shot.
 Request (`RenderRequest`):
 ```json
 {
-  "contract_version": "0.1.0",
+  "contract_version": "0.2.0",
   "pivot_text": "Namaste, what time is today's satsang?",
   "target_languages": ["hi", "te"]
 }
@@ -143,7 +143,7 @@ language back.
 Response (`RenderResponse`):
 ```json
 {
-  "contract_version": "0.1.0",
+  "contract_version": "0.2.0",
   "results": [
     {
       "language": "hi",
@@ -189,13 +189,13 @@ is only a quick "did anything in this batch degrade" summary.
 
 Request (`ModerationRequest`):
 ```json
-{ "contract_version": "0.1.0", "text": "Namaste, what time is today's satsang?" }
+{ "contract_version": "0.2.0", "text": "Namaste, what time is today's satsang?" }
 ```
 
 Response (`ModerationDecision`):
 ```json
 {
-  "contract_version": "0.1.0",
+  "contract_version": "0.2.0",
   "label": "D_DISPUTATIONAL",
   "confidence": 0.81,
   "action": "NUDGE",
@@ -223,7 +223,7 @@ Response (`ModerationDecision`):
 Any pipeline stage can fail with a `PipelineError`:
 ```json
 {
-  "contract_version": "0.1.0",
+  "contract_version": "0.2.0",
   "code": "OUT_OF_MEMORY",
   "message": "Failed to allocate VRAM for Indic-TTS while ASR and moderation models were resident.",
   "stage": "render.tts",
@@ -246,6 +246,103 @@ a PR changes a field shape, this test fails instead of the drift being caught by
 memory. Regenerate after a deliberate contract change:
 ```bash
 PYTHONPATH=../.. ./.venv/Scripts/python.exe tools/generate_fixtures.py
+```
+
+## ASR comparison tool
+
+`tools/asr_compare.py` runs one or more audio files through IndicConformer CTC, IndicConformer
+RNNT and faster-whisper small (the reference, not the answer), one engine at a time, and prints
+a Markdown table: run times (cold/warm, p50/p90 only with `--runs >= 5`), RTF, the share of
+letters in the expected script vs Devanagari vs Latin, the transcript, and an empty `my verdict`
+column. `--denoise` adds a denoised row per engine. It has no ground truth and claims no
+accuracy. The output contains transcripts of real recordings: do not commit it.
+
+```powershell
+cd services/ai
+$env:PYTHONPATH = "..\.."; $env:HF_HUB_OFFLINE = "1"   # cached models; or set HF_TOKEN to download
+.\.venv\Scripts\python.exe tools/asr_compare.py a.wav b.opus --lang te --runs 3 --out cmp.md
+```
+
+### Scoring against reference transcripts (WER / CER)
+
+Put the clips in one folder, named `te_short_01.wav`, `hi_long_02_noisy.wav`, `en_med_03.wav`
+(language prefix `te_`/`hi_`/`en_`; `short`/`med`/`long` anywhere in the name picks the length
+bucket; `_noisy` marks a noisy clip). `ns_*.wav` (optionally `ns_te_*`) are non-speech clips
+(silence, room noise): the right answer is an empty transcript.
+
+```powershell
+cd services/ai
+$env:PYTHONPATH = "..\.."; $env:HF_HUB_OFFLINE = "1"
+.\.venv\Scripts\python.exe tools/asr_compare.py --audio-dir C:\path	o\clips --refs C:\path	oeferences.csv --out eval.md
+```
+
+`references.csv` is UTF-8 (a BOM is fine) with the header `filename,language,reference_text`;
+quote a field that contains a comma. A missing file, or a clip with no row (or an empty
+`reference_text`), is reported and its rows show `no ref`; the run carries on. `--lang` still
+works for files named on the command line; `--lang en` runs faster-whisper only
+(IndicConformer has no English), and `en_` clips in a folder do the same. Models are loaded once
+per language.
+
+Each engine row gets `WER` and `CER` columns; for `ns_*` clips they show `empty ok` or
+`HALLUCINATED: <text>`. A markdown summary at the end gives the mean WER/CER per engine, per
+length bucket and per condition (clean/noisy), plus how many clips were excluded for having no
+reference. Means are unweighted per clip; denoise variants and languages are kept apart.
+
+How the text is compared (both sides are normalised the same way first):
+
+- Unicode NFC; punctuation (every Unicode `P*` character, so the danda `।`/`॥` and curly quotes
+  too) becomes a space, apostrophes are dropped, whitespace is collapsed.
+- Case-folded for English only. Digits are **not** converted: `123`, `౧౨౩` and `१२३` are three
+  different words.
+- WER = word edit distance / reference words, words split on whitespace. CER = edit distance
+  over Unicode **code points** after NFC (spaces included) / reference code points. A Telugu
+  conjunct or a vowel sign is therefore several characters, so CER is not comparable with CER
+  for Latin text. Rates are not capped at 100% (insertions can exceed it).
+
+Limits: WER on Telugu/Hindi is only as good as how the references were typed. Spelling variants,
+sandhi/word-splitting choices, and proper names count as errors even when the speech was
+understood, and the same sentence typed two ways gives two different WERs. Treat small gaps
+between engines on a small set as noise. The output contains transcripts of real recordings:
+do not commit it, the clips, or `references.csv`.
+
+## Latency report
+
+`tools/latency_report.py` times the **running** services over HTTP, the way the gateway calls
+them, and writes `docs/AI_LATENCY_REPORT.md`: ASR (`/v1/transcribe`; IndicConformer for te/hi,
+faster-whisper for en, plus faster-whisper on te/hi as a labelled comparison) -> MT pivot
+(`/v1/pivot`, on that ASR's own transcript; English is a passthrough) -> render (`/v1/render`
+for the other two languages). `--with-moderation` adds `/v1/moderate` (needs the Qwen model).
+It changes no service and tunes nothing; failed or timed-out calls are recorded with their
+elapsed time and never stop the run.
+
+- `--audio-dir [LANG=]DIR` (repeatable): your own recordings. Language comes from `LANG=`, a
+  `te/` `hi/` `en/` sub-folder, a `te_` filename prefix, or `--lang`. Recordings are sent as
+  `file://` URIs, so the services must run on the same machine. Never commit them.
+- `--runs` (default 5): the first call to each service URL is cold, the rest warm. p50/p90 are
+  printed only with `--runs >= 5`, and with n=5 p90 is close to the worst value.
+- `--indic-decoder ctc|rnnt|both` (default `both`): `DECODE_MODE` is per process, so `both` needs
+  **two** IndicConformer instances. Their READMEs both default to port 8004 (the MT port too), so
+  the tool defaults to MT 8004, ASR 8002, render 8005, moderation 8003, IndicConformer CTC **8006**
+  and RNNT **8007**. Override with `--asr-url`, `--indic-ctc-url`, `--indic-rnnt-url`, `--mt-url`,
+  `--render-url`, `--moderation-url` or `LATENCY_*_URL` env vars. The tool checks each instance's
+  `/health/ready` `decode_mode` and flags a mismatch in the report.
+- `--skip-whisper-compare` drops faster-whisper on te/hi (it is slow on Telugu).
+- The report holds machine specs, method, results tables, the proposal target (p90 under 10 s for
+  a 30 s note) as met/missed, a labelled comparison with the earlier numbers on `main`, and what
+  it does not show. It names no files and contains no transcripts, so it can be committed.
+
+Start the services as their READMEs say, each on its own port (set `HF_TOKEN` in the shell only;
+it is never written to the report), with `PYTHONPATH` at the repo root and `HF_HUB_OFFLINE=1`:
+`ASR_PORT=8002` for `speech.app`; `ASR_PORT=8006 DECODE_MODE=ctc` and
+`ASR_PORT=8007 DECODE_MODE=rnnt` for two `speech_indicconformer.app`; `mt.app` on 8004
+(`MT_PORT`); `render.app` on 8005 (`RENDER_PORT`). Each is
+`python -m uvicorn <module>:app --port <port>`, run from `services/ai`. The default output is
+`docs/AI_LATENCY_REPORT.md` at the repo root, whatever the working directory.
+
+```powershell
+cd services/ai
+$env:PYTHONPATH = "..\.."
+.\.venv\Scripts\python.exe tools/latency_report.py --audio-dir C:\rec --runs 5
 ```
 
 ## Development

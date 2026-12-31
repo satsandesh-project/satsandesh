@@ -32,6 +32,7 @@ from app.db.moderation import list_moderation_events, record_moderation_event
 from app.db.renderings import set_message_transcript, upsert_rendering
 from app.db.repository import create_media_object, create_message, set_message_status
 from app.media_storage import get_media_storage
+from app.tokens import issue_token
 
 
 def _user(db_session, name, role="elder", language="te"):
@@ -162,14 +163,18 @@ def test_a_moderator_or_admin_may_read_the_queue(client, db_session, login_as, r
 
 
 def test_the_database_role_decides_not_the_token(client, db_session):
-    """Stub auth derives role='elder' from any token. A user whose DB row says
-    moderator must still get in, and a DB elder must not."""
+    """The token carries no role. A user whose DB row says moderator gets in (with a SIGNED
+    token: a bare UUID is refused, tests/test_moderation_identity.py), and a DB elder does not."""
     mod = _user(db_session, "Mod", role="moderator")
     elder = _user(db_session, "Elder", role="elder")
     db_session.commit()
 
-    as_mod = client.get("/moderation/queue", headers={"Authorization": f"Bearer {mod.id}"})
-    as_elder = client.get("/moderation/queue", headers={"Authorization": f"Bearer {elder.id}"})
+    as_mod = client.get(
+        "/moderation/queue", headers={"Authorization": f"Bearer {issue_token(mod.id)}"}
+    )
+    as_elder = client.get(
+        "/moderation/queue", headers={"Authorization": f"Bearer {issue_token(elder.id)}"}
+    )
 
     assert as_mod.status_code == 200
     assert as_elder.status_code == 403
@@ -215,6 +220,51 @@ def test_a_held_voice_note_carries_its_audio_reference_and_no_original_text(
     assert item.original_language == "te"  # from the transcript
 
 
+def test_a_held_voice_note_shows_the_moderator_what_the_machine_heard(
+    client, db_session, login_as, moderator
+):
+    # M4's contract 0.6.0: `transcript` / `transcript_language`, "same field name and meaning as
+    # MessageOut.transcript", and deliberately NOT folded into `original_text` (that is what the
+    # sender typed; a transcript is what a machine heard, and it is the thing that can be wrong).
+    _held(db_session, kind="voice")
+    login_as(moderator)
+
+    (item,) = ModerationQueueOut.model_validate(_queue(client).json()).items
+
+    assert item.transcript == "ఈ రోజు సత్సంగం ఎప్పుడు?"
+    assert item.transcript_language == "te"
+    assert item.original_text is None, "the transcript is not passed off as what the sender typed"
+
+
+def test_a_held_text_message_has_no_transcript(client, db_session, login_as, moderator):
+    _held(db_session)
+    login_as(moderator)
+
+    (item,) = ModerationQueueOut.model_validate(_queue(client).json()).items
+
+    assert item.transcript is None and item.transcript_language is None
+    assert item.original_text == "ఈ రోజు సత్సంగం?"
+
+
+def test_a_voice_note_held_before_it_was_transcribed_has_no_transcript_not_an_empty_one(
+    client, db_session, login_as, moderator
+):
+    # E.g. a pipeline failure on the audio format (OPEN_QUESTIONS #2/#19): held, nothing heard yet.
+    message_id, _, _ = _held(db_session, kind="voice")
+    db_session.execute(
+        Message.__table__.update()
+        .where(Message.id == message_id)
+        .values(transcript=None, transcript_language=None)
+    )
+    db_session.commit()
+    login_as(moderator)
+
+    (item,) = ModerationQueueOut.model_validate(_queue(client).json()).items
+
+    assert item.transcript is None and item.transcript_language is None
+    assert item.original_media_ref is not None, "the recording is still there to listen to"
+
+
 def test_the_audio_the_queue_points_at_is_fetchable_by_the_moderator(
     client, db_session, login_as, moderator
 ):
@@ -222,7 +272,11 @@ def test_the_audio_the_queue_points_at_is_fetchable_by_the_moderator(
     login_as(moderator)
     (item,) = ModerationQueueOut.model_validate(_queue(client).json()).items
 
-    resp = client.get(f"/media/{item.original_media_ref.uri.removeprefix('media:')}")
+    media_id = item.original_media_ref.uri.removeprefix("media:")
+    # the moderator allowance needs a SIGNED token (tests/test_media_moderator_identity.py)
+    resp = client.get(
+        f"/media/{media_id}", headers={"Authorization": f"Bearer {issue_token(moderator.id)}"}
+    )
 
     assert resp.status_code == 200
 
@@ -610,6 +664,13 @@ def test_blocking_a_held_message_blocks_it_and_tells_the_sender_the_status_chang
         "status": "blocked",
         "delivered_count": None,
         "member_count": None,
+        # Added by contracts/chat 0.6.0 (issue #65's "sender notice" answer).
+        # Still None here: this test asserts the status frame is sent, and
+        # nothing populates the notice yet -- that is the gateway work this
+        # contract change unblocks. When it lands, these become the blocked
+        # notice and its language, and this assertion is where that shows.
+        "notice_text": None,
+        "notice_language": None,
     }
     assert [f for f in sent_frames if f[1]["type"] == "message.new"] == [], "never delivered"
 

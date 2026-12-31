@@ -1,0 +1,47 @@
+# The admin console's own entry point (docker-compose.console.yml, service `console-proxy`).
+#
+# A SEPARATE Caddy from the elder app's, on its own port, so that neither infra/caddy/Caddyfile
+# nor the TLS overlay (docker-compose.tls.yml) changes: the elder app's routes stay exactly
+# as they are, and nothing about the console is reachable through the elder app's port.
+#
+# Why each line is here:
+#   - HTTPS ONLY, from Caddy's internal CA (`tls internal`, the same kind of certificate the
+#     TLS overlay uses). The console has no login of its own and acts with an admin's signed
+#     token, so the password below is the only thing in front of it; over plain HTTP that
+#     password would cross the network readable by anyone on it. There is no plain-HTTP site.
+#   - basic_auth with a bcrypt hash from the environment (`caddy hash-password`); the password
+#     itself is never in a file in the repo. One shared username/password for the few admins.
+#   - default_sni: browsers send no server name to an IP address, and behind Docker's port
+#     publishing Caddy would then find no certificate (infra/caddy/tls-internal-entrypoint.sh
+#     explains the same failure on the elder app's side).
+#   - HTTP/3 off: Caddy would advertise it over UDP, which this stack does not publish.
+#   - Everything, including Reflex's /_event WebSocket, goes to the console; the gateway's
+#     /admin* routes are NOT here. The console calls the gateway inside the compose network.
+{
+	auto_https disable_redirects
+	default_sni {$CONSOLE_HOST}
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$CONSOLE_HOST}:443 {
+	tls internal
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Cache-Control no-store
+		-Server
+	}
+	basic_auth {
+		{$CONSOLE_USERNAME} {$CONSOLE_PASSWORD_HASH}
+	}
+	reverse_proxy admin-console:3001 {
+		# Reflex's production server (Granian) ignores X-Forwarded-Proto, so the redirect it sends
+		# for a path without its trailing slash (/members -> /members/) says http://, and the
+		# browser lands on "Client sent an HTTP request to an HTTPS server". Found by opening
+		# /members in a browser through this proxy; the only plain-HTTP URL the console makes.
+		header_down Location ^http:// https://
+	}
+}

@@ -46,3 +46,28 @@ Used by: services/ai/mt/ and services/ai/render/
 - Models: ai4bharat/indictrans2-indic-en-dist-200M,
   ai4bharat/indictrans2-en-indic-dist-200M.
 - License: MIT.
+
+================================================================================
+pyrnnoise / RNNoise (optional ASR denoising)
+================================================================================
+Used by: services/ai/speech/denoise.py (optional `denoise` extra, ASR_DENOISE=rnnoise;
+off by default)
+
+- pyrnnoise (https://pypi.org/project/pyrnnoise/): Python bindings for RNNoise.
+  License: Apache-2.0 (the wheel ships the full Apache-2.0 text as dist-info/licenses/LICENSE
+  and every module carries the Apache-2.0 header; copyright Zhendong Peng).
+- RNNoise (Xiph.Org / Mozilla, Jean-Marc Valin), the C library bundled in the pyrnnoise
+  wheel as a compiled library (rnnoise.dll / .so): BSD 3-clause upstream. NOT verified from
+  the package: the pyrnnoise 0.4.5 wheel contains no RNNoise license or copyright file, so
+  the BSD terms come from the upstream project, not from these files. Check upstream and
+  retain its copyright notice if the compiled library is redistributed.
+
+================================================================================
+hls.js (the satsang listener's HLS player)
+================================================================================
+Used by: clients/elder-app/ (assets/vendor/hls.min.js, loaded by the satsang listen page)
+
+- hls.js 1.5.17, https://github.com/video-dev/hls.js, copyright (c) 2017 Dailymotion.
+  License: Apache-2.0 (the full text ships beside it as assets/vendor/hls.LICENSE.txt).
+  Vendored unmodified, so the player works on a phone with no route to a CDN.
+  sha256 484054e8cd03d3f6d1781fb7f402bdc318d8a4c527f933a95c624e27cc9a9470.

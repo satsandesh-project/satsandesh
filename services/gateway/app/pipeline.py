@@ -30,6 +30,7 @@ from pathlib import Path, PurePosixPath
 from typing import NoReturn, TypeVar
 from urllib.parse import unquote, urlparse
 
+from contracts.ai.errors import ErrorCode
 from contracts.ai.language import LanguageCode
 from contracts.ai.moderation import ModerationAction, ModerationDecision, ModerationRequest
 from contracts.ai.pivot import PivotRequest
@@ -45,6 +46,7 @@ from app.db.base import SessionLocal
 from app.db.models import Membership, Message, MessageRendering, User
 from app.db.moderation import (
     latest_moderation_event,
+    notices_for_author,
     record_classifier_decision,
     record_moderation_event,
 )
@@ -58,6 +60,7 @@ from app.db.repository import (
 )
 from app.jobs import PermanentJobError
 from app.media_storage import get_media_storage
+from app.script_check import script_name, script_share
 
 logger = logging.getLogger(__name__)
 
@@ -134,27 +137,42 @@ def _request_delivery(message_id: uuid.UUID) -> None:
     _run_on_main_loop(deliver)
 
 
+def build_status_frame(
+    session: Session, message_id: uuid.UUID, status: str
+) -> tuple[uuid.UUID, dict] | None:
+    """The `message.status` frame for the sender's devices, and whose devices: (author id, frame),
+    or None when the message is gone. It carries the sender's notice when the latest event has one
+    (the live half of contracts/chat `MessageStatusOut.notice_text`; the durable half is
+    `MessageOut.moderation_notice`), and never the classifier's label, confidence or rationale."""
+    from contracts.chat.common import MessageStatus
+    from contracts.chat.envelope import FrameType
+    from contracts.chat.messages import MessageStatusOut
+
+    message = session.get(Message, message_id)
+    if message is None:
+        return None
+    notice = notices_for_author(session, [message], message.author_id).get(str(message_id))
+    data = MessageStatusOut(
+        id=str(message_id),
+        status=MessageStatus(status),
+        notice_text=notice[0] if notice else None,
+        notice_language=notice[1] if notice else None,
+    ).model_dump(mode="json")
+    return message.author_id, {"type": FrameType.MESSAGE_STATUS.value, "data": data}
+
+
 def _notify_author(message_id: uuid.UUID, status: str) -> None:
     """Tell the sender's connected devices their message's status changed, so
     a held or blocked message does not just sit on a 'pending' tick."""
 
     async def notify() -> None:
-        from contracts.chat.common import MessageStatus
-        from contracts.chat.envelope import FrameType
-        from contracts.chat.messages import MessageStatusOut
-
         from app.ws import manager
 
         with SessionLocal() as session:
-            author_id = session.scalar(select(Message.author_id).where(Message.id == message_id))
-        if author_id is None:
+            built = build_status_frame(session, message_id, status)
+        if built is None:
             return
-        frame = {
-            "type": FrameType.MESSAGE_STATUS.value,
-            "data": MessageStatusOut(id=str(message_id), status=MessageStatus(status)).model_dump(
-                mode="json"
-            ),
-        }
+        author_id, frame = built
         await manager.broadcast([str(author_id)], frame)
 
     _run_on_main_loop(notify)
@@ -172,6 +190,7 @@ def handle_process_message(session: Session, payload: dict) -> None:
     # verdict and recording completion: resume and finish.
     if (
         message is None
+        or message.purged_at is not None
         or message.pipeline_state != "pending"
         or message.status not in ("pending", "held", "blocked")
     ):
@@ -223,6 +242,28 @@ def _ai(session: Session, call: Callable[[_Request], _Response], request: _Reque
     """
     session.commit()
     return call(request)
+
+
+def _asr_language_fallback(
+    exc: AiCallError, hint: LanguageCode | None, author: User | None
+) -> LanguageCode | None:
+    """What to try after the ASR answered UNSUPPORTED_LANGUAGE, or None to fail as before.
+
+    The elder app declares no language for a voice note, so the speech service auto-detects, and
+    Whisper's guess can be anything ('nn', 'si', 'ur' on staging, 2026-10-08): a permanent error,
+    which held the note. The proper fix is the speech service choosing only among en/hi/te (M3's).
+    Until then ONE more try with the author's stored language as the hint. Deliberately narrow:
+    only that error code, only when no hint was sent (a declared language is never second-guessed),
+    only if the stored language is one the pipeline supports, once. The risk is real: the stored
+    language is what the author wants to RECEIVE, not necessarily what they spoke, so a note spoken
+    in another language is forced through the wrong decoder (the wrong-script guard is the net for
+    that, and it is off by default). Switch off with PIPELINE_ASR_LANGUAGE_FALLBACK=false."""
+    if not get_settings().PIPELINE_ASR_LANGUAGE_FALLBACK or hint is not None:
+        return None
+    if exc.code is not ErrorCode.UNSUPPORTED_LANGUAGE:
+        return None
+    stored = _primary_subtag(author.preferred_language) if author is not None else None
+    return LanguageCode(stored) if stored in SUPPORTED_LANGUAGES else None
 
 
 def _fail_or_retry(exc: AiCallError) -> NoReturn:
@@ -277,7 +318,23 @@ def _run_stages(session: Session, client: AiClient, message: Message) -> None:
                         TranscribeRequest(audio=audio, language_hint=hint),
                     )
                 except AiCallError as exc:
-                    _fail_or_retry(exc)
+                    fallback = _asr_language_fallback(exc, hint, author)
+                    if fallback is None:
+                        _fail_or_retry(exc)
+                    logger.warning(
+                        "message %s: the ASR could not place the language of an undeclared note; "
+                        "retrying once with the author's stored language %s",
+                        message_id,
+                        fallback.value,
+                    )
+                    try:
+                        transcribed = _ai(
+                            session,
+                            client.transcribe,
+                            TranscribeRequest(audio=audio, language_hint=fallback),
+                        )
+                    except AiCallError as second:
+                        _fail_or_retry(second)
                 transcript = transcribed.text.strip()
                 if not transcript:
                     # Nothing to translate or rule on. A person decides --
@@ -294,6 +351,8 @@ def _run_stages(session: Session, client: AiClient, message: Message) -> None:
                 session.refresh(message)
             source_text = message.transcript
             source_language = message.transcript_language
+            if _hold_if_wrong_script(session, message):
+                return
         else:
             # Typed text has no second chance to detect its language, so an
             # undeclared one falls back to the author's stored language -- weak
@@ -331,11 +390,18 @@ def _run_stages(session: Session, client: AiClient, message: Message) -> None:
             decision = _ai(session, client.moderate, ModerationRequest(text=message.pivot_text_en))
         except AiCallError as exc:
             _fail_or_retry(exc)
-        notice = None
+        from app.exemplars import apply_exemplars  # here to avoid an import cycle
+
+        decision = apply_exemplars(session, decision, message.pivot_text_en)
+        notice, notice_language = None, None
         if decision.action is not ModerationAction.ALLOW and decision.nudge_text:
-            notice = _translate_notice(session, client, decision, author)
+            notice, notice_language = _translate_notice(session, client, decision, author)
         event = record_classifier_decision(
-            session, message_id=message_id, decision=decision, notice_text=notice
+            session,
+            message_id=message_id,
+            decision=decision,
+            notice_text=notice,
+            notice_language=notice_language,
         )
         session.commit()
 
@@ -346,9 +412,32 @@ def _run_stages(session: Session, client: AiClient, message: Message) -> None:
         else _source_language(message, author)
     )
     _render_missing(session, client, message, source_language)
+    _store_pivot_rendering(session, message, source_language)
 
     # -- 5. finish -----------------------------------------------------------------------------
     _finish(session, message, event.action, state="complete")
+
+
+def _hold_if_wrong_script(session: Session, message: Message) -> bool:
+    """The script guard: a voice note's transcript that is mostly not in its language's script goes to a
+    person, with the transcript KEPT (the moderator needs to see what was heard) and nothing translated,
+    ruled on or rendered. Off unless PIPELINE_SCRIPT_CHECK_ENABLED. Checked wherever a transcript exists
+    (not only right after the ASR), so a run resumed after a crash is guarded too. True when held."""
+    settings = get_settings()
+    if not settings.PIPELINE_SCRIPT_CHECK_ENABLED or message.kind != "voice":
+        return False
+    language = message.transcript_language or ""
+    share = script_share(message.transcript or "", language)
+    if share is None or share >= settings.PIPELINE_SCRIPT_MIN_SHARE:
+        return False
+    _hold_for_pipeline(
+        session,
+        message,
+        f"The transcript is not written in the script of its language ({language}): only "
+        f"{round(100 * share)}% of its letters are {script_name(language)}.",
+        "complete",
+    )
+    return True
 
 
 def _target_languages(session: Session, message: Message, source_language: str | None) -> list[str]:
@@ -375,6 +464,37 @@ def _target_languages(session: Session, message: Message, source_language: str |
         for language in wanted
         if language in SUPPORTED_LANGUAGES and language != source_language
     )
+
+
+def _store_pivot_rendering(session: Session, message: Message, source_language: str | None) -> None:
+    """Store the English pivot as a text-only `en` rendering, for readers whose own language is not
+    English (#136): M1's reader (#135) gets the message in their language with a button that swaps to
+    the English version of what was said, and `_target_languages` carries only the recipients'
+    languages (#83), so there was no `en` row for them to see. No model call -- the pivot is already
+    on the message -- and no audio, because English has no synthesized voice.
+
+    Skipped when: the sender's own language is English (the English version IS the message, and the
+    app already falls back to the sender's own words -- a pivot row would claim a translation that
+    never happened); a recipient reads English (the render service makes that row itself, with its
+    own model version, and must not be overwritten by a copy); or nothing was rendered at all (no
+    rendering means no button). Idempotent and guarded to a `pending` message, like every other
+    rendering, so a retry neither duplicates it nor resurrects an undone message."""
+    if message.pivot_text_en is None or source_language == "en":
+        return
+    targets = _target_languages(session, message, source_language)
+    if not targets or "en" in targets:
+        return
+    text = message.pivot_text_en.strip()
+    if not text:
+        return
+    if upsert_rendering(
+        session,
+        message_id=message.id,
+        language="en",
+        text=text,
+        degraded_reason="text_only",
+    ):
+        session.commit()
 
 
 def _render_missing(
@@ -492,16 +612,16 @@ def _ingest_rendering_audio(
 
 def _translate_notice(
     session: Session, client: AiClient, decision: ModerationDecision, author: User
-) -> str | None:
+) -> tuple[str | None, str | None]:
     """The classifier's notice is an English master (the mock's is Telugu).
-    Returns it in the sender's language, or None -- recorded honestly as 'no
-    notice produced' -- rather than the untranslated text passed off as what
-    the sender was told."""
+    Returns (text, language) in the sender's language, or (None, None) -- recorded
+    honestly as 'no notice produced' -- rather than the untranslated text passed off
+    as what the sender was told."""
     target = _primary_subtag(author.preferred_language)
     if target not in SUPPORTED_LANGUAGES:
-        return None
+        return None, None
     if decision.nudge_language is not None and decision.nudge_language.value == target:
-        return decision.nudge_text
+        return decision.nudge_text, target
     try:
         rendered = _ai(
             session,
@@ -510,19 +630,23 @@ def _translate_notice(
         )
     except AiCallError as exc:
         logger.warning("could not translate the moderation notice: %s", exc)
-        return None
+        return None, None
     for result in rendered.results:
         if result.language.value == target and result.text.strip():
-            return result.text.strip()
-    return None
+            return result.text.strip(), target
+    return None, None
 
 
 # --- finishing -----------------------------------------------------------------------------
 
 
-def _holds(action: str) -> bool:
+def _holds(action: str, target_type: str) -> bool:
+    """Whether a verdict keeps the message from being delivered. NUDGE is target-aware (M4's
+    answer on #17, contracts/chat ModerationAction): "not delivered to a circle", while in a 1:1
+    it delivers unless the organisation's knob (PIPELINE_NUDGE_DELIVERS) says otherwise. There is
+    no "nudged" status, so a NUDGE that is not delivered is `held`."""
     if action == ModerationAction.NUDGE.value:
-        return not get_settings().PIPELINE_NUDGE_DELIVERS
+        return target_type == "circle" or not get_settings().PIPELINE_NUDGE_DELIVERS
     return action in (ModerationAction.HOLD.value, ModerationAction.BLOCK.value)
 
 
@@ -533,7 +657,7 @@ def _finish(session: Session, message: Message, action: str, *, state: str) -> N
     pending is always followed by this delivery."""
     message_id = message.id
     new_status = None
-    if _holds(action):
+    if _holds(action, message.target_type):
         target = "blocked" if action == ModerationAction.BLOCK.value else "held"
         # False when an earlier (crashed) attempt already applied it.
         if set_message_status(session, message_id, new_status=target, expected="pending"):
@@ -549,7 +673,7 @@ def _finish(session: Session, message: Message, action: str, *, state: str) -> N
     if new_status is not None:
         _notify_author(message_id, new_status)
         return
-    if _holds(action) or message.status != "pending":
+    if _holds(action, message.target_type) or message.status != "pending":
         return
     expires = message.undo_expires_at
     if expires is None or expires <= datetime.now(UTC):

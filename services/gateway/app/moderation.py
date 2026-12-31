@@ -3,6 +3,10 @@ issue #65): the review queue, one message's event trail, and release / block.
 
 Everything that contract says "the gateway enforces" is enforced here:
 
+- only a SIGNED token (app/tokens.py) identifies the caller, in every AUTH_MODE: the legacy
+  "a bare UUID is that user" identity is refused here (401), because with it anyone who knows
+  a moderator's id could read the queue and release or block (OPEN_QUESTIONS #23). Caddy cannot
+  know the gateway's mode, so the refusal lives here and does not depend on `AUTH_MODE=jwt`;
 - only a moderator or admin may use any of it -- by the DATABASE role
   (`users.role`). The token stub (app/auth.py) derives `role='elder'` for
   every token, so `require_role("moderator")` could never pass; the row is
@@ -26,8 +30,6 @@ honestly False.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import uuid
 
 from contracts.chat.common import MediaRef, MessageStatus
@@ -41,9 +43,14 @@ from contracts.chat.moderation import (
     ModerationReviewOut,
 )
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user
+from app.appeal_notices import outcome_notice
+from app.auth import bearer, get_current_user
+from app.cursors import decode_cursor as _decode_cursor
+from app.cursors import encode_cursor as _encode_cursor
+from app.db.appeals import get_appeal_for_message, resolve_appeal
 from app.db.base import get_db
 from app.db.models import User as DbUser
 from app.db.moderation import (
@@ -58,12 +65,26 @@ from app.db.repository import get_message_by_id, set_message_status
 from app.messages import _fan_out_recipients, _parse_uuid, message_to_out
 from app.models import User
 from app.push import maybe_push_for_message
+from app.tokens import looks_like_jwt
+
+# What a moderator or admin is told when the appeal is about their own message.
+OWN_APPEAL = "You cannot decide your own appeal"
 
 router = APIRouter(prefix="/moderation", tags=["moderation"])
 
 
+def _signed_token_only(creds: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
+    """Runs BEFORE get_current_user (declared first below), so a refused legacy token never
+    reaches the stub that would provision a users row for it. No header at all is left to
+    get_current_user, which answers 401 "Not authenticated"."""
+    if creds is not None and not looks_like_jwt(creds.credentials):
+        raise HTTPException(status_code=401, detail="Moderation requires a signed token")
+
+
 def require_moderator(
-    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    _signed: None = Depends(_signed_token_only),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> DbUser:
     try:
         row = db.get(DbUser, uuid.UUID(user.id))
@@ -74,16 +95,40 @@ def require_moderator(
     return row
 
 
-def _encode_cursor(message_id: uuid.UUID) -> str:
-    return base64.urlsafe_b64encode(str(message_id).encode()).decode().rstrip("=")
-
-
-def _decode_cursor(cursor: str) -> uuid.UUID:
-    try:
-        padded = cursor + "=" * (-len(cursor) % 4)
-        return uuid.UUID(base64.urlsafe_b64decode(padded.encode()).decode())
-    except (ValueError, binascii.Error, UnicodeDecodeError):
-        raise HTTPException(status_code=422, detail="cursor is not a valid cursor") from None
+def to_queue_item(message, author, latest, count) -> ModerationQueueItem:
+    """One message awaiting review, as the console reads it. Shared by the review queue and the
+    appeals queue (app/appeals.py), which show the same thing about the message."""
+    return ModerationQueueItem(
+        message_id=message.id,
+        author_id=message.author_id,
+        author_display_name=author.name,
+        target_type=message.target_type,
+        target_id=message.target_circle_id
+        if message.target_type == "circle"
+        else message.target_user_id,
+        # What the SENDER typed: null for a voice note. What a machine HEARD is `transcript`
+        # below (M4's contract 0.6.0 keeps the two apart on purpose, so ASR errors stay
+        # visible to the moderator at the moment they matter).
+        original_text=message.text,
+        transcript=message.transcript,
+        transcript_language=message.transcript_language,
+        original_language=(
+            message.transcript_language if message.kind == "voice" else message.source_lang
+        ),
+        original_media_ref=(
+            MediaRef(
+                uri=message.original_media_ref,
+                format=message.media_format,
+                duration_ms=message.media_duration_ms,
+            )
+            if message.media_object_id is not None
+            else None
+        ),
+        pivot_text_en=message.pivot_text_en,
+        latest_event=moderation_event_to_out(latest),
+        event_count=count,
+        created_at=message.created_at,
+    )
 
 
 @router.get("/queue", response_model=ModerationQueueOut)
@@ -97,37 +142,7 @@ def get_queue(
     # One extra row tells us whether another page exists, without a COUNT.
     rows = list_moderation_queue(db, after_message_id=after, limit=limit + 1)
     page = rows[:limit]
-    items = [
-        ModerationQueueItem(
-            message_id=message.id,
-            author_id=message.author_id,
-            author_display_name=author.name,
-            target_type=message.target_type,
-            target_id=message.target_circle_id
-            if message.target_type == "circle"
-            else message.target_user_id,
-            # M4's contract: null for a voice note (OPEN question on #86 --
-            # whether the transcript belongs here is theirs to decide).
-            original_text=message.text,
-            original_language=(
-                message.transcript_language if message.kind == "voice" else message.source_lang
-            ),
-            original_media_ref=(
-                MediaRef(
-                    uri=message.original_media_ref,
-                    format=message.media_format,
-                    duration_ms=message.media_duration_ms,
-                )
-                if message.media_object_id is not None
-                else None
-            ),
-            pivot_text_en=message.pivot_text_en,
-            latest_event=moderation_event_to_out(latest),
-            event_count=count,
-            created_at=message.created_at,
-        )
-        for message, author, latest, count in page
-    ]
+    items = [to_queue_item(*row) for row in page]
     next_cursor = _encode_cursor(page[-1][0].id) if len(rows) > limit else None
     return ModerationQueueOut(items=items, next_cursor=next_cursor)
 
@@ -167,6 +182,24 @@ async def block(
     return await _decide(db, moderator, message_id, body, action="BLOCK")
 
 
+async def announce_release(db: Session, message) -> None:
+    """A released message actually goes out: `message.new` to everyone who should have it, and a
+    push to anyone offline. Shared by a release and by an appeal that is overturned
+    (app/appeals.py), so the two cannot drift apart."""
+    from app.ws import manager
+
+    frame = {
+        "type": FrameType.MESSAGE_NEW.value,
+        "data": message_to_out(
+            message, renderings_for_wire(db, [message]).get(str(message.id))
+        ).model_dump(mode="json"),
+    }
+    await manager.broadcast(_fan_out_recipients(db, message), frame)
+    maybe_push_for_message(
+        db, message=message, sender_id=message.author_id, connection_manager=manager
+    )
+
+
 async def _decide(
     db: Session,
     moderator: DbUser,
@@ -179,6 +212,11 @@ async def _decide(
     message = get_message_by_id(db, message_uuid)
     if message is None or message.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Message not found")
+    # Releasing or blocking their own appealed message would be deciding their own appeal.
+    if message.author_id == moderator.id:
+        appeal = get_appeal_for_message(db, message_uuid)
+        if appeal is not None and appeal.status == "open":
+            raise HTTPException(status_code=403, detail=OWN_APPEAL)
 
     # A release may reverse an earlier block; a block applies only to a
     # message still waiting for review.
@@ -220,22 +258,29 @@ async def _decide(
         note=body.note,
         policy_version=latest.policy_version,
     )
+    if action == "ALLOW":
+        # Releasing a message that is under appeal answers the appeal: the sender asked for exactly
+        # this, and an appeal left open would wait for a moderator who has nothing left to decide.
+        appeal = get_appeal_for_message(db, message_uuid)
+        if appeal is not None and appeal.status == "open":
+            appellant = db.get(DbUser, appeal.appellant_id)
+            text, language = outcome_notice("overturned", appellant.preferred_language)
+            resolve_appeal(
+                db,
+                appeal.id,
+                status="overturned",
+                resolved_by=moderator.id,
+                note=body.note,
+                outcome_notice=text,
+                outcome_notice_language=language,
+            )
     db.commit()
     db.refresh(message)
 
     from app.ws import manager
 
     if action == "ALLOW":
-        frame = {
-            "type": FrameType.MESSAGE_NEW.value,
-            "data": message_to_out(
-                message, renderings_for_wire(db, [message]).get(str(message.id))
-            ).model_dump(mode="json"),
-        }
-        await manager.broadcast(_fan_out_recipients(db, message), frame)
-        maybe_push_for_message(
-            db, message=message, sender_id=message.author_id, connection_manager=manager
-        )
+        await announce_release(db, message)
     else:
         await manager.broadcast(
             [str(message.author_id)],

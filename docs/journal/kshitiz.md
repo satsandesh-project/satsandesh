@@ -336,3 +336,100 @@ my first attempt looked like the fix had failed. 2 new tests (32 total).
 
 **Not verified:** a real phone (the copy command and long-press behave differently per OS);
 the circle-ID button was not clicked separately, but it runs the same script and handler.
+
+## 2026-10-06 — "Sent" was a local timer, not a fact
+
+Reading Veerendra's load proof (#110): with the pipeline on, one Telugu note takes 6 to 60 s, and a
+burst of ten took up to minutes. That exposed a lie in the elder app. It flipped "Sending... (tap to
+cancel)" to "Sent" with its own timer 31 s after sending, without asking the server. The undo window
+ending only means the server is now *free* to deliver; with the pipeline on, delivery waits for
+transcription, translation and moderation, and the message may be held for a person or fail closed.
+So the sender was told "Sent" about a message that had not gone out, and the cancel tap was still
+offered after the window.
+
+Fix: after the window the label reads "Processing..." (English and Telugu), the cancel tap goes away,
+and the app asks `GET /messages` every 5 s (up to 5 minutes) for the real status, merging only the
+status. It polls rather than using the WebSocket `sync.request` because that frame replaces the whole
+thread, which would drop messages still in flight. A pending message loaded after a reload keeps being
+followed. Held, blocked, sent and delivered now come from the server, not from a clock.
+
+**Verification:** on my demo stack with `PIPELINE_ENABLED=true` and a 45 s job-poll interval (so a
+message really stays pending past the window) against the stub AI service (which fails closed to a
+hold): "Sending... (tap to cancel)" until 30 s, "Processing..." from 32 s to 36 s, then "Waiting for
+review" at 38 s; the gateway log shows the status polls. 1 new test (33 total) in the app's container.
+
+**Not verified:** a message that stays pending for minutes and then becomes `sent`/`delivered` (the demo
+fails closed to a hold; a real success path needs the real services); a flaky network during polling;
+the Telugu word ("ప్రాసెస్ అవుతోంది...") needs a native reader.
+
+**Noticed, not mine:** the gateway lets a sender cancel a message that is still `pending` after the
+undo window if the pipeline is holding it (`DELETE /messages/{id}` only checks `status == pending`).
+The client no longer offers it, but the server still accepts it.
+
+## 2026-10-08 — The first live run, and a one-time language choice
+
+The pipeline went live on staging at 13:51 IST. Of 8 voice notes, 3 were held: the speech step
+guessed Norwegian, Sinhala and Urdu, the speech service refused a language outside en/hi/te, and
+the gateway held the note. The cause on my side: the app declared no language on a voice note
+(it did on text), so the speech step had to guess. Telugu above about 9 seconds also came out
+garbled; that is the speech model (issue #134), not the app.
+
+What I changed: a language screen shown once to anyone who has not chosen, after the name screen.
+Telugu, Hindi or English, each in its own script, a confirm step ("Is this right?") because the
+choice is fixed for now, and a read-only "Your language" line in settings instead of the old picker.
+The choice means both the language the person speaks and the one they read, so a voice note now
+declares it (`source_lang`, only once chosen: the unchosen default is not something they said),
+which is what #133's fallback and #130's per-language routing both key on.
+
+Reading: a Telugu or Hindi reader gets the message in their language with a button that swaps to
+the English version; an English reader gets the English text, no button, and a play button for the
+real recording. The English version has to come from the gateway as an `en` rendering; until it
+does, the button falls back to the sender's own words as before.
+
+**Verification:** 44 tests pass (10 new: confirm then fixed, a saved lock read back and not moved by
+the server, the lock kept across a prefs sync, voice declares the language only once chosen, reader
+behaviour per language); lint clean; the four page components build. **Not verified:** in a
+browser, and with a real note; the Telugu strings need a native reader.
+
+## 2026-10-11 — Showing the sender what the system told them, and the language screen for a screen reader
+
+The gateway has served a sender's notice since #114 (`moderation_notice` on a message the author
+reads, `notice_text` on the live status frame), but the app never drew it: a held note showed only
+"Waiting for review". It now shows the notice under the status line of the sender's own message, in
+the language the gateway wrote it in. It is kept from the loaded thread, the live frame and the
+status poll. A frame with no notice does not wipe one (a delivery frame carries none), but the notice
+is cleared when the message leaves held or blocked, because the old reason would then describe a state
+it is no longer in. Nothing about why (label, confidence, model) ever reaches the app.
+
+The language screen got the accessibility attributes it lacked: each name carries its own `lang`, the
+two titles are headings, and the step from "choose" to "is this right?" is announced.
+
+**Verification:** 48 tests (2 new for the notice, 1 for the screen); lint clean; the screen builds and
+the attributes are in the rendered output. **Not verified:** in a browser, with a real held note, or with
+an actual screen reader or keyboard; the wording of the notice itself is the gateway's and M4's (#18).
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the contract and the mock (Week 13)
+
+**Asked for:** start the next unbuilt feature of my plan: appeals and the 72-hour quarantine, contract first with the mock.
+
+**Produced:** `contracts/chat/appeals.py` (0.28.0), the author-only `quarantine_until` and `appeal_status` on `MessageOut`, the mock routes (`POST/GET /messages/{id}/appeal`, `GET /moderation/appeals`, `POST /moderation/appeals/{id}/resolve`), golden fixtures and 19 tests.
+
+**Decided differently:** the plan says `/console/appeals`; I used `/moderation/appeals`, beside the routes the console already calls. A held message is purged after 72 hours like a blocked one, as the user decided: a hold nobody reviewed in 72 hours is deleted, so the console must show its time left.
+
+**Verified by:** contract and mock tests, lint. **Not verified:** the real gateway (next PR), a browser.
+
+**Where it ran:** local
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the gateway (Week 13)
+
+**Asked for:** build the gateway side of the appeals contract on top of #264.
+
+**Produced:** migration `9c4e7a1b3d52` (`appeals` table, `messages.quarantine_until`, `messages.purged_at`, the text/voice check relaxed for a purged row), the sender's and the console's routes (`app/appeals.py`), the clock started in the one place a message becomes held or blocked (`set_message_status`), author-only `quarantine_until` and `appeal_status` on reads and the sync frame, the purge (`app/quarantine.py`, run on the retention timer), and the 30-day media sweep sparing the audio of a message under an open appeal. Releasing a message that is under appeal answers the appeal as overturned. 26 new tests.
+
+**Corrected:** my first test run used a stale edit (a variable I had renamed away); the full suite caught it.
+
+**Decided differently:** a held message is purged after 72 hours like a blocked one (the project owner's choice); the sender's outcome wording is a placeholder for M4 and a native reader to replace (`app/appeal_notices.py`).
+
+**Verified by:** the full gateway suite (only the job-queue tests this laptop always fails), lint, the migration up, down and up. **Not verified:** the console and elder screens (not built yet), a real WebSocket, real storage over 72 hours.
+
+**Where it ran:** local

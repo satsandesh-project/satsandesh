@@ -8,11 +8,13 @@ owns the transaction boundary and this module stays testable without HTTP.
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from contracts.chat.appeals import QUARANTINE
 from sqlalchemy import and_, delete, func, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db.models import (
+    Appeal,
     Circle,
     Conversation,
     Job,
@@ -22,6 +24,8 @@ from app.db.models import (
     MessageDelivery,
     MessageRendering,
     PushSubscription,
+    Thought,
+    ThoughtRendering,
     User,
 )
 
@@ -368,11 +372,19 @@ def set_message_status(
     DELETE /messages/{id} undo racing each other) can't have both sides
     read the old status and both believe they won. Returns True if this
     call performed the transition, False if the row was already in some
-    other state."""
+    other state.
+
+    The one place a message becomes held or blocked, so also the one place the 72-hour quarantine
+    (contracts/chat/appeals.py) starts: `quarantine_until` is set when the new status is `held` or
+    `blocked`, and cleared for any other status (a release, a delivery).
+
+    A purged message (its content deleted) never changes status again: the purge leaves the status
+    as it was, so without this a release waiting on the row would deliver an empty message."""
+    quarantine = func.now() + QUARANTINE if new_status in ("held", "blocked") else None
     result = session.execute(
         update(Message)
-        .where(Message.id == message_id, Message.status == expected)
-        .values(status=new_status)
+        .where(Message.id == message_id, Message.status == expected, Message.purged_at.is_(None))
+        .values(status=new_status, quarantine_until=quarantine)
     )
     session.flush()
     return result.rowcount > 0
@@ -413,7 +425,13 @@ def count_circle_deliveries(session: Session, *, message_id: uuid.UUID) -> int:
 
 
 def get_or_create_user(
-    session: Session, *, user_id: uuid.UUID, name: str, preferred_language: str, role: str
+    session: Session,
+    *,
+    user_id: uuid.UUID,
+    name: str,
+    preferred_language: str,
+    role: str,
+    commit_new: bool = False,
 ) -> User:
     """Provisions a `users` row for a token-derived id if one doesn't exist
     yet. app/auth.py's user_from_token stub (its "Week 3 Phase 7 widening")
@@ -447,6 +465,19 @@ def get_or_create_user(
             raise
         session.expunge(user)
         user = session.execute(select(User).where(User.id == user_id)).scalar_one()
+    else:
+        if commit_new:
+            # The authentication path asks for this (app/auth.py). Left uncommitted until the
+            # request ends, a second request for the same brand-new token does not hit the
+            # IntegrityError above: its INSERT WAITS on this uncommitted row. get_current_user and
+            # the WebSocket route are `async def` and run this blocking call on the event loop, and
+            # finishing this request's transaction needs that same loop, so the waiting INSERT
+            # blocks the very thing it waits for. Only Postgres's statement timeout (15 s) ended
+            # it, and a new browser sends a dozen requests at once: staging froze for minutes on
+            # 2026-10-12. Committed, the second request simply finds the row. Not the default:
+            # _create_message_impl provisions a DM's target in the middle of creating a message,
+            # which must stay one transaction.
+            session.commit()
     return user
 
 
@@ -694,7 +725,13 @@ def resolve_owned_media_object(
     return media
 
 
-def user_can_fetch_media(session: Session, media: MediaObject, user_id: uuid.UUID) -> bool:
+def user_can_fetch_media(
+    session: Session,
+    media: MediaObject,
+    user_id: uuid.UUID,
+    *,
+    moderator_may_review: bool = False,
+) -> bool:
     """Who may download a stored voice note: its author always; otherwise
     only a recipient of a message that carries it and has actually been
     delivered (`sent`/`delivered`, not deleted). A DM's recipient is the
@@ -715,11 +752,25 @@ def user_can_fetch_media(session: Session, media: MediaObject, user_id: uuid.UUI
     (`messages.media_object_id`) or as one of its renderings'
     audio (`message_renderings.audio_media_object_id`). Without this the
     recipient a rendering was made for would be refused its audio. The
-    moderator allowance above stays original-audio only."""
+    moderator allowance above stays original-audio only.
+
+    The moderator allowance applies only when the CALLER says the identity was a signed token
+    (`moderator_may_review`, default False = fail closed): in the default `legacy` mode a bare UUID
+    is "that user" with no signature, so honouring `users.role` for it would let anyone who knows a
+    moderator's id download held voice notes (OPEN_QUESTIONS #23). Authors and recipients are
+    unaffected."""
     if media.author_id == user_id:
         return True
+    # A published Thought for the Day is for everyone signed in.
+    thought_audio = (
+        select(ThoughtRendering.thought_id)
+        .join(Thought, Thought.id == ThoughtRendering.thought_id)
+        .where(ThoughtRendering.audio_media_object_id == media.id, Thought.status == "published")
+    )
+    if session.scalar(thought_audio.limit(1)) is not None:
+        return True
     role = session.scalar(select(User.role).where(User.id == user_id))
-    if role in ("moderator", "admin"):
+    if moderator_may_review and role in ("moderator", "admin"):
         under_review = (
             select(Message.id)
             .where(
@@ -775,8 +826,24 @@ def compute_backoff_seconds(attempts: int, *, base: float = 5.0, cap: float = 30
     return min(base * (2 ** (attempts - 1)), cap)
 
 
-def enqueue_job(session: Session, *, job_type: str, payload: dict, max_attempts: int = 5) -> Job:
+def enqueue_job(
+    session: Session,
+    *,
+    job_type: str,
+    payload: dict,
+    max_attempts: int = 5,
+    next_attempt_at: datetime | None = None,
+) -> Job:
+    """Add a queued job. `next_attempt_at` is when it first becomes due: claim_next_job claims a
+    queued job only once that time has passed. Left None (what every caller before this argument
+    does), it is not set here at all and the column's server default, now(), applies, so the job is
+    due immediately exactly as before. It must carry a timezone: a naive datetime would be read in
+    the database session's zone, so it is refused rather than guessed."""
+    if next_attempt_at is not None and next_attempt_at.tzinfo is None:
+        raise ValueError("next_attempt_at needs a timezone (use an aware datetime, e.g. UTC)")
     job = Job(job_type=job_type, payload=payload, max_attempts=max_attempts)
+    if next_attempt_at is not None:
+        job.next_attempt_at = next_attempt_at
     session.add(job)
     session.flush()
     return job
@@ -937,14 +1004,55 @@ def fail_job(
     return new_status
 
 
+# A message in one of these statuses is still waiting for a human to rule on it, so the audio
+# a moderator would listen to must outlive the retention window (OPEN_QUESTIONS #9). `blocked`
+# is deliberately NOT here: a block is a ruling, and keeping blocked audio longer for an appeal
+# is a retention/privacy policy decision for people (appeals are Week 9), not something to settle
+# silently in a query. Add it here if they decide to.
+_UNRESOLVED_STATUSES = ("held",)
+
+
 def find_expired_media(session: Session, *, older_than: datetime) -> list[MediaObject]:
     """Every media_objects row whose created_at is strictly before
-    `older_than` -- the retention sweeper's candidate list (app/retention.py).
-    Read-only: doesn't touch storage or delete anything itself, same split
-    as create_media_object/app/media.py (DB-only here, the actual file I/O
-    stays with the caller)."""
+    `older_than` -- the retention sweeper's candidate list (app/retention.py)
+    -- EXCEPT audio carried by a message that is still awaiting a ruling
+    (`held`, not deleted): either the voice note itself or one of its
+    renderings' audio. Read-only: doesn't touch storage or delete anything
+    itself, same split as create_media_object/app/media.py (DB-only here, the
+    actual file I/O stays with the caller)."""
+    awaiting = (Message.status.in_(_UNRESOLVED_STATUSES), Message.deleted_at.is_(None))
+    # A message under an OPEN appeal keeps its audio too (blocked ones are not in `awaiting`): the
+    # moderator who answers the appeal needs to hear it, however old it is.
+    under_appeal = (
+        Message.id.in_(select(Appeal.message_id).where(Appeal.status == "open")),
+        Message.deleted_at.is_(None),
+    )
+    original_audio = select(Message.media_object_id).where(
+        *awaiting, Message.media_object_id.is_not(None)
+    )
+    rendering_audio = (
+        select(MessageRendering.audio_media_object_id)
+        .join(Message, Message.id == MessageRendering.message_id)
+        .where(*awaiting, MessageRendering.audio_media_object_id.is_not(None))
+    )
+    appealed_original = select(Message.media_object_id).where(
+        *under_appeal, Message.media_object_id.is_not(None)
+    )
+    appealed_rendering = (
+        select(MessageRendering.audio_media_object_id)
+        .join(Message, Message.id == MessageRendering.message_id)
+        .where(*under_appeal, MessageRendering.audio_media_object_id.is_not(None))
+    )
     return list(
-        session.execute(select(MediaObject).where(MediaObject.created_at < older_than)).scalars()
+        session.execute(
+            select(MediaObject).where(
+                MediaObject.created_at < older_than,
+                MediaObject.id.not_in(original_audio),
+                MediaObject.id.not_in(rendering_audio),
+                MediaObject.id.not_in(appealed_original),
+                MediaObject.id.not_in(appealed_rendering),
+            )
+        ).scalars()
     )
 
 

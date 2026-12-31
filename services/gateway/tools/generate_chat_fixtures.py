@@ -11,6 +11,14 @@ services/ai/tools/generate_fixtures.py.
 import json
 from pathlib import Path
 
+from contracts.chat.appeals import (
+    AppealCreate,
+    AppealOut,
+    AppealRecord,
+    AppealResolveIn,
+    AppealResolveOut,
+    AppealStatus,
+)
 from contracts.chat.circles import (
     Circle,
     CircleCreate,
@@ -21,10 +29,22 @@ from contracts.chat.circles import (
 from contracts.chat.common import AudioFormat, MediaRef, MessageKind, MessageStatus, TargetType
 from contracts.chat.envelope import SyncBatch, SyncRequest
 from contracts.chat.errors import ErrorCode, ErrorPayload
+from contracts.chat.exemplars import ExemplarCreate, ExemplarOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
+from contracts.chat.metrics import Metric, MetricsOut
 from contracts.chat.renderings import Rendering, RenderingDegradedReason
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
+from contracts.chat.voice import (
+    VoiceChoice,
+    VoiceChooseIn,
+    VoiceCommandIn,
+    VoiceCommandOut,
+    VoiceConfirmIn,
+    VoiceConfirmOut,
+    VoiceContact,
+    VoicePerson,
+)
 from pydantic import BaseModel
 
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "chat"
@@ -44,6 +64,94 @@ def _write(filename: str, instance: BaseModel) -> None:
 
 def main() -> None:
     FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
+
+    _write(
+        "metrics_out.json",
+        MetricsOut(
+            generated_at="2026-12-16T09:00:00Z",
+            healthy=False,
+            metrics=[Metric(key="queue_depth", status="amber", value=9)],
+        ),
+    )
+
+    _token = "q7Hn3vLx9Tz2WmRc5Ypd8KaE"
+    _expires = "2026-12-19T09:02:00Z"
+    _lakshmi = VoicePerson(contact_id="c0a80101-0000-4000-8000-000000000001", name="Lakshmi")
+    _write(
+        "voice_command_in.json",
+        VoiceCommandIn(
+            audio_b64="UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=",
+            format="wav_pcm16",
+            duration_ms=2400,
+            contacts=[
+                VoiceContact(id=_lakshmi.contact_id, name="Lakshmi"),
+                VoiceContact(id="c0a80101-0000-4000-8000-000000000002", name="లక్ష్మి రావు"),
+            ],
+            language="te",
+        ),
+    )
+    _write(
+        "voice_command_confirm_out.json",
+        VoiceCommandOut(
+            status="confirm",
+            intent="send_message",
+            language="en",
+            transcript="send a message to Lakshmi",
+            spoken_text="Send a message to Lakshmi?",
+            target=_lakshmi,
+            confirm_token=_token,
+            expires_at=_expires,
+        ),
+    )
+    _write(
+        "voice_command_choose_out.json",
+        VoiceCommandOut(
+            status="choose",
+            intent="send_message",
+            language="en",
+            transcript="send a message to Lakshmi",
+            spoken_text="Which Lakshmi? Lakshmi, or Lakshmi Rao?",
+            expires_at=_expires,
+            choices=[
+                VoiceChoice(contact_id=_lakshmi.contact_id, name="Lakshmi", choose_token=_token),
+                VoiceChoice(
+                    contact_id="c0a80101-0000-4000-8000-000000000002",
+                    name="Lakshmi Rao",
+                    choose_token=_token + "2",
+                ),
+            ],
+        ),
+    )
+    _write(
+        "voice_command_retry_out.json",
+        VoiceCommandOut(
+            status="try_again", language="en", spoken_text="I did not hear you. Please try again."
+        ),
+    )
+    _write("voice_choose_in.json", VoiceChooseIn(choose_token=_token))
+    _write("voice_confirm_in.json", VoiceConfirmIn(confirm_token=_token))
+    _write(
+        "voice_confirm_out.json",
+        VoiceConfirmOut(
+            intent="send_message",
+            language="en",
+            target=_lakshmi,
+            spoken_text="Say your message for Lakshmi.",
+        ),
+    )
+
+    _write("exemplar_create.json", ExemplarCreate(message_id=_CLIENT_MSG_ID))
+    _write(
+        "exemplar_out.json",
+        ExemplarOut(
+            id=_CLIENT_MSG_ID,
+            text="Kill the ego and surrender completely",
+            label="A_DEVOTIONAL",
+            added_by=_CLIENT_MSG_ID,
+            active=True,
+            created_at="2026-12-14T09:00:00Z",
+        ),
+    )
 
     _write(
         "message_in.json",
@@ -178,9 +286,12 @@ def main() -> None:
             quiet_hours_start="22:00:00",
             quiet_hours_end="07:00:00",
             timezone="Asia/Kolkata",
+            high_contrast=True,
+            font_scale=150,
+            notify_circle=False,
         ),
     )
-    # The body the elder app sends: all four fields, times as "HH:MM:SS".
+    # Every field a PATCH can carry, times as "HH:MM:SS" (the elder app's card sends the first four).
     _write(
         "user_settings_update.json",
         UserSettingsUpdate(
@@ -188,6 +299,12 @@ def main() -> None:
             tts_on=False,
             quiet_hours_start="22:00:00",
             quiet_hours_end="07:00:00",
+            high_contrast=True,
+            font_scale=150,
+            notify_direct=True,
+            notify_circle=False,
+            notify_announcements=True,
+            notify_satsang=True,
         ),
     )
 
@@ -197,6 +314,46 @@ def main() -> None:
             uri="media:7c1e6e2a-9b0e-4c4a-8f2e-4a2e6b1c9d3a",
             format=AudioFormat.WEBM_OPUS,
             duration_ms=4200,
+        ),
+    )
+
+    _appeal_id = "5b0c9d2e-3f41-4a6b-9c7d-8e1f2a3b4c5d"
+    _appeal_message = "a1b2c3d4-0000-4000-8000-000000000042"
+    _write(
+        "appeal_create.json",
+        AppealCreate(reason="నేను ఎవరినీ బాధపెట్టాలని అనుకోలేదు. దయచేసి మళ్ళీ చూడండి."),
+    )
+    _write(
+        "appeal_out.json",
+        AppealOut(
+            id=_appeal_id,
+            message_id=_appeal_message,
+            status=AppealStatus.OVERTURNED,
+            reason="నేను ఎవరినీ బాధపెట్టాలని అనుకోలేదు. దయచేసి మళ్ళీ చూడండి.",
+            created_at="2026-12-24T09:00:00Z",
+            resolved_at="2026-12-24T11:30:00Z",
+            outcome_notice="సమీక్ష తర్వాత మీ సందేశం పంపబడింది.",
+            outcome_notice_language="te",
+        ),
+    )
+    _write("appeal_resolve_in.json", AppealResolveIn(outcome="overturned", note="A kind reply."))
+    _write(
+        "appeal_resolve_out.json",
+        AppealResolveOut(
+            appeal=AppealRecord(
+                id=_appeal_id,
+                message_id=_appeal_message,
+                appellant_id="7d1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+                appellant_display_name="Lakshmi",
+                status=AppealStatus.OVERTURNED,
+                reason="నేను ఎవరినీ బాధపెట్టాలని అనుకోలేదు. దయచేసి మళ్ళీ చూడండి.",
+                created_at="2026-12-24T09:00:00Z",
+                resolved_at="2026-12-24T11:30:00Z",
+                resolved_by="2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+                resolution_note="A kind reply.",
+            ),
+            message_status="sent",
+            notice_sent=True,
         ),
     )
 
