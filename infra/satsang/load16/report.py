@@ -113,7 +113,7 @@ def messages(sent, done, quiet_s, job_s):
     }
 
 
-# --- reading a run folder --------------------------------------------------------------------------
+# --- reading a run folder -----------------------------------------------------------------------
 
 
 def _lines(path):
@@ -169,6 +169,12 @@ def baseline(run):
     print(json.dumps(result))
 
 
+def _log(path):
+    if not path.exists():
+        return []
+    return path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
 def run_report(run):
     folder, listeners, driver, states = _load(run)
     segments = {e["seq"]: e for e in driver if e["ev"] == "seg"}
@@ -187,21 +193,18 @@ def run_report(run):
         out["messages"] = messages(sent, _finished(states), quiet["quiet_s"], quiet["job_s"])
 
     fails = [e for events in [*listeners, driver] for e in events if e["ev"] == "fail"]
-    log = lambda name: (
-        (folder / name).read_text(encoding="utf-8", errors="replace").splitlines()
-        if (folder / name).exists()
-        else []
-    )
     out["errors"] = {
         "http_5xx": sum(1 for e in fails if e.get("status", 0) >= 500),
         "connection_failures": sum(1 for e in fails if e.get("status", 0) == 0),
         "gateway_error_lines": sum(
-            1 for x in log("gateway.log") if " ERROR" in x or x.startswith(("ERROR", "Traceback"))
+            1
+            for x in _log(folder / "gateway.log")
+            if " ERROR" in x or x.startswith(("ERROR", "Traceback"))
         ),
         "postgres_idle_in_transaction": sum(
-            1 for x in log("postgres.log") if "idle-in-transaction" in x
+            1 for x in _log(folder / "postgres.log") if "idle-in-transaction" in x
         ),
-        "postgres_fatal": sum(1 for x in log("postgres.log") if "FATAL" in x),
+        "postgres_fatal": sum(1 for x in _log(folder / "postgres.log") if "FATAL" in x),
     }
     queue_length = [
         sum(n for key, n in s["jobs"].items() if key.endswith((":queued", ":running")))
