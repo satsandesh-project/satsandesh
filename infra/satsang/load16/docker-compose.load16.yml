@@ -1,0 +1,9 @@
+# Week 16 load test. Applied LAST, over the gate's override and the TLS file, as host.sh does:
+#   -f docker-compose.yml -f docker-compose.ai.yml -f docker-compose.satsang.yml
+#   -f infra/satsang/docker-compose.gate.yml -f docker-compose.tls.yml
+#   -f infra/satsang/load16/docker-compose.load16.yml
+# Nothing is published on the network: the listeners reach Caddy on the stack's own network, and
+# only the RTMP port is bound, to 127.0.0.1, for ffmpeg on this host.
+services:
+  caddy:
+    ports: !reset []

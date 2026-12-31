@@ -1,9 +1,11 @@
 """Run INSIDE the w16 gateway container: `python watch.py <session id> <seconds>`. Every 2 s, one
-JSON line with the job queue, the state of every message, and every question of the session."""
+JSON line with the job queue, the state of every message, and every question of the session.
+Stops early when /tmp/load16_stop appears (the queue may take longer than the run to drain)."""
 
 import json
 import sys
 import time
+from pathlib import Path
 
 from app.db.base import SessionLocal
 from sqlalchemy import text
@@ -19,7 +21,8 @@ QUESTIONS = text(
 
 def main():
     session_id, ends = sys.argv[1], time.time() + float(sys.argv[2])
-    while time.time() < ends:
+    stop = Path("/tmp/load16_stop")
+    while time.time() < ends and not stop.exists():
         started = time.time()
         db = SessionLocal()
         try:

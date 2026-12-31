@@ -65,6 +65,10 @@ def question(ticket, asker, status="queued", verdict=True):
     return {"ticket": ticket, "asker": asker, "status": status, "verdict": verdict}
 
 
+def state(t, questions):
+    return {"ev": "state", "t": t, "questions": questions}
+
+
 def test_a_refused_ask_and_a_question_without_a_verdict_are_both_lost():
     listeners = [
         listener(asks=[{"t": 1, "status": 201, "asker": "a"}]),
@@ -72,16 +76,34 @@ def test_a_refused_ask_and_a_question_without_a_verdict_are_both_lost():
         listener(asks=[{"t": 3, "status": 201, "asker": "c"}]),
     ]
     final = {"q1": question(1, "a"), "q3": question(2, "c", "received", False)}
-    result = report.questions(listeners, final, queues=[])
+    result = report.questions(listeners, [state(10, final)], queues=[])
     assert result["asked"] == 3
     assert result["lost"] == 2
 
 
+def test_a_question_the_gateway_gave_up_on_is_lost_although_it_has_an_event():
+    # the 10-minute sweep fails a question and writes a system HOLD event beside it
+    listeners = [listener(asks=[{"t": 1, "status": 201, "asker": "a"}])]
+    final = {"q1": question(1, "a", "failed", True)}
+    result = report.questions(listeners, [state(700, final)], queues=[])
+    assert result["lost"] == 1
+    assert result["failed"] == 1
+
+
 def test_a_question_listed_without_a_verdict_and_out_of_order_are_counted():
     final = {"q1": question(1, "a"), "q2": question(2, "b", "queued", False)}
-    result = report.questions([], final, queues=[["q2", "q1"]])
+    result = report.questions([], [state(10, final)], queues=[{"t": 5, "ids": ["q2", "q1"]}])
     assert result["shown_without_verdict"] == 1
     assert result["snapshots_out_of_order"] == 1
+
+
+def test_a_verdict_that_arrives_after_the_question_was_listed_does_not_excuse_it():
+    states = [
+        state(6, {"q1": question(1, "a", "queued", False)}),
+        state(60, {"q1": question(1, "a")}),
+    ]
+    result = report.questions([], states, queues=[{"t": 5, "ids": ["q1"]}])
+    assert result["shown_without_verdict"] == 1
 
 
 def test_messages_are_held_to_quiet_plus_one_job():

@@ -78,21 +78,27 @@ def captions(listeners, cards):
     return out
 
 
-def questions(listeners, final, queues):
+def questions(listeners, states, queues):
+    """`states` are watch.py's snapshots in time order; `queues` the speaker's list as read."""
     asks = [e for events in listeners for e in events if e["ev"] == "ask"]
-    with_verdict = {q["asker"] for q in final.values() if q["verdict"]}
-    lost = [a for a in asks if a["status"] != 201 or a["asker"] not in with_verdict]
-    shown = {qid for queue in queues for qid in queue if qid in final}
-    out_of_order = 0
+    final = states[-1]["questions"] if states else {}
+    # A failed question has an event too (the gateway's own HOLD), and is still lost (TARGETS.md).
+    reached = {q["asker"] for q in final.values() if q["verdict"] and q["status"] != "failed"}
+    lost = [a for a in asks if a["status"] != 201 or a["asker"] not in reached]
+    unchecked, out_of_order = set(), 0
     for queue in queues:
-        tickets = [final[qid]["ticket"] for qid in queue if qid in final]
+        # the first snapshot taken after the list was read: no verdict then means none before
+        seen = next((s["questions"] for s in states if s["t"] >= queue["t"]), final)
+        unchecked |= {qid for qid in queue["ids"] if not seen.get(qid, {}).get("verdict")}
+        tickets = [final[qid]["ticket"] for qid in queue["ids"] if qid in final]
         if tickets != sorted(tickets):
             out_of_order += 1
     return {
         "asked": len(asks),
         "accepted": sum(1 for a in asks if a["status"] == 201),
         "lost": len(lost),
-        "shown_without_verdict": sum(1 for qid in shown if not final[qid]["verdict"]),
+        "failed": sum(1 for q in final.values() if q["status"] == "failed"),
+        "shown_without_verdict": len(unchecked),
         "snapshots_out_of_order": out_of_order,
     }
 
@@ -182,10 +188,9 @@ def run_report(run):
     cards = [e for e in driver if e["ev"] == "card"]
     if cards:
         out["captions"] = captions(listeners, cards)
-    queues = [e["ids"] for e in driver if e["ev"] == "queue"]
-    final = states[-1]["questions"] if states else {}
+    queues = [e for e in driver if e["ev"] == "queue"]
     if any(e["ev"] == "ask" for events in listeners for e in events):
-        out["questions"] = questions(listeners, final, queues)
+        out["questions"] = questions(listeners, states, queues)
     sent = [e for e in driver if e["ev"] == "msg"]
     base = folder.parent / "baseline.json"
     if sent and base.exists():

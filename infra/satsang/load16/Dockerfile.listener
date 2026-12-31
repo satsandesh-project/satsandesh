@@ -1,0 +1,9 @@
+# The light listener and the driver. Build context: this folder.
+FROM python:3.11-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends iproute2 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /load16
+COPY throttle.sh client.py player.py listener.py driver.py report.py ./
+ENTRYPOINT ["/bin/sh", "/load16/throttle.sh"]
+CMD ["python", "-u", "listener.py"]
