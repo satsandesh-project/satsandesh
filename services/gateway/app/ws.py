@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import undo
 from app.auth import user_from_token
 from app.config import get_settings
+from app.db.appeals import appeal_info_for_author
 from app.db.base import SessionLocal, get_db
 from app.db.models import Message
 from app.db.moderation import notices_for_author
@@ -502,11 +503,14 @@ async def _handle_sync_request(
 
     by_message = renderings_for_wire(db, page)
     notices = notices_for_author(db, page, caller_id)
+    appeals = appeal_info_for_author(db, page, caller_id)
     batch = SyncBatch(
         target_type=req.target_type,
         target_id=req.target_id,
         messages=[
-            message_to_out(row, by_message.get(str(row.id)), notices.get(str(row.id)))
+            message_to_out(
+                row, by_message.get(str(row.id)), notices.get(str(row.id)), appeals.get(str(row.id))
+            )
             for row in page
         ],
         has_more=has_more,
