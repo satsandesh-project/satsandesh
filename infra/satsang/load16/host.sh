@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Week 16 load test on the shared server, run from a worktree of this branch:
 #
+#   infra/satsang/load16/host.sh check      write the settings and read the compose files; starts nothing
 #   infra/satsang/load16/host.sh up         the stack (project w16), from existing AI images
 #   infra/satsang/load16/host.sh voices     the synthetic recordings and the discourse
 #   infra/satsang/load16/host.sh run NAME   baseline | smoke | a | b | c | d | cl
@@ -280,9 +281,10 @@ down() {
 }
 
 case "${1:-}" in
+  check) write_env; write_page; compose config -q && echo "compose files ok" ;;
   up) up ;;
   voices) voices ;;
   run) run "${2:?which run}" ;;
   down) down ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
