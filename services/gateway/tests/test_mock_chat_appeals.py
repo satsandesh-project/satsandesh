@@ -187,3 +187,21 @@ def test_the_trail_shows_who_resolved_it(client):
 
     assert events[-1]["actor_kind"] == "moderator" and events[-1]["action"] == "ALLOW"
     assert events[-1]["note"] == "ok"
+
+
+def test_nobody_decides_their_own_appeal(client):
+    mid = _send(client, "this will block")
+    client.post(f"/messages/{mid}/appeal", json={"reason": "please"}, headers=_as("lakshmi"))
+    appeal_id = client.get("/moderation/appeals", headers=MOD).json()["items"][0]["appeal"]["id"]
+    herself = {"X-Mock-Role": "moderator", "X-Mock-User-Id": "lakshmi"}
+
+    resolve = client.post(
+        f"/moderation/appeals/{appeal_id}/resolve",
+        json={"outcome": "overturned"},
+        headers=herself,
+    )
+    release = client.post(f"/moderation/messages/{mid}/release", json={}, headers=herself)
+
+    assert resolve.status_code == release.status_code == 403
+    assert _own(client, mid)["status"] == "blocked"
+    assert _own(client, mid)["appeal_status"] == "open"
