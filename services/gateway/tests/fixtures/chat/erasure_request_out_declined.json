@@ -1,0 +1,9 @@
+{
+  "contract_version": "0.30.0",
+  "decided_at": "2026-12-24T12:00:00Z",
+  "decision_note": "We could not reach you to check it was you. Please call the office.",
+  "id": "0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b",
+  "reason": null,
+  "requested_at": "2026-12-24T09:00:00Z",
+  "status": "declined"
+}

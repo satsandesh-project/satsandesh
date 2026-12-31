@@ -487,3 +487,17 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** all 623+ elder tests with jsdom at the CI's pinned version (the saver: nothing downloaded on open, one note fetched on tap, none twice, no autoplay, the three languages); a real `reflex export` build measured at 5.6 MB; the icons compared side by side. **Not verified:** on a real phone or network, the recorder's 24 kbps on a real device (the test checks the code, not a recording), the new CI step on GitHub (it ran here, not there), a native reading of the Telugu and Hindi.
 
 **Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the contract and the mock (Week 15, part 1)
+
+**Asked for:** Week 15 of the plan: plainly worded consent as text and audio, erasure on request, an export, an erasure queue in the console.
+
+**Decided with you:** the Telugu and Hindi consent, and its voice, are made once from the English by the translation and speech service, saved, and never change for that version (the service cannot read out a Telugu text I write by hand). If it is down, the app shows my own hand-written text with no voice and saves nothing.
+
+**Produced:** `contracts/chat/consent.py` (the English wording, a version name, the text with its voice, accepting) and `contracts/chat/mydata.py` (an erasure request, the admin queue and decision, the export), contract 0.30.0, two new audit actions (`erasure.approve`, `erasure.decline`), 14 golden fixtures, and a mock of every route (`contracts/chat/mock/consent.py`). The erasure rules are written in the contract's docstring, taken from the team's own security checklist: the account is disabled, what the person wrote or said is deleted, the bare message rows, the moderation trail and the audit log stay (the audit log with names replaced), and other people's messages to them stay with their senders.
+
+**Chose:** an admin or moderator cannot be erased until the role is taken away (so the organisation cannot lock itself out), an admin cannot decide their own request, a decline must carry a note the person can read, and accepting the consent twice returns the first agreement so a retry on a weak network cannot fail. The API does not yet refuse people who have not agreed: everyone who signed up before this week has not, and the other lanes' tests sign in with bare ids.
+
+**Verified by:** 22 mock tests, and seven deliberate breaks (no self-decision check, messages kept, erased token still works, old version accepted, role not checked, reason kept, reason in the audit log) each failed a test. **Not verified:** the real gateway (next PR), any real Telugu or Hindi wording.
+
+**Where it ran:** local
