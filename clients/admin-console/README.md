@@ -127,6 +127,12 @@ the organisation pages (`erasure/source.py`), so the console's token must be an 
 gateway refuses an admin deciding their own request, and erasing someone who is still an admin or
 a moderator until that role is taken away; the page shows its words and changes nothing.
 
+## The queue refreshes itself
+
+While the review page is open it asks for the queue every 5 s (`REFRESH_MS`). The message a
+moderator has open is never changed under them: if it changed elsewhere, the page says so and
+a decision on the old version is refused.
+
 ## The queue is paged
 
 The real `GET /moderation/queue` returns 25 items by default (100 at most)
