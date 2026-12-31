@@ -5,6 +5,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,10 @@ from elder_app import elder_app as main
 from elder_app.pages import consent, mydata, settings
 
 ID = "11111111-2222-4333-8444-555555555555"
+
+# Two tests compare this app's words with the shared contract's. CI runs these tests from
+# clients/elder-app, without the repository root on the path, so add it here.
+sys.path.append(str(Path(__file__).resolve().parents[3]))
 
 HARNESS = """
 const vm = require("vm");
