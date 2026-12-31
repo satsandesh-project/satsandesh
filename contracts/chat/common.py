@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.33.0"
+CONTRACTS_VERSION = "0.35.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -12,6 +12,9 @@ consumer can tell which shape it is looking at. The two version strings are
 independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
+
+0.28.0 -> 0.35.0 (Week 15): new payloads for the Pranam Wall (contracts/chat/pranams.py,
+`/pranams/*`). No existing payload changed. 0.28.1 to 0.34.0 are taken by open PRs.
 
 0.27.0 -> 0.28.0 (Week 13): new payloads for appeals and the 72-hour quarantine
 (contracts/chat/appeals.py, `/messages/{id}/appeal`, `/moderation/appeals*`). MessageOut gained
