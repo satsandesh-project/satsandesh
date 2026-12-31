@@ -1,0 +1,20 @@
+== /me
+8 clients: 219.5 req/s p50 35.6 p95 46.9 max 70.4 errors 0 {'200': 1760}
+16 clients: 222.8 req/s p50 69.7 p95 88.9 max 173.5 errors 0 {'200': 1794}
+32 clients: 227.2 req/s p50 136.8 p95 169.1 max 251.9 errors 0 {'200': 1837}
+60 clients: 228.0 req/s p50 257.3 p95 329.6 max 389.1 errors 0 {'200': 1863}
+== /sessions
+8 clients: 130.0 req/s p50 59.3 p95 85.3 max 110.7 errors 0 {'200': 1045}
+16 clients: 138.1 req/s p50 112.7 p95 149.0 max 224.8 errors 0 {'200': 1117}
+32 clients: 126.6 req/s p50 248.6 p95 314.2 max 359.6 errors 0 {'200': 1031}
+60 clients: 120.3 req/s p50 490.7 p95 686.0 max 981.2 errors 0 {'200': 1000}
+== /circles
+8 clients: 173.2 req/s p50 43.7 p95 67.8 max 164.9 errors 0 {'200': 1392}
+16 clients: 183.4 req/s p50 84.3 p95 118.1 max 219.9 errors 0 {'200': 1480}
+32 clients: 168.8 req/s p50 187.2 p95 219.3 max 309.2 errors 0 {'200': 1373}
+60 clients: 158.1 req/s p50 369.3 p95 528.1 max 755.4 errors 0 {'200': 1301}
+== /sessions/{sid}/captions/current
+8 clients: 103.4 req/s p50 75.3 p95 103.0 max 123.7 errors 0 {'200': 8, '304': 826}
+16 clients: 112.4 req/s p50 140.0 p95 181.7 max 266.6 errors 0 {'200': 16, '304': 894}
+32 clients: 104.8 req/s p50 298.5 p95 391.9 max 446.5 errors 0 {'200': 32, '304': 828}
+60 clients: 99.7 req/s p50 585.8 p95 726.5 max 963.9 errors 0 {'200': 60, '304': 781}

@@ -1,0 +1,101 @@
+{
+ "step": "late",
+ "started_at": "2026-12-24T05:52:39.908Z",
+ "cards": [
+  {
+   "label": "late_card",
+   "text": "Every breath is a new beginning.",
+   "source_language_chosen": "en",
+   "card_in_speakers_list_s": 0.3,
+   "seconds_until_ready_for_speaker": 4.4,
+   "speakers_view_of_the_card": "Every breath is a new beginning.\n\nReady to show\n\nHow listeners will read it:\n\nहिन्दी: हर सांस एक नई शुरुआत है।\nతెలుగు: ప్రతి శ్వాస ఒక కొత్త ప్రారంభం.\n\nShow to listeners\nThrow it away",
+   "watch": {
+    "telugu_listener": {
+     "first_seen_s": 18.8,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": null
+      },
+      {
+       "at_s": 18.8,
+       "sees": {
+        "text": "వక్త నుండి | ప్రతి శ్వాస ఒక కొత్త ప్రారంభం. | శబ్దం సిద్ధమవుతోంది…",
+        "lang": "te",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 21.8,
+       "sees": {
+        "text": "వక్త నుండి | ప్రతి శ్వాస ఒక కొత్త ప్రారంభం. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "speaker_page_first_text": [
+  "Questions for the speaker",
+  "Week 12 gate: the speaker's cards",
+  "No questions are waiting.",
+  "Listeners hear you a few seconds late, and a question takes a minute or more to reach you: it may be about something you said a few minutes ago.",
+  "Cards for listeners",
+  "Write a short line (up to 200 letters), for instance a verse or a name. Listeners read it in their own language.",
+  "The card",
+  "Written in",
+  "Your own language",
+  "Telugu",
+  "Hindi",
+  "English",
+  "Sanskrit or another (shown as typed)",
+  "Prepare the card"
+ ],
+ "listeners": [
+  {
+   "who": "telugu_listener",
+   "heard_stream": true
+  },
+  {
+   "who": "hindi_listener",
+   "heard_stream": true
+  }
+ ],
+ "late_joiner": {
+  "page_open_to_play_tap_s": 11.4,
+  "watch": {
+   "late_telugu_listener": {
+    "first_seen_s": 1.8,
+    "changes": [
+     {
+      "at_s": 0,
+      "sees": null
+     },
+     {
+      "at_s": 1.8,
+      "sees": {
+       "text": "వక్త నుండి | ప్రతి శ్వాస ఒక కొత్త ప్రారంభం. | శబ్దం సిద్ధమవుతోంది…",
+       "lang": "te",
+       "buttons": []
+      }
+     }
+    ]
+   }
+  },
+  "card_state_at_20s": "{\"card\":{\"id\":\"01a2a69c-3f36-7717-803b-d123ccd51125\",\"text\":\"ప్రతి శ్వాస ఒక కొత్త ప్రారంభం.\",\"language\":\"te\",\"in_your_language\":true,\"pending\":false,\"degraded\":false,\"left_s\":97,\"audio\":\"loading\"},\"wait_s\":0,\"ended\":false,\"note\":\"\",\"lang\":\"te\"}"
+ },
+ "page_errors": {
+  "speaker": [],
+  "telugu": [
+   "Using UNSAFE_componentWillMount in strict mode is not recommended and may indicate bugs in your code. See https://react.dev/link/unsafe-component-lifecycles for details.\n\n* Move code with side effects"
+  ],
+  "hindi": [
+   "Using UNSAFE_componentWillMount in strict mode is not recommended and may indicate bugs in your code. See https://react.dev/link/unsafe-component-lifecycles for details.\n\n* Move code with side effects"
+  ]
+ }
+}

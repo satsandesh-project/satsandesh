@@ -1,0 +1,136 @@
+{
+ "step": "renderdown",
+ "started_at": "2026-12-24T05:47:34.365Z",
+ "cards": [],
+ "speaker_page_first_text": [
+  "Questions for the speaker",
+  "Week 12 gate: the speaker's cards",
+  "No questions are waiting.",
+  "Listeners hear you a few seconds late, and a question takes a minute or more to reach you: it may be about something you said a few minutes ago.",
+  "Cards for listeners",
+  "Write a short line (up to 200 letters), for instance a verse or a name. Listeners read it in their own language.",
+  "The card",
+  "Written in",
+  "Your own language",
+  "Telugu",
+  "Hindi",
+  "English",
+  "Sanskrit or another (shown as typed)",
+  "Prepare the card"
+ ],
+ "listeners": [
+  {
+   "who": "telugu_listener",
+   "heard_stream": true
+  },
+  {
+   "who": "hindi_listener",
+   "heard_stream": true
+  }
+ ],
+ "render_stopped_at": "2026-12-24T05:47:49.318Z",
+ "speakers_view_8s_after_making": "Patience is the root of peace.\n\nBeing translated…\n\nHow listeners will read it:\n\nहिन्दी: still being translated\nతెలుగు: still being translated\n\nShow to listeners\nThrow it away",
+ "render_down_card": {
+  "text": "Patience is the root of peace.",
+  "watch": {
+   "telugu_listener": {
+    "first_seen_s": 21.9,
+    "changes": [
+     {
+      "at_s": 0,
+      "sees": null
+     },
+     {
+      "at_s": 21.9,
+      "sees": {
+       "text": "వక్త నుండి | Patience is the root of peace. | అనువదిస్తున్నాము…",
+       "lang": "en",
+       "buttons": []
+      }
+     },
+     {
+      "at_s": 42,
+      "sees": {
+       "text": "వక్త నుండి | Patience is the root of peace. | అనువాదం ఇంకా సిద్ధం కాలేదు, కాబట్టి ఇవి వక్త స్వంత మాటలు.",
+       "lang": "en",
+       "buttons": []
+      }
+     }
+    ]
+   },
+   "hindi_listener": {
+    "first_seen_s": 17.7,
+    "changes": [
+     {
+      "at_s": 0,
+      "sees": null
+     },
+     {
+      "at_s": 17.7,
+      "sees": {
+       "text": "वक्ता की ओर से | Patience is the root of peace. | अनुवाद हो रहा है…",
+       "lang": "en",
+       "buttons": []
+      }
+     },
+     {
+      "at_s": 38.9,
+      "sees": {
+       "text": "वक्ता की ओर से | Patience is the root of peace. | अनुवाद अभी तैयार नहीं है, इसलिए ये वक्ता के अपने शब्द हैं।",
+       "lang": "en",
+       "buttons": []
+      }
+     }
+    ]
+   }
+  }
+ },
+ "speakers_view_80s_after_show": "Patience is the root of peace.\n\nOn the screen for listeners\n\nHow listeners will read it:\n\nहिन्दी: could not be translated, so listeners get your own words\nతెలుగు: could not be translated, so listeners get your own words\n\nTake it down",
+ "render_started_at": "2026-12-24T05:49:19.642Z",
+ "after_render_back": {
+  "telugu_listener": {
+   "first_seen_s": 0,
+   "changes": [
+    {
+     "at_s": 0,
+     "sees": {
+      "text": "వక్త నుండి | Patience is the root of peace. | అనువాదం ఇంకా సిద్ధం కాలేదు, కాబట్టి ఇవి వక్త స్వంత మాటలు.",
+      "lang": "en",
+      "buttons": []
+     }
+    },
+    {
+     "at_s": 56,
+     "sees": null
+    }
+   ]
+  },
+  "hindi_listener": {
+   "first_seen_s": 0,
+   "changes": [
+    {
+     "at_s": 0,
+     "sees": {
+      "text": "वक्ता की ओर से | Patience is the root of peace. | अनुवाद अभी तैयार नहीं है, इसलिए ये वक्ता के अपने शब्द हैं।",
+      "lang": "en",
+      "buttons": []
+     }
+    },
+    {
+     "at_s": 57.2,
+     "sees": null
+    }
+   ]
+  }
+ },
+ "speakers_view_at_end": "Patience is the root of peace.\n\nOn the screen for listeners\n\nHow listeners will read it:\n\nहिन्दी: could not be translated, so listeners get your own words\nతెలుగు: could not be translated, so listeners get your own words\n\nTake it down",
+ "page_errors": {
+  "speaker": [],
+  "telugu": [
+   "Using UNSAFE_componentWillMount in strict mode is not recommended and may indicate bugs in your code. See https://react.dev/link/unsafe-component-lifecycles for details.\n\n* Move code with side effects"
+  ],
+  "hindi": [
+   "Using UNSAFE_componentWillMount in strict mode is not recommended and may indicate bugs in your code. See https://react.dev/link/unsafe-component-lifecycles for details.\n\n* Move code with side effects"
+  ]
+ }
+}
