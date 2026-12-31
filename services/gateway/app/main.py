@@ -5,7 +5,15 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import events_reminder, events_render, pranams_job, satsang_captions, satsang_questions, satsang_reminder, thoughts
+from app import (
+    events_reminder,
+    events_render,
+    pranams_job,
+    satsang_captions,
+    satsang_questions,
+    satsang_reminder,
+    thoughts,
+)
 from app.admin_org import router as admin_org_router
 from app.appeals import console_router as appeals_console_router
 from app.appeals import router as appeals_router
