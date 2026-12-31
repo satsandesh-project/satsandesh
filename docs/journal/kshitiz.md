@@ -473,3 +473,17 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** real ffmpeg on 30 s of audio: 128 kbps WebM to under 90 KB, a WAV to under 90 KB, both decode; the upload route stores and serves the small copy and a retry is still one copy; fake bytes are stored as sent; the whole gateway suite, migration up/down/up, lint. **Not verified:** speech recognition accuracy on 20 kbps audio (no real Telugu recording to compare; needs Guna or Veerendra), the Docker image build, a real phone.
 
 **Where it ran:** local
+
+## 2026-12-24 — Low-bandwidth mode: the elder app (Week 14)
+
+**Asked for:** the elder app half of low-bandwidth mode, on top of the gateway PR.
+
+**Produced:** **Settings > Data saver** (a whole-row switch, saved to `users.data_saver`, kept on the phone with the display settings so it holds with no network). With it on, a voice note shows "Tap to load and play" and downloads only when tapped, and a new voice note never starts by itself. The recorder asks for 24 kbps mono Opus (falls back to the browser's own way). The three menu pictures went from 956 KB to 70 KB (384 px, a 256-colour palette, checked side by side) for everyone. `tools/check_bundle_size.py` and a CI step that builds the app and fails above 15 MB; the real build is 5.6 MB.
+
+**Corrected:** the test render of the chat script only held English and Telugu, so my Hindi check read English; fixed for every chat test. Node's Telugu output broke Python's Windows decoding of it, so the runners now read it as UTF-8.
+
+**Decided differently:** the plan says the switch "shrinks images", but the app has only those three pictures, so I shrank them for everyone rather than hide them for some; the switch itself changes audio.
+
+**Verified by:** all 623+ elder tests with jsdom at the CI's pinned version (the saver: nothing downloaded on open, one note fetched on tap, none twice, no autoplay, the three languages); a real `reflex export` build measured at 5.6 MB; the icons compared side by side. **Not verified:** on a real phone or network, the recorder's 24 kbps on a real device (the test checks the code, not a recording), the new CI step on GitHub (it ran here, not there), a native reading of the Telugu and Hindi.
+
+**Where it ran:** local

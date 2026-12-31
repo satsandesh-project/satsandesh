@@ -225,6 +225,19 @@ jobs:
             exit 1
           fi
 
+      - name: Build the app and check its size
+        # Week 14, low-bandwidth mode: everything a phone may download to open the app stays under
+        # about 15 MB (the plan's budget). Measured at 5.6 MB when this was added. The check names
+        # the biggest files, so a pasted-in photo or library is the first line of the log.
+        working-directory: clients/elder-app
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          GATEWAY_PUBLIC_URL: http://localhost
+          REFLEX_API_URL: http://localhost:8000
+        run: |
+          reflex export --frontend-only --no-zip
+          python tools/check_bundle_size.py .web/build/client --limit-mb 15
+
   security-scans:
     # docs/security-checklist.md Part C. Two scans, deliberately with
     # different consequences:

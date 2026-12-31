@@ -50,6 +50,8 @@ def test_asking_a_moderator_works_in_jsdom(tmp_path) -> None:
         env={**os.environ, "CHAT_JS": str(chat_js), "NODE_PATH": str(modules)},
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=180,
     )
     assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-1500:]

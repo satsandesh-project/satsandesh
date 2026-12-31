@@ -28,7 +28,7 @@ def _render_chat_js() -> str:
         "status_text": json.dumps(
             {
                 lang: {key: app.TEXTS[lang][key] for key in app.STATUS_TEXT_KEYS}
-                for lang in ("en", "te")
+                for lang in ("en", "te", "hi")
             }
         ),
         "status_pending": json.dumps("pending"),
@@ -40,7 +40,7 @@ def _render_chat_js() -> str:
         "recv_text": json.dumps(
             {
                 lang: {key: app.TEXTS[lang][key] for key in app.RECEIVER_TEXT_KEYS}
-                for lang in ("en", "te")
+                for lang in ("en", "te", "hi")
             }
         ),
         "appeal_text": json.dumps(

@@ -40,3 +40,13 @@ after the hold, `contracts/chat/appeals.py`). It opens a box for the reason and 
 or a new notice says it stays set aside). The words are `appeal_*` in `TEXTS` (en, te, hi). Tests:
 `pytest tests/test_chat_appeals.py` (Node, jsdom). **The Telugu and Hindi sentences are unread** by a
 native speaker; "moderator" is written in each script as it sounds.
+
+## Low-bandwidth mode (Week 14)
+
+**Settings > Data saver** (`users.data_saver`, kept on the phone too so it holds offline): voice notes are
+not downloaded until tapped ("Tap to load and play") and nothing plays by itself. The recorder asks
+the browser for 24 kbps mono Opus, and the gateway stores every voice note as about 75 KB per 30 s
+(`app/transcode.py`). The three menu pictures were shrunk from 956 KB to 70 KB for everyone.
+`tools/check_bundle_size.py <built folder>` fails above 15 MB (CI builds the app and runs it; it was
+5.6 MB). Tests: `pytest tests/test_data_saver.py tests/test_bundle_size.py` (the first uses Node).
+The Telugu and Hindi sentences are unread by a native speaker.
