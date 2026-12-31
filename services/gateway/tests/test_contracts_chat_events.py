@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from contracts.chat.common import CONTRACTS_VERSION
 from contracts.chat.events import (
+    IST,
     MAX_LIST_DAYS,
     MAX_REMINDER_LENGTH,
     MAX_TITLE_LENGTH,
@@ -24,6 +25,7 @@ from contracts.chat.events import (
     EventUpdate,
     default_reminder_due_at,
     event_over_at,
+    reminder_window_closes_at,
 )
 from pydantic import ValidationError
 
@@ -138,3 +140,20 @@ def test_an_event_is_over_at_midnight_in_india_after_its_day():
 
 def test_an_elder_may_ask_for_at_most_62_days():
     assert MAX_LIST_DAYS == 62
+
+
+@pytest.mark.parametrize(
+    "due,closes",
+    [
+        # the evening before: the midnight that ends that evening
+        (datetime(2027, 1, 13, 18, 0, tzinfo=IST), datetime(2027, 1, 14, 0, 0, tzinfo=IST)),
+        # on the day itself: when the event is over, which is the same midnight
+        (datetime(2027, 1, 14, 7, 0, tzinfo=IST), datetime(2027, 1, 15, 0, 0, tzinfo=IST)),
+        # days ahead: still only its own day
+        (datetime(2027, 1, 10, 9, 0, tzinfo=IST), datetime(2027, 1, 11, 0, 0, tzinfo=IST)),
+        # given in UTC, where it is still the 13th: in India it is the 14th
+        (datetime(2027, 1, 13, 20, 0, tzinfo=UTC), datetime(2027, 1, 15, 0, 0, tzinfo=IST)),
+    ],
+)
+def test_a_reminder_can_be_sent_until_its_own_day_ends_in_india(due, closes):
+    assert reminder_window_closes_at(due, date(2027, 1, 14)) == closes

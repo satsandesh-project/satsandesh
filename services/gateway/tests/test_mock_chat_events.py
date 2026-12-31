@@ -309,3 +309,19 @@ def test_the_mock_has_exactly_the_routes_the_contract_names(client):
         ("GET", "/events/{event_id}"),
         ("GET", "/events/{event_id}/audio"),
     }
+
+
+@pytest.mark.parametrize(
+    "now,sent",
+    [
+        (datetime(2027, 1, 13, 18, 29, tzinfo=UTC), True),
+        (datetime(2027, 1, 13, 18, 30, tzinfo=UTC), False),
+    ],
+)
+def test_a_time_already_past_says_whether_the_reminder_will_still_be_sent(client, clock, now, sent):
+    """18:30 UTC is the midnight that ends the reminder's own day in India."""
+    clock.now = now
+    assert _made(client).reminder_will_be_sent is sent
+    published = _published(client)
+    assert published.reminder_will_be_sent is False, "sent already, or too late"
+    assert published.reminder_state.value == ("sent" if sent else "missed")

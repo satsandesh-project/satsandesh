@@ -447,6 +447,7 @@ def main() -> None:
         reminder_due_at="2027-01-13T18:00:00+05:30",
         status="draft",
         reminder_state="not_scheduled",
+        reminder_will_be_sent=True,
         languages=[
             EventLanguageOut(
                 language="en",

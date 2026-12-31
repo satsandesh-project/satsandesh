@@ -34,6 +34,7 @@
   "reminder_due_at": "2027-01-13T18:00:00+05:30",
   "reminder_state": "not_scheduled",
   "reminder_text": "Tomorrow is Sankranti. Please join the prayer at six in the evening.",
+  "reminder_will_be_sent": true,
   "start_time": "18:00:00",
   "status": "draft",
   "titles": {

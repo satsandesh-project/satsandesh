@@ -19,11 +19,13 @@ from types import SimpleNamespace
 
 from contracts.ai.language import LanguageCode
 from contracts.ai.render import RenderRequest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai_client import AiCallError, AiClient
 from app.config import get_settings
 from app.db import events as store
+from app.db.models import Job
 from app.db.repository import enqueue_job
 from app.jobs import PermanentJobError
 from app.pipeline import _rendering_audio
@@ -44,6 +46,22 @@ def enqueue_render(db: Session, event: store.Event) -> None:
         job_type=RENDER_JOB,
         payload={"event_id": str(event.id), "text_version": event.text_version},
     )
+
+
+def render_pending(db: Session, event: store.Event) -> bool:
+    """Whether this sentence's voices are still being made: its job is queued (perhaps waiting to
+    be retried) or running."""
+    job = db.scalar(
+        select(Job.id)
+        .where(
+            Job.job_type == RENDER_JOB,
+            Job.status.in_(("queued", "running")),
+            Job.payload["event_id"].as_string() == str(event.id),
+            Job.payload["text_version"].as_integer() == event.text_version,
+        )
+        .limit(1)
+    )
+    return job is not None
 
 
 def _current(event: store.Event | None, version: int) -> bool:
