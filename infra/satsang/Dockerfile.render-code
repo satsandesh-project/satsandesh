@@ -1,0 +1,10 @@
+# main's render-service code (services/ai/render) laid over a render image that is already built, so its Python
+# dependencies stay as they were. For a host that cannot reach the PyTorch index at build time (measuring the
+# card's render time on the shared server). NOT for release: infra/ai/Dockerfile.render is the real build.
+ARG BASE_RENDER_IMAGE=gate-render:latest
+FROM ${BASE_RENDER_IMAGE}
+
+WORKDIR /app
+COPY contracts/ai ./contracts/ai
+COPY services/ai/__init__.py ./services/ai/__init__.py
+COPY services/ai/render ./services/ai/render
