@@ -1,0 +1,118 @@
+"""The words of the elder's two calendar screens. `{month}` is filled with a month and its year.
+
+The Telugu and the Hindi were written by the author of this code; **no native reader has read
+them**.
+"""
+
+_EN = {
+    "back_home": "Back",
+    "heading": "Calendar",
+    "loading": "Please wait…",
+    "previous": "◀ Previous",
+    "next": "Next ▶",
+    "this_month": "This month",
+    "legend": "◆ a day with an event    ✕ cancelled",
+    "cancelled": "This event is cancelled.",
+    "empty": "There is nothing in this month.",
+    "empty_all": "There is nothing in this month, and nothing later is planned yet.",
+    "go_next": "See {month}",
+    "need_identity_title": "Please open the home page first",
+    "need_identity_body": "Once this phone knows who you are, the calendar will show here.",
+    "load_error_title": "The calendar could not be opened",
+    "load_error_body": "Please check the internet and try again.",
+    "try_again": "Try again",
+    "open_home": "Open the home page",
+    "remind_button": "🔔 Remind me",
+    "remind_off": "Get a notice on this phone before a festival or event.",
+    "remind_working": "Turning reminders on…",
+    "remind_on": "Reminders are on. This phone will tell you before a festival or event.",
+    "remind_denied": (
+        "Notices are turned off on this phone. Someone can turn them on in the browser settings."
+    ),
+    "remind_unsupported": "This phone cannot give reminders. Please look here for the dates.",
+    "remind_unavailable": "Reminders are not ready yet. Please look here for the dates.",
+    "remind_failed": "That did not work. Please try again.",
+    "play": "▶ Hear the reminder",
+    "sound_wait": "Getting the sound ready…",
+    "english_note": "These words are in English.",
+    "back_calendar": "See the whole calendar",
+    "gone_title": "This event is not here",
+    "gone_body": (
+        "It may have been removed, or it is for another group. The calendar shows what is coming."
+    ),
+    "event_error_title": "This event could not be opened",
+}
+
+_TE = {
+    "back_home": "వెనుకకు",
+    "heading": "క్యాలెండర్",
+    "loading": "కొంచెం ఆగండి…",
+    "previous": "◀ ముందు నెల",
+    "next": "తరువాతి నెల ▶",
+    "this_month": "ఈ నెల కార్యక్రమాలు",
+    "legend": "◆ కార్యక్రమం ఉన్న రోజు    ✕ రద్దయింది",
+    "cancelled": "ఈ కార్యక్రమం రద్దు చేయబడింది.",
+    "empty": "ఈ నెలలో కార్యక్రమాలు ఏవీ లేవు.",
+    "empty_all": "ఈ నెలలో కార్యక్రమాలు లేవు, తరువాత కూడా ఇంకా ఏదీ నిర్ణయించలేదు.",
+    "go_next": "{month} చూడండి",
+    "need_identity_title": "దయచేసి ముందుగా హోమ్ పేజీ తెరవండి",
+    "need_identity_body": "ఈ ఫోన్‌కు మీరెవరో తెలిసాక క్యాలెండర్ ఇక్కడ కనిపిస్తుంది.",
+    "load_error_title": "క్యాలెండర్ తెరవలేకపోయాము",
+    "load_error_body": "ఇంటర్నెట్ చూసుకుని మళ్లీ ప్రయత్నించండి.",
+    "try_again": "మళ్లీ ప్రయత్నించండి",
+    "open_home": "హోమ్ పేజీ తెరవండి",
+    "remind_button": "🔔 నాకు గుర్తు చేయండి",
+    "remind_off": "పండుగ లేదా కార్యక్రమానికి ముందు ఈ ఫోన్‌లో సందేశం వస్తుంది.",
+    "remind_working": "గుర్తుచేయడం ఆన్ చేస్తున్నాము…",
+    "remind_on": "గుర్తుచేయడం ఆన్‌లో ఉంది. పండుగ లేదా కార్యక్రమానికి ముందు ఈ ఫోన్ మీకు చెబుతుంది.",
+    "remind_denied": "ఈ ఫోన్‌లో సందేశాలు ఆపివేయబడ్డాయి. బ్రౌజర్ సెట్టింగ్స్‌లో ఎవరైనా ఆన్ చేయవచ్చు.",
+    "remind_unsupported": "ఈ ఫోన్ గుర్తు చేయలేదు. తేదీల కోసం ఇక్కడ చూడండి.",
+    "remind_unavailable": "గుర్తుచేయడం ఇంకా సిద్ధంగా లేదు. తేదీల కోసం ఇక్కడ చూడండి.",
+    "remind_failed": "అది పని చేయలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
+    "play": "▶ సందేశాన్ని వినండి",
+    "sound_wait": "శబ్దం సిద్ధం చేస్తున్నాము…",
+    "english_note": "ఈ సందేశం ఇంగ్లీష్‌లో ఉంది.",
+    "back_calendar": "పూర్తి క్యాలెండర్ చూడండి",
+    "gone_title": "ఈ కార్యక్రమం ఇక్కడ లేదు",
+    "gone_body": ("దీనిని తీసివేసి ఉండవచ్చు, లేదా ఇది వేరే బృందం కోసం కావచ్చు. రాబోయే కార్యక్రమాలు క్యాలెండర్‌లో ఉన్నాయి."),
+    "event_error_title": "ఈ కార్యక్రమం తెరవలేకపోయాము",
+}
+
+_HI = {
+    "back_home": "वापस",
+    "heading": "कैलेंडर",
+    "loading": "कृपया रुकें…",
+    "previous": "◀ पिछला महीना",
+    "next": "अगला महीना ▶",
+    "this_month": "इस महीने के कार्यक्रम",
+    "legend": "◆ कार्यक्रम वाला दिन    ✕ रद्द",
+    "cancelled": "यह कार्यक्रम रद्द कर दिया गया है।",
+    "empty": "इस महीने में कोई कार्यक्रम नहीं है।",
+    "empty_all": "इस महीने में कोई कार्यक्रम नहीं है, और आगे के लिए भी अभी कुछ तय नहीं है।",
+    "go_next": "{month} देखें",
+    "need_identity_title": "कृपया पहले होम पेज खोलें",
+    "need_identity_body": "जब इस फ़ोन को पता हो जाएगा कि आप कौन हैं, तब कैलेंडर यहाँ दिखेगा।",
+    "load_error_title": "कैलेंडर नहीं खुल सका",
+    "load_error_body": "कृपया इंटरनेट जाँचें और फिर कोशिश करें।",
+    "try_again": "फिर कोशिश करें",
+    "open_home": "होम पेज खोलें",
+    "remind_button": "🔔 मुझे याद दिलाएँ",
+    "remind_off": "त्योहार या कार्यक्रम से पहले इस फ़ोन पर सूचना पाएँ।",
+    "remind_working": "याद दिलाना चालू किया जा रहा है…",
+    "remind_on": "याद दिलाना चालू है। यह फ़ोन आपको त्योहार या कार्यक्रम से पहले बता देगा।",
+    "remind_denied": "इस फ़ोन पर सूचनाएँ बंद हैं। कोई ब्राउज़र की सेटिंग में इन्हें चालू कर सकता है।",
+    "remind_unsupported": "यह फ़ोन याद नहीं दिला सकता। तारीखों के लिए कृपया यहाँ देखें।",
+    "remind_unavailable": "याद दिलाना अभी तैयार नहीं है। तारीखों के लिए कृपया यहाँ देखें।",
+    "remind_failed": "यह नहीं हो सका। कृपया फिर कोशिश करें।",
+    "play": "▶ संदेश सुनें",
+    "sound_wait": "आवाज़ तैयार हो रही है…",
+    "english_note": "यह संदेश अंग्रेज़ी में है।",
+    "back_calendar": "पूरा कैलेंडर देखें",
+    "gone_title": "यह कार्यक्रम यहाँ नहीं है",
+    "gone_body": (
+        "हो सकता है इसे हटा दिया गया हो, या यह किसी और समूह के लिए हो। आने वाले कार्यक्रम कैलेंडर में हैं।"
+    ),
+    "event_error_title": "यह कार्यक्रम नहीं खुल सका",
+}
+
+TEXTS = {"en": _EN, "te": _TE, "hi": _HI}
