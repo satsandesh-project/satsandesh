@@ -189,9 +189,13 @@ def set_an_elder_up(
 
 @router.put("/onboarding/family/{elder_id}/photo", response_model=PhotoOut)
 async def add_the_elders_photo(
-    elder_id: str, request: Request, caller: str = Depends(_caller)
+    elder_id: str,
+    request: Request,
+    caller: str = Depends(_caller),
+    x_mock_role: str | None = Header(default=None),
 ) -> PhotoOut:
     setup = _setup_of(elder_id, caller)
+    _may_set_up(x_mock_role, caller)  # still a moderator or admin today
     if not setup.photo_consent:
         raise HTTPException(status_code=409, detail="No photo consent was given for this person")
     if _own_claim(setup) is None:
@@ -204,7 +208,12 @@ async def add_the_elders_photo(
 
 
 @router.post("/onboarding/family/{elder_id}/claim", response_model=FamilySetupOut)
-def a_fresh_qr(elder_id: str, caller: str = Depends(_caller)) -> FamilySetupOut:
-    setup = _setup_of(elder_id, caller)
+def a_fresh_qr(
+    elder_id: str,
+    caller: str = Depends(_caller),
+    x_mock_role: str | None = Header(default=None),
+) -> FamilySetupOut:
+    setup = _setup_of(elder_id, caller)  # 404 before anything about the caller's role
+    _may_set_up(x_mock_role, caller)  # still a moderator or admin today
     code, expires_at = _renew(setup)
     return _out(setup, code, expires_at)

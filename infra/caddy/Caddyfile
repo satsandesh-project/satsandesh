@@ -29,6 +29,17 @@
 	handle /me/settings {
 		reverse_proxy gateway:8000
 	}
+	# PUT/DELETE /me/photo (Week 13, services/gateway/app/family.py): the same trap again. `handle /me` is an
+	# EXACT match, so without this /me/photo fell through to the catch-all and got the elder app's 404 page.
+	handle /me/photo {
+		reverse_proxy gateway:8000
+	}
+	# GET /people (names and photos of the people you may see) and GET /people/photo/{id}?key= (a signed
+	# link an <img> can fetch with no Authorization header). Week 13, services/gateway/app/family.py.
+	# /onboarding/family* is already covered by /onboarding* below.
+	handle /people* {
+		reverse_proxy gateway:8000
+	}
 	# GET /audio-labels/{label} (Week 4, app/audio_labels.py). The elder app calls
 	# it for every hold-to-hear button and it was never routed here, so on any
 	# Caddy deployment those buttons reached the elder-app's 404 page.
