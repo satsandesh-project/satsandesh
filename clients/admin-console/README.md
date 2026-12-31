@@ -115,6 +115,12 @@ gateway; the note you type stays here. Same source and token as the review queue
 (`appeals/source.py`; sample data when `CONSOLE_SOURCE` is the default). Each item in the review
 queue also shows how long its original is kept: after 72 hours it is deleted, reviewed or not.
 
+## The queue refreshes itself
+
+While the review page is open it asks for the queue every 5 s (`REFRESH_MS`). The message a
+moderator has open is never changed under them: if it changed elsewhere, the page says so and
+a decision on the old version is refused.
+
 ## The queue is paged
 
 The real `GET /moderation/queue` returns 25 items by default (100 at most)
