@@ -35,6 +35,8 @@ import uuid
 
 import reflex as rx
 
+from admin_console.appeals.source import time_left
+from admin_console.appeals.ui import APPEALS_ROUTE, appeals_page
 from admin_console.bhajan.ui import bhajan_suggestions_section
 from admin_console.digest import DIGEST_ROUTE, digest_page
 from admin_console.exemplars import ROUTE as EXAMPLES_ROUTE
@@ -118,6 +120,8 @@ class Row:
     degraded: bool
     event_count: int
     latest_event_id: str
+    time_left: str
+    time_urgent: bool
 
 
 @dataclasses.dataclass
@@ -133,6 +137,12 @@ class TrailRow:
 
 def _to_row(item) -> Row:
     e = item.latest_event
+    # So a moderator can see what is about to be deleted. The server's time, not the latest
+    # event's: an upheld appeal records a new event and does not restart the 72 hours.
+    if item.quarantine_until is None:
+        left, urgent = "time left not known", False
+    else:
+        left, urgent = time_left(item.quarantine_until)
     return Row(
         message_id=str(item.message_id),
         author=item.author_display_name,
@@ -150,6 +160,8 @@ def _to_row(item) -> Row:
         degraded=e.degraded,
         event_count=item.event_count,
         latest_event_id=str(e.id),
+        time_left=left,
+        time_urgent=urgent,
     )
 
 
@@ -401,6 +413,7 @@ def queue_row(row: Row) -> rx.Component:
         rx.hstack(
             _pill(row.label, COLOR["hold"]),
             rx.cond(row.degraded, _pill("no model verdict", COLOR["degraded"]), rx.fragment()),
+            _pill(row.time_left, rx.cond(row.time_urgent, COLOR["degraded"], COLOR["muted"])),
             rx.spacer(),
             rx.cond(
                 row.event_count > 1,
@@ -713,6 +726,7 @@ def index() -> rx.Component:
 
 app = rx.App(theme=rx.theme(appearance="light"))
 app.add_page(index, title="SatSandesh — Review queue")
+app.add_page(appeals_page, route=APPEALS_ROUTE, title="SatSandesh — Appeals")
 app.add_page(health_page, route=HEALTH_ROUTE, title="SatSandesh — Health")
 register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)
