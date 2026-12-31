@@ -123,6 +123,12 @@
 	handle /karaoke/* {
 		reverse_proxy gateway:8000
 	}
+	# The Pranam Wall (services/gateway/app/pranams.py). `/pranams/*` with the slash, for the same
+	# reason as /karaoke/*: the elder app's /pranam-wall, /pranam-review and /pranam.js start the
+	# same way. Every gateway route is under /pranams/, none is the bare /pranams.
+	handle /pranams/* {
+		reverse_proxy gateway:8000
+	}
 
 	# The festival and event calendar (services/gateway/app/events.py). The elders' page is /calendar,
 	# served by the elder app below. A path matcher starts at the slash, so Reflex's own /_event is not

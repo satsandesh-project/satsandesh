@@ -96,6 +96,10 @@ try:
             "/events/some-id/audio",
             "/_event/?EIO=4&transport=polling",
             "/calendar/some-id",
+            "/pranams/announcements",
+            "/pranam-wall",
+            "/pranam-review",
+            "/pranam.js",
             "/",
         )
     }
@@ -180,6 +184,14 @@ try:
             got[path].startswith("ELDER-APP"),
             got[path],
         )
+    check(
+        "/pranams/announcements reaches the gateway",
+        got["/pranams/announcements"] == "GATEWAY /pranams/announcements",
+        got["/pranams/announcements"],
+    )
+    # The Pranam Wall's pages and script are elder-app paths that start like the gateway's prefix.
+    for path in ("/pranam-wall", "/pranam-review", "/pranam.js"):
+        check(f"{path} reaches the elder-app", got[path] == f"ELDER-APP {path}", got[path])
     # The RTMP server's hooks must never be reachable from outside, however the path is spelled:
     # the gateway decodes %69 to "i" and resolves "." and ".." itself, so Caddy must refuse them
     # first, on the path as a client can write it. Both methods, because a refusal that only
