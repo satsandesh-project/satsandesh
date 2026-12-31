@@ -1,11 +1,11 @@
 """/agree (the first-run screen) and /mydata: the browser scripts run for real under Node, and the
 pages' state is driven the way the buttons drive it."""
 
+import ast
 import json
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -14,9 +14,17 @@ from elder_app.pages import consent, mydata, settings
 
 ID = "11111111-2222-4333-8444-555555555555"
 
-# Two tests compare this app's words with the shared contract's. CI runs these tests from
-# clients/elder-app, without the repository root on the path, so add it here.
-sys.path.append(str(Path(__file__).resolve().parents[3]))
+CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "chat"
+
+
+def contract_text(file: str, name: str) -> str:
+    """A string constant of the shared contract, read from its file and not imported: this app
+    does not import contracts.chat, and its tests run without pydantic installed."""
+    for node in ast.parse((CONTRACT / file).read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError(f"{name} is not in contracts/chat/{file}")
+
 
 HARNESS = """
 const vm = require("vm");
@@ -355,10 +363,8 @@ def test_a_sign_in_that_may_not_ask_yet_is_said_plainly():
 
 
 def test_the_page_uses_the_gateways_words():
-    from contracts.chat.mydata import ACCOUNT_REMOVED_DETAIL, NEEDS_SIGN_IN_DETAIL
-
-    assert mydata.ACCOUNT_REMOVED_DETAIL == ACCOUNT_REMOVED_DETAIL
-    assert mydata.NEEDS_SIGN_IN_DETAIL == NEEDS_SIGN_IN_DETAIL
+    for name in ("ACCOUNT_REMOVED_DETAIL", "NEEDS_SIGN_IN_DETAIL"):
+        assert getattr(mydata, name) == contract_text("mydata.py", name)
 
 
 def test_a_declined_request_is_read_with_its_note():
@@ -493,9 +499,8 @@ def test_the_two_questions_are_on_the_page_and_the_erase_button_only_opens_the_q
 
 
 def test_the_button_is_called_what_the_wording_tells_the_person_to_press():
-    from contracts.chat.consent import CONSENT_TEXT_EN
-
-    assert f"press {consent.WORDS['agree'][2]}" in CONSENT_TEXT_EN
+    wording = contract_text("consent.py", "CONSENT_TEXT_EN")
+    assert f"press {consent.WORDS['agree'][2]}" in wording
 
 
 def test_listen_fetches_the_path_the_gateway_gave_not_one_made_up_here():
