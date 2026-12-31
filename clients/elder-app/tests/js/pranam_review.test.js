@@ -525,3 +525,26 @@ test("someone quicker is still said when a refresh lands before the answer", asy
   assert.ok(t.card("a"), "the card is still there to say it");
   assert.ok(t.text(t.card("a")).includes(EN.gone_declined));
 });
+
+test("your own cannot be approved by you: no approve buttons, and it says who can", async () => {
+  const t = await world({ waiting: [item("a", { is_mine: true }), item("b")] });
+  const mineCard = t.card("a");
+  assert.ok(!t.shown(t.button("voice_only", mineCard)));
+  assert.ok(!t.shown(t.button("voice_words", mineCard)));
+  assert.ok(t.text(mineCard).includes(EN.own_waiting));
+  assert.ok(!t.text(mineCard).includes(EN.listen_first), "no listening that leads nowhere");
+  assert.ok(t.shown(t.button("decline", mineCard)), "it can still be declined");
+  assert.ok(t.shown(t.button("voice_only", t.card("b"))), "the next one is as before");
+  assert.ok(!t.text(t.card("b")).includes(EN.own_waiting));
+});
+
+test("a recording the gateway no longer has: said, and it can still be declined", async () => {
+  const t = await world();
+  await t.hear();
+  t.next.push({ method: "POST", route: /approve/, status: 409,
+    body: { detail: "the recording is no longer there" } });
+  await t.click("voice_only");
+  assert.ok(t.text(t.card("a")).includes(EN.no_audio));
+  assert.ok(!t.text(t.card("a")).includes(EN.gone_other), "nobody else decided it");
+  assert.ok(t.shown(t.button("decline")));
+});

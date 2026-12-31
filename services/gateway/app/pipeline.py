@@ -190,6 +190,7 @@ def handle_process_message(session: Session, payload: dict) -> None:
     # verdict and recording completion: resume and finish.
     if (
         message is None
+        or message.purged_at is not None
         or message.pipeline_state != "pending"
         or message.status not in ("pending", "held", "blocked")
     ):
