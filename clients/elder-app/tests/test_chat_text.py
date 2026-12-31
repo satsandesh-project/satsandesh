@@ -43,6 +43,12 @@ def _render_chat_js() -> str:
                 for lang in ("en", "te")
             }
         ),
+        "appeal_text": json.dumps(
+            {
+                lang: {key: app.TEXTS[lang][key] for key in app.APPEAL_TEXT_KEYS}
+                for lang in ("en", "te", "hi")
+            }
+        ),
         "uuid_v4_fallback": app._UUID_V4_JS_FALLBACK,
     }
 
