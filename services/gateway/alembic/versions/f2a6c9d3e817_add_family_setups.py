@@ -1,7 +1,7 @@
 """add family_setups: elders set up from a family member's phone (Week 13)
 
 Revision ID: f2a6c9d3e817
-Revises: 7b2f9d4c1a86
+Revises: 9c4e7a1b3d52
 Create Date: 2026-12-25
 
 One row per elder set up through `POST /onboarding/family` (app/db/family.py). The elder is the primary
@@ -19,7 +19,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "f2a6c9d3e817"
-down_revision: str | Sequence[str] | None = "7b2f9d4c1a86"
+down_revision: str | Sequence[str] | None = "9c4e7a1b3d52"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
