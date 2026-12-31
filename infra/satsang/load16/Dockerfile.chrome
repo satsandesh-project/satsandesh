@@ -1,0 +1,8 @@
+# A real headless Chrome listener, shaped as the light ones are. Build context: this folder.
+# Building it DOWNLOADS Debian's chromium: host.sh does so only with CHROME=1.
+FROM w16-listener
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chromium \
+    && rm -rf /var/lib/apt/lists/*
+COPY chrome.py ./
+CMD ["python", "-u", "chrome.py"]

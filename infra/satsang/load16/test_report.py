@@ -1,5 +1,7 @@
 """The targets of TARGETS.md applied to made-up logs. Run from this folder: python -m pytest -q"""
 
+import json
+
 import report
 
 SEGMENTS = {n: {"t": 100.0 + 4 * n, "dur": 4.0} for n in range(10)}  # seq n is complete at 100+4n
@@ -119,3 +121,23 @@ def test_a_message_that_never_finishes_is_over():
     result = report.messages([{"id": "m1", "t": 0.0, "status": 200}], {}, 40.0, 10.0)
     assert result["over"] == 1
     assert result["unfinished"] == 1
+
+
+def test_the_chrome_pages_are_reported_beside_the_sixty_not_among_them(tmp_path, capsys):
+    def write(path, events):
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+
+    write(tmp_path / "driver.jsonl", [{"ev": "card", "id": "c1", "t_show": 200.0}])
+    write(tmp_path / "listeners" / "0.jsonl", listener(cards=[card(220.0, True)]))
+    failed = {"ev": "fail", "t": 101.0, "what": "player", "kind": "media"}
+    write(
+        tmp_path / "chrome" / "0.jsonl", [*listener(start=16.0, cards=[card(230.0, True)]), failed]
+    )
+    report.run_report(tmp_path)
+    result = json.loads(capsys.readouterr().out)
+    assert result["sound"]["listeners"] == 1
+    assert result["captions"][0]["own_within_25s"] == 1
+    assert result["chrome"]["sound"]["max_start_s"] == 16.0
+    assert result["chrome"]["captions"][0]["own_within_25s"] == 0
+    assert result["chrome"]["failures"] == [{"what": "player", "kind": "media"}]

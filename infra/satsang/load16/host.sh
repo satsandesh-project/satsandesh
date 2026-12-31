@@ -10,7 +10,8 @@
 # killed when the host's MemAvailable falls under 4 GB.
 #
 # Settings: WORK (default: ../work beside the worktree); WEIGHTS_FROM, a volume holding the model
-# weights, copied read-only into w16_ai_models by `up` (ask its owner first).
+# weights, copied read-only into w16_ai_models by `up` (ask its owner first); CHROME=1, to add
+# three real headless Chrome listeners (`up` then downloads Debian's chromium into their image).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,6 +19,7 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 WORK="${WORK:-$(dirname "$REPO")/work}"
 NET=w16_default
 MIN_GB=4
+CHROME="${CHROME:-0}"
 cd "$REPO"
 
 compose() {
@@ -58,18 +60,37 @@ TLS_HOST=caddy
 CADDY_TLS_HOST_PORT=443
 ALLOWED_ORIGINS=https://caddy
 GATE_GGUF_DIR=$HOME/veerendra/models
+GATE_CADDYFILE=$WORK/Caddyfile
+LOAD16_PAGE=$WORK/page
 EOF
   umask 022
+}
+
+# The stack's Caddyfile with one route more (the Chrome listeners' page), and that page's files.
+write_page() {
+  rm -rf "$WORK/page"
+  mkdir -p "$WORK/page"
+  cp "$HERE"/page/* clients/elder-app/assets/satsang_player.js \
+    clients/elder-app/assets/satsang_cards.js clients/elder-app/assets/vendor/hls.min.js "$WORK/page/"
+  awk '{ print } $0 == ":80 {" { print "\thandle_path /load16/* {\n\t\troot * /srv/load16\n\t\tfile_server\n\t}" }' \
+    infra/caddy/Caddyfile > "$WORK/Caddyfile"
+  grep -q 'handle_path /load16/' "$WORK/Caddyfile" || { echo "no ':80 {' line in the Caddyfile" >&2; exit 1; }
+  chmod 755 "$WORK/page"
+  chmod 644 "$WORK"/page/* "$WORK/Caddyfile"
 }
 
 up() {
   host_state
   need_memory 16
   write_env
+  write_page
   for s in speech mt render moderation ai-services; do docker tag "w15-$s" "w16-$s"; done
   say "building gateway, media server and listener"
   compose build -q gateway satsang
   docker build -q -t w16-listener -f "$HERE/Dockerfile.listener" "$HERE" >/dev/null
+  if [ "$CHROME" = 1 ]; then
+    docker build -q -t w16-chrome -f "$HERE/Dockerfile.chrome" "$HERE" >/dev/null
+  fi
   if [ -n "${WEIGHTS_FROM:-}" ]; then
     say "copying weights from $WEIGHTS_FROM (read-only)"
     docker volume create w16_ai_models >/dev/null
@@ -116,7 +137,8 @@ PUBLISHER=""
 SAMPLER=""
 
 kill_load() {
-  ids="$(docker ps -aq --filter 'name=^w16-listener-' --filter 'name=^w16-driver$')"
+  ids="$(docker ps -aq --filter 'name=^w16-listener-' --filter 'name=^w16-chrome-' \
+    --filter 'name=^w16-driver$')"
   [ -n "$ids" ] && docker rm -f $ids >/dev/null
   [ -n "$PUBLISHER" ] && kill -CONT "$PUBLISHER" 2>/dev/null && kill "$PUBLISHER" 2>/dev/null
   [ -n "$SAMPLER" ] && kill "$SAMPLER" 2>/dev/null
@@ -176,7 +198,8 @@ run() {
       python3 "$HERE/sample.py" w16 >> "$out/stats.jsonl" || true
       if [ "$(available_gb)" -lt "$MIN_GB" ]; then
         touch "$out/STOPPED_LOW_MEMORY"
-        docker ps -q --filter 'name=^w16-listener-' | xargs -r docker rm -f >/dev/null
+        docker ps -q --filter 'name=^w16-listener-' --filter 'name=^w16-chrome-' \
+          | xargs -r docker rm -f >/dev/null
         docker rm -f w16-driver >/dev/null 2>&1
         kill "$PUBLISHER" 2>/dev/null
         break
@@ -198,7 +221,13 @@ run() {
       -e "ASK_FROM_S=$ask_from" -e "ASK_OVER_S=$ask_over" \
       -v "$WORK/root.crt:/seed/root.crt:ro" w16-listener >/dev/null
   done
-  say "run $name: $listeners listeners, starts in $((t0 - $(date +%s))) s, lasts ${duration}s"
+  local browsers=0
+  [ "$CHROME" = 1 ] && [ "$mode" = run ] && browsers=3
+  for ((i = 0; i < browsers; i++)); do
+    docker run -d --name "w16-chrome-$i" "${common[@]}" --cap-add NET_ADMIN --shm-size 256m \
+      -e "INDEX=$i" -e BASE=https://caddy -e "LOSS=$loss" w16-chrome >/dev/null
+  done
+  say "run $name: $listeners listeners and $browsers browsers, starts in $((t0 - $(date +%s))) s, lasts ${duration}s"
 
   if [ "$drop" = 1 ]; then
     sleep_until $((t0 + 600))
@@ -210,12 +239,17 @@ run() {
   sleep_until $((t0 + duration))
   # a listener prints its stalls last, after a request still in flight has been answered
   local running
-  running="$(docker ps -q --filter 'name=^w16-listener-' --filter 'name=^w16-driver$')"
+  running="$(docker ps -q --filter 'name=^w16-listener-' --filter 'name=^w16-chrome-' \
+    --filter 'name=^w16-driver$')"
   [ -n "$running" ] && timeout 150 docker wait $running >/dev/null || true
   [ -e "$out/STOPPED_LOW_MEMORY" ] && say "STOPPED: memory fell under $MIN_GB GB"
 
   for ((i = 0; i < listeners; i++)); do
     docker logs "w16-listener-$i" > "$out/listeners/$i.jsonl" 2> "$out/listeners/$i.err" || true
+  done
+  for ((i = 0; i < browsers; i++)); do
+    mkdir -p "$out/chrome"
+    docker logs "w16-chrome-$i" > "$out/chrome/$i.jsonl" 2> "$out/chrome/$i.err" || true
   done
   docker logs w16-driver > "$out/driver.jsonl" 2> "$out/driver.err" || true
   say "waiting for the job queue to empty (at most 15 minutes)"
@@ -239,7 +273,7 @@ down() {
   kill_load
   if [ -f "$WORK/env" ]; then compose down -v --remove-orphans; fi
   docker volume rm w16_ai_models >/dev/null 2>&1 || true
-  for s in speech mt render moderation ai-services listener gateway satsang; do
+  for s in speech mt render moderation ai-services chrome listener gateway satsang; do
     docker image rm "w16-$s" >/dev/null 2>&1 || true
   done
   host_state

@@ -3,8 +3,8 @@
   python report.py baseline <run folder>          -> writes <folder>/../baseline.json
   python report.py <run folder>                   -> prints every target, raw numbers and met or not
 
-A run folder holds listeners/*.jsonl, driver.jsonl, watch.jsonl, stats.jsonl, gateway.log and
-postgres.log, as host.sh leaves them."""
+A run folder holds listeners/*.jsonl, chrome/*.jsonl (if the browsers ran), driver.jsonl,
+watch.jsonl, stats.jsonl, gateway.log and postgres.log, as host.sh leaves them."""
 
 import json
 import statistics
@@ -188,6 +188,20 @@ def run_report(run):
     cards = [e for e in driver if e["ev"] == "card"]
     if cards:
         out["captions"] = captions(listeners, cards)
+    # the real browsers run beside the sixty light listeners and are never counted among them
+    browsers = [_lines(p) for p in sorted((folder / "chrome").glob("*.jsonl"))]
+    if browsers:
+        out["chrome"] = {
+            "sound": sound(browsers, segments),
+            "failures": [
+                {k: v for k, v in e.items() if k not in ("ev", "t")}
+                for events in browsers
+                for e in events
+                if e["ev"] == "fail"
+            ],
+        }
+        if cards:
+            out["chrome"]["captions"] = captions(browsers, cards)
     queues = [e for e in driver if e["ev"] == "queue"]
     if any(e["ev"] == "ask" for events in listeners for e in events):
         out["questions"] = questions(listeners, states, queues)

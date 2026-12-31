@@ -7,3 +7,7 @@
 services:
   caddy:
     ports: !reset []
+    # the Chrome listeners' page, served from the same origin as the stream (host.sh fills both the
+    # folder and GATE_CADDYFILE, the private Caddyfile with the one extra route)
+    volumes:
+      - ${LOAD16_PAGE:-./infra/satsang/load16/page}:/srv/load16:ro

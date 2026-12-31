@@ -46,11 +46,15 @@ def make_people():
             "listeners": [
                 person(db, f"Listener {i + 1}", ("te", "hi", "en")[i % 3]) for i in range(60)
             ],
+            "chrome": [
+                person(db, f"Browser {i + 1}", lang) for i, lang in enumerate(("te", "hi", "en"))
+            ],
         }
         db.commit()
     finally:
         db.close()
-    for entry in [people[k] for k in ("admin", "speaker", "msg_a", "msg_b")] + people["listeners"]:
+    others = [people[k] for k in ("admin", "speaker", "msg_a", "msg_b")]
+    for entry in others + people["listeners"] + people["chrome"]:
         entry["token"] = issue_token(entry["id"], ttl_seconds=TOKEN_SECONDS)
     return people
 
