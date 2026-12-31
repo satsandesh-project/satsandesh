@@ -14,7 +14,8 @@ the list and the player, and the page. Two things are deliberate:
 The session id comes from the address (`/satsang/<id>`) and is checked before use; the elder's own
 id is read by the browser script and only ever sent as the Authorization header.
 
-Asking the speaker a question is `satsang_ask.py`; this screen only tells it whether the satsang is
+The speaker's cards under the player are `satsang_cards.py`. Asking the speaker a question is
+`satsang_ask.py`; this screen only tells it whether the satsang is
 live (`is_live`) and which one it is.
 """
 
@@ -26,7 +27,7 @@ from typing import Any
 
 import reflex as rx
 
-from elder_app.pages import satsang_ask
+from elder_app.pages import satsang_ask, satsang_cards
 from elder_app.pages.satsang_common import (
     COLOR,
     GATEWAY_PUBLIC_URL,
@@ -372,6 +373,7 @@ def page() -> rx.Component:
         rx.script(src="/satsang_remind.js"),
         rx.el.div(id="satsang-remind-config", custom_attrs={"data-gateway": GATEWAY_PUBLIC_URL}),
         satsang_ask.recorder(S.ask_session, GATEWAY_PUBLIC_URL),
+        satsang_cards.reader(S.ask_session, GATEWAY_PUBLIC_URL, S.is_live),
         rx.el.audio(
             id="satsang-audio",
             custom_attrs={"data-url": S.stream_url},
@@ -402,6 +404,7 @@ def page() -> rx.Component:
             rx.cond(S.show_reminder, _reminder(), rx.fragment()),
             rx.cond(S.show_play, play_button(), rx.fragment()),
             rx.cond(S.show_stop, stop_button(), rx.fragment()),
+            satsang_cards.card(),
             satsang_ask.panel(S.is_live),
             rx.cond(S.show_check, _text_button(S.t["check_again"], S.check_again), rx.fragment()),
             rx.cond(S.show_retry, _text_button(S.t["try_again"], S.check_again), rx.fragment()),

@@ -32,3 +32,13 @@ While a satsang is live, `/satsang/<id>` has a hold-to-ask button (`assets/satsa
 `/satsang-queue` shows the speaker what is waiting (sign in with a signed token). Tests:
 `pytest tests/test_satsang_ask*.py tests/test_satsang_queue.py` (Node). An iPhone older than iOS 18.4
 is expected not to record a format the gateway takes (not tested). Telugu and Hindi are unread.
+
+## The speaker's cards (Week 12)
+
+A short line the speaker sends appears under the player, in each listener's language
+(`elder_app/pages/satsang_cards.py`, `assets/satsang_cards.js`: polls `GET /sessions/<id>/captions/current` about
+every 4 s). The speaker writes, previews, shows and takes it down in a box on `/satsang-queue` and
+`/satsang-admin` (`satsang_speaker_cards.py`). A card is held back by the stream's delay (15 s, gateway
+`CARD_DELAY_S`) and lasts 2 minutes. Tests: `pytest tests/test_satsang_cards*.py tests/test_satsang_speaker_cards.py`
+(Node). Run for real in headless Chrome: `infra/satsang/GATE_WEEK12.md`. Not covered: a phone, the sound heard,
+and the Telugu and Hindi wording (unread).
