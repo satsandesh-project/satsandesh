@@ -1,0 +1,44 @@
+{
+  "circle_id": null,
+  "contract_version": "0.32.0",
+  "created_at": "2027-01-02T04:00:00Z",
+  "created_by": "0190f0f0-0000-7000-8000-00000000ad01",
+  "date": "2027-01-14",
+  "id": "0190f0f0-0000-7000-8000-00000000ee01",
+  "languages": [
+    {
+      "degraded_reason": "text_only",
+      "has_audio": false,
+      "language": "en",
+      "text": "Tomorrow is Sankranti. Please join the prayer at six in the evening.",
+      "title": "Sankranti"
+    },
+    {
+      "degraded_reason": null,
+      "has_audio": true,
+      "language": "te",
+      "text": "[te] Tomorrow is Sankranti. Please join the prayer at six in the evening.",
+      "title": "సంక్రాంతి"
+    },
+    {
+      "degraded_reason": "tts_skipped",
+      "has_audio": false,
+      "language": "hi",
+      "text": null,
+      "title": "संक्रांति"
+    }
+  ],
+  "place": "Main hall",
+  "published_at": null,
+  "reminded_at": null,
+  "reminder_due_at": "2027-01-13T18:00:00+05:30",
+  "reminder_state": "not_scheduled",
+  "reminder_text": "Tomorrow is Sankranti. Please join the prayer at six in the evening.",
+  "start_time": "18:00:00",
+  "status": "draft",
+  "titles": {
+    "en": "Sankranti",
+    "hi": "संक्रांति",
+    "te": "సంక్రాంతి"
+  }
+}

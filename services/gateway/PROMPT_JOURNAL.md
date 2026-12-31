@@ -757,3 +757,4 @@ the server for its DB-backed tests (the local Python lacks
 - Review of #289: merged main and moved the first push migration onto `9c4e7a1b3d52` (one head again).
 - Review of #286: merged main and moved the family migration onto `9c4e7a1b3d52` (one head again; profile photos are not `media_objects`, so the purge is unaffected).
 - Week 13, the gate: the first machine run's "arrow is upright" check also passed on the sideways original, so it could not fail; it was replaced and shown false on sideways pictures before it was trusted. The run also found the four PRs failing the required secret scan on made-up photo-link values that every local test had passed: open the PR's checks, not just the local ones.
+- Week 14, the events contract: "delete drafts only" and "a cancelled event never silently vanishes" disagree once a published event can return to draft, so only a never-published draft can be deleted (OPEN_QUESTIONS 68).

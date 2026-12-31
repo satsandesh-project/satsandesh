@@ -1,0 +1,15 @@
+{
+  "contract_version": "0.32.0",
+  "date": "2027-01-14",
+  "id": "0190f0f0-0000-7000-8000-00000000ee01",
+  "place": "Main hall",
+  "reminder": {
+    "has_audio": true,
+    "language": "te",
+    "text": "[te] Tomorrow is Sankranti. Please join the prayer at six in the evening.",
+    "translated": true
+  },
+  "start_time": "18:00:00",
+  "status": "published",
+  "title": "సంక్రాంతి"
+}

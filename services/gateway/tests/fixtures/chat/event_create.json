@@ -1,0 +1,14 @@
+{
+  "circle_id": null,
+  "contract_version": "0.32.0",
+  "date": "2027-01-14",
+  "place": "Main hall",
+  "reminder_due_at": "2027-01-13T18:00:00+05:30",
+  "reminder_text": "Tomorrow is Sankranti. Please join the prayer at six in the evening.",
+  "start_time": "18:00:00",
+  "titles": {
+    "en": "Sankranti",
+    "hi": "संक्रांति",
+    "te": "సంక్రాంతి"
+  }
+}

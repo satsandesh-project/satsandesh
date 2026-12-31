@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.31.0"
+CONTRACTS_VERSION = "0.32.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -102,6 +102,10 @@ photos and the people you may see (contracts/chat/people.py, `/people`, `/people
 `/me/photo`). No existing payload changed. 0.28.0 to 0.30.0 are taken by open PRs (#253 and #264
 both claim 0.28.0; #268 and #272 0.29.0; #273 0.30.0): whichever of them merges after this
 renumbers.
+
+0.27.0 -> 0.32.0 (Week 14): new payloads for the festival and event calendar
+(contracts/chat/events.py, `/events*`). No existing payload changed. 0.28.0 to 0.31.0 are taken by
+open PRs: whichever merges after this renumbers.
 """
 
 
