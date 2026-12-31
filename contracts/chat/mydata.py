@@ -29,17 +29,24 @@ longer stored (old audio is deleted) is simply absent, and the JSON still lists 
 - the audit log is pseudonymised, not deleted: rows keep their action and time, and any name in a
   row's details is replaced. A row never names the erased person again.
 
-What the gateway enforces (the mock does the same):
+What the gateway enforces:
 
+- **the five `/me/...` routes above need a signed token** (403 `NEEDS_SIGN_IN_DETAIL`). With the
+  legacy sign-in the id is the token and other members can see ids, so anyone could otherwise
+  download a person's data or ask for their erasure. Consent is not affected;
 - only the person asks; one request may be pending at a time (409); a request is withdrawn by the
   person only while it is pending;
 - only an admin decides, never on their own request (403), and only while it is pending (409);
 - a person who is an admin or a moderator cannot be erased until the organisation has taken the role
   away (409), so the organisation cannot lock itself out by accident;
 - `approve` is final and has no undo: there is no "restore". The console says so before the click;
-- the person is told the outcome on the durable record (`GET /me/erasure-request`), not only by a
-  frame, because once the account is gone there is nobody to tell: a `completed` request is the
-  last thing the old token can read before it stops working.
+- the person is told the outcome on the durable record (`GET /me/erasure-request`) while they still
+  have an account: a decline, or a withdrawal. An APPROVAL ends the account, so the person's next
+  request with their old token is a 401 `ACCOUNT_REMOVED_DETAIL`. A client says the data was
+  removed, and forgets the person, on that detail ONLY: any other 401 or 403 (an expired token,
+  a proxy) says nothing about the account;
+- the satsang questions the person asked are emptied (the words are replaced, never the row) and a
+  question still waiting is withdrawn, so it leaves the speaker's queue.
 """
 
 from __future__ import annotations
@@ -55,6 +62,9 @@ from contracts.chat.common import VersionedModel
 from contracts.chat.consent import ConsentStatusOut
 from contracts.chat.renderings import LANGUAGE_PATTERN
 from contracts.chat.users import UserSettingsOut
+
+NEEDS_SIGN_IN_DETAIL = "This needs a proper sign-in"
+ACCOUNT_REMOVED_DETAIL = "This account was removed"
 
 ERASED_DISPLAY_NAME = "Removed user"
 """What every place that shows a name shows for a person who was erased."""

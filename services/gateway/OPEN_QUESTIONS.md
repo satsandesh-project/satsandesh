@@ -246,8 +246,11 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     separate low-privilege app role -- an infra change (`db/init/`, compose
     env), not done here. Also: the one purge path
     (`SET LOCAL app.allow_audit_purge = 'on'`) is for erasure on request;
-    nothing calls it yet outside test cleanup, and who may invoke it is
-    undecided.
+    since Week 15 one thing calls it outside test cleanup:
+    `app/erasure.py::_pseudonymise_audit`, when an admin approves a person's
+    erasure, rewrites the `admin_actions` rows that name them (same id and
+    time, name replaced) and closes the window at once. It is the only
+    sanctioned rewrite of the audit log. `moderation_events` is not touched.
 
 14. **Who may open a held message's audio is a global-role rule only.**
     `user_can_fetch_media` lets `users.role` in (`moderator`, `admin`) fetch
@@ -914,6 +917,14 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     whole; or store recordings as files or in object storage and let Caddy serve them; or cap songs
     lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.
 ---
+
+55. **"Download my data" and erasure requests are off until there is a proper sign-in. DECIDED
+    2026-12-28.** With `AUTH_MODE=legacy` the id is the token and members see each other's ids, so
+    anyone could take a person's data and recordings in one zip, or ask for their erasure. The five
+    `/me/export*` and `/me/erasure-request` routes now need a signed token. Consent is not affected.
+    The elder app sends the id, so both are off there until it holds a signed token; a person asks
+    someone at the organisation instead, and there is no route for an admin to start an erasure.
+    *Reopen when:* sign-in gives the elder app a signed token. **Owner:** M1.
 
 ## Decisions: a listener's question to the speaker (Week 11 design, 2026-12-11)
 

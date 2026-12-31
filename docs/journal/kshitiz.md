@@ -501,3 +501,15 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** 22 mock tests, and seven deliberate breaks (no self-decision check, messages kept, erased token still works, old version accepted, role not checked, reason kept, reason in the audit log) each failed a test. **Not verified:** the real gateway (next PR), any real Telugu or Hindi wording.
 
 **Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the real gateway (Week 15, part 2)
+
+**Asked for:** the second part of Week 15: the gateway side of consent, an erasure request, the admin's decision and the export.
+
+**Produced:** `app/consent.py` (the wording per language, its voice, accepting), `app/mydata.py` (asking, withdrawing, the export, and the admin queue and decision), `app/erasure.py` (what erasing a person does), a migration (`users.erased_at`, `consents`, `consent_texts`, `erasure_requests`), and a change in `app/auth.py` so a closed account's token, signed or bare-id, is refused with a 401. Telugu and Hindi wording is made once by the render service, text and voice together, saved under the version, and not saved at all unless both came back; if the service is down the person gets my hand-written text with no voice, and the service is not asked again for two minutes so a slow call is not made once per person.
+
+**Chose:** erasing is one transaction, so it all happens or none of it does; the files are deleted after the commit, and a file that cannot be deleted is logged, not allowed to undo the erasure. The audit log is kept with the person's name replaced: the table refuses UPDATE, so each row is deleted and put back with the same id and time inside the purge window, and the window is closed again straight after. A satsang question is emptied, not deleted (the schema requires a typed question to have its words), and a waiting one is withdrawn; its close time comes from the database clock because the schema needs it not to be before the creation time. A test compares every table that points at a person with the lists in `app/erasure.py`, so a new table cannot be forgotten. I also corrected the contract's note: after an approval the old token gets a 401, so the app treats a 401 after a pending request as "your data was removed".
+
+**Verified by:** 42 new gateway tests (17 consent, 25 erasure and my data) against a real Postgres, 20 deliberate breaks of the code (renderings kept, files kept, account not closed, name kept, other people's messages erased, audit log not rewritten, purge window left open, roles not checked, own request decided, decline without a note, erased token accepted in both modes, half a result saved, no cool-down, first agreement overwritten, old version accepted and more) each failed a test, and the migration up, down and up with one head. **Not verified:** any real Telugu or Hindi wording (a native speaker must read it before real use), the render service itself (faked, as in the thoughts tests), the console and the elder app (next PRs).
+
+**Where it ran:** local

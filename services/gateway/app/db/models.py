@@ -81,6 +81,10 @@ class User(Base):
     )
     # Low-bandwidth mode (Week 14): the elder app skips pre-downloading audio and shrinks pictures.
     data_saver: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.false())
+    # Week 15: set when an admin approved the person's request to be erased. The account is then
+    # closed for good (app/auth.py refuses its token) and the name and photo are gone
+    # (app/erasure.py). The row itself stays: other tables point at it.
+    erased_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     notify_direct: Mapped[bool] = mapped_column(
         sa.Boolean, nullable=False, server_default=sa.true()
     )
@@ -880,3 +884,86 @@ class Appeal(Base):
     resolution_note: Mapped[str | None] = mapped_column(sa.Text)
     outcome_notice: Mapped[str | None] = mapped_column(sa.Text)
     outcome_notice_language: Mapped[str | None] = mapped_column(sa.Text)
+
+
+class Consent(Base):
+    """One person's agreement to one version of the consent wording (contracts/chat/consent.py).
+    A new row is never an edit: who, which version, in which language, and when. One per person
+    per version, so a retried accept lands on the same row."""
+
+    __tablename__ = "consents"
+    __table_args__ = (sa.UniqueConstraint("user_id", "version", name="uq_consents_user_version"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    version: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    language: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    accepted_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+class ConsentText(Base):
+    """The saved wording of one consent version in one language, and where its voice is. Made once
+    by the translation and speech service (app/consent.py) and never changed: what a person read
+    when they agreed must stay what it was. The voice is a file in the media store under
+    `audio_key`, not a `media_objects` row, because it belongs to nobody: erasing a person must
+    never delete it."""
+
+    __tablename__ = "consent_texts"
+
+    version: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    language: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    text: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    audio_key: Mapped[str | None] = mapped_column(sa.Text)
+    audio_format: Mapped[str | None] = mapped_column(sa.Text)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+class ErasureRequest(Base):
+    """A person's request to have their data erased (contracts/chat/mydata.py). One pending request
+    per person (the partial unique index); an admin approves or declines it."""
+
+    __tablename__ = "erasure_requests"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "status IN ('pending', 'completed', 'declined', 'withdrawn')",
+            name="ck_erasure_requests_status",
+        ),
+        sa.CheckConstraint(
+            "(status = 'pending') = (decided_at IS NULL)", name="ck_erasure_requests_decided"
+        ),
+        sa.Index(
+            "uq_erasure_requests_one_pending",
+            "user_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        sa.Text, nullable=False, server_default=sa.text("'pending'")
+    )
+    # The person's own words; cleared when the request completes (the person is gone).
+    reason: Mapped[str | None] = mapped_column(sa.Text)
+    requested_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    # For a decline: written for the person to read.
+    decision_note: Mapped[str | None] = mapped_column(sa.Text)
