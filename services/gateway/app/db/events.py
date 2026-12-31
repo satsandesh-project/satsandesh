@@ -114,6 +114,10 @@ class EventDelivery(Base):
         sa.Text, nullable=False, server_default=sa.text("'pending'")
     )
     delivered_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    # Push retries already begun: saved before each one, so a retry job run again sends nothing.
+    retries_used: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("0")
+    )
 
 
 class EventRefused(Exception):
@@ -134,6 +138,18 @@ class AudioMissing(EventRefused):
     def __init__(self, languages: list[str]) -> None:
         super().__init__(f"no audio yet for: {', '.join(languages)}")
         self.languages = languages
+
+
+def reader_language(preferred_language: str | None) -> str:
+    """en, te or hi: the primary subtag of the person's language, English for any other."""
+    code = (preferred_language or "en").split("-")[0].lower()
+    return code if code in LANGUAGES else "en"
+
+
+def words_for(texts: dict[str, EventText], language: str) -> EventText:
+    """The reminder in `language` if its words were made, else the English sentence."""
+    own = texts.get(language)
+    return own if own is not None and own.text else texts["en"]
 
 
 def today_in_india(now: datetime | None = None) -> date:

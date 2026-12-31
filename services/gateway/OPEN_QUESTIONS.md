@@ -1241,6 +1241,14 @@ change in `satsang_questions.py`, not made), and the per-asker limit of five cou
     A single-satsang route that answers `ended` and `cancelled` too would make both exact; it is a
     contract change (its own PR, mock first), so it is not made here. **Owner:** M2, Week 10 (the decision is the user's).
 
+**Week 10 phase 3 update (2026-12-12), on #51 (the reminder reaches no phone).** *Closed in code:* a service worker,
+a "Remind me" button, `/push*` in Caddy, a tap address, and a time-to-live (every push had 0, so a sleeping phone
+lost it). Also closed the same day: the listen screen
+shows the reminder's words and plays its sound. *Still open:* (a) no push has been seen arriving from the job: the only browser tried had no connection to
+Google's push service (`GATE_WEEK10.md`, update); (b) nobody has heard a spoken reminder (the
+browser check used a test tone); (c) an iPhone only takes web push from a site on the home screen, and the
+app has no manifest; (d) the message pushes now wait 24 h for an unreachable phone. **Owner:** M2; (c) with M1.
+
 ## Decisions: festival and event calendar (Week 14 design, 2026-12-26)
 
 62. **An event is one date, with an optional start time and place; no yearly repeat.** Most festivals

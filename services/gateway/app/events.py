@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app import events_render
+from app import events_reminder, events_render
 from app.admin_org import require_admin
 from app.auth import get_current_user
 from app.db import events as store
@@ -261,6 +261,7 @@ def publish_event(
         # Publishing now would let a voice nobody has heard arrive after the admin said yes.
         db.rollback()
         raise HTTPException(status_code=409, detail="The audio is still being made: try again soon")
+    was_draft = event.status == "draft"
     try:
         store.publish(db, event, accept_missing_audio=body.accept_missing_audio, now=_now())
     except store.AudioMissing as error:
@@ -270,6 +271,8 @@ def publish_event(
     except store.EventRefused as error:
         db.rollback()
         raise _refused(error) from None
+    if was_draft:
+        events_reminder.enqueue_reminder(db, event)  # saved with the publishing, or neither is
     db.commit()
     return _one(db, event)
 
@@ -336,11 +339,6 @@ def _reader(user: User = Depends(get_current_user), db: Session = Depends(get_db
     return row
 
 
-def _language_of(reader: DbUser) -> str:
-    code = (reader.preferred_language or "en").split("-")[0].lower()
-    return code if code in store.LANGUAGES else "en"
-
-
 def _visible(db: Session, reader: DbUser, event_id: str) -> Event:
     event = _event(db, event_id)
     if event.status == "draft":
@@ -363,17 +361,11 @@ def _reminder_is_up(event: Event) -> bool:
     )
 
 
-def _words(texts: dict[str, EventText], language: str) -> EventText:
-    """The reader's language if its words were made, else the English sentence."""
-    own = texts.get(language)
-    return own if own is not None and own.text else texts["en"]
-
-
 def _reader_out(event: Event, texts: dict[str, EventText], reader: DbUser) -> EventOut:
-    language = _language_of(reader)
+    language = store.reader_language(reader.preferred_language)
     reminder = None
     if _reminder_is_up(event):
-        words = _words(texts, language)
+        words = store.words_for(texts, language)
         reminder = EventReminderOut(
             text=words.text,
             language=words.language,
@@ -422,5 +414,6 @@ def read_audio(
     event = _visible(db, reader, event_id)
     media_id = None
     if _reminder_is_up(event) and reader.tts_on is not False:
-        media_id = _words(store.texts(db, event.id), _language_of(reader)).audio_media_object_id
+        language = store.reader_language(reader.preferred_language)
+        media_id = store.words_for(store.texts(db, event.id), language).audio_media_object_id
     return _audio_response(db, media_id, "No reminder to play")

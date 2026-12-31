@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import events_render, satsang_questions, satsang_reminder, thoughts
+from app import events_reminder, events_render, satsang_questions, satsang_reminder, thoughts
 from app.admin_org import router as admin_org_router
 from app.appeals import console_router as appeals_console_router
 from app.appeals import router as appeals_router
@@ -53,6 +53,9 @@ register_handler(thoughts.RENDER_JOB, thoughts.handle_thought_render)
 register_handler(thoughts.DELIVERY_JOB, thoughts.handle_thought_delivery)
 register_handler(thoughts.PUSH_RETRY_JOB, thoughts.handle_thought_push_retry)
 register_handler(events_render.RENDER_JOB, events_render.handle_event_render)
+register_handler(events_reminder.REMINDER_JOB, events_reminder.handle_event_reminder)
+register_handler(events_reminder.BATCH_JOB, events_reminder.handle_event_batch)
+register_handler(events_reminder.RETRY_JOB, events_reminder.handle_event_push_retry)
 
 
 @asynccontextmanager
