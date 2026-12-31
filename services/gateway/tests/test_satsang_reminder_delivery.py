@@ -18,6 +18,7 @@ happens when it fires:
 Time is injected (see test_satsang_reminder.py); nothing sleeps.
 """
 
+import shutil
 import uuid
 import wave
 from datetime import UTC, datetime, timedelta
@@ -42,6 +43,11 @@ from tests._fake_ai import FakeAi
 
 LEAD = timedelta(minutes=30)
 SOURCE = "A discourse begins in 30 minutes."
+
+# Week 14: the render service's WAV is stored as small Opus (app/transcode.py) when ffmpeg exists.
+_HAS_FFMPEG = shutil.which("ffmpeg") is not None
+_STORED_FORMAT = "webm_opus" if _HAS_FFMPEG else "wav_pcm16"
+_AUDIO_MAGIC = b"\x1aE\xdf\xa3" if _HAS_FFMPEG else b"RIFF"
 
 
 class Clock:
@@ -207,8 +213,11 @@ def test_a_telugu_and_a_hindi_member_get_the_same_reminder_in_their_own_language
     te_audio = client.get(te["audio_url"], headers=_headers(telugu))
     hi_audio = client.get(hi["audio_url"], headers=_headers(hindi))
     assert te_audio.status_code == hi_audio.status_code == 200
-    assert te_audio.headers["content-type"] == "audio/wav"
-    assert te_audio.content[:4] == b"RIFF" and hi_audio.content[:4] == b"RIFF"
+    # Week 14: stored as small Opus where ffmpeg exists, else the render service's WAV as it came.
+    assert te_audio.headers["content-type"] == (
+        "audio/webm" if shutil.which("ffmpeg") else "audio/wav"
+    )
+    assert te_audio.content[:4] == hi_audio.content[:4] == _AUDIO_MAGIC
     assert te_audio.content != hi_audio.content  # a different recording per language
 
 
@@ -278,8 +287,8 @@ def test_the_renderings_are_stored_once_per_language_with_their_audio(
         rendering = rows[language]
         assert rendering.text == f"[{language}] {SOURCE}" and rendering.translated is True
         media = db_session.get(MediaObject, rendering.audio_media_object_id)
-        assert media is not None and media.format == "wav_pcm16"
-        assert get_media_storage().get(str(media.id))[:4] == b"RIFF"
+        assert media is not None and media.format == _STORED_FORMAT
+        assert get_media_storage().get(str(media.id))[:4] == _AUDIO_MAGIC
         assert media.author_id == admin.id  # owned by whoever scheduled it
 
 
