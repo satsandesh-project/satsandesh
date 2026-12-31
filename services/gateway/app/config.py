@@ -83,6 +83,14 @@ class Settings(BaseSettings):
     # treatment.
     MEDIA_MAX_UPLOAD_BYTES: int = 2 * 1024 * 1024
 
+    # Week 13: setting an elder up from a family member's phone (app/family.py).
+    # How many people one moderator or admin may set up in a rolling 24 hours; a retry of a request
+    # already made does not count. A soft limit: two requests racing at the edge can pass together.
+    FAMILY_SETUPS_PER_DAY: int = 5
+    # The most bytes a profile photo upload may have (413 above). Its own setting, not
+    # MEDIA_MAX_UPLOAD_BYTES: the elder app shrinks a photo to at most 1024 px before sending it.
+    PHOTO_MAX_UPLOAD_BYTES: int = 2 * 1024 * 1024
+
     # Week 6: durable job queue (app/jobs.py, app/db/models.py's Job). All
     # have sane defaults, unlike MEDIA_STORAGE_ROOT above -- getting one of
     # these wrong doesn't corrupt data or point at nowhere, it just makes
