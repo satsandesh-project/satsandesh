@@ -104,6 +104,23 @@ thing to imply when the truth is "I could not ask". A failed refresh *after*
 a successful decision shows both messages; letting the second overwrite the
 first would make a release that worked look like it had not.
 
+## Appeals (`/appeals`)
+
+A sender whose message was held or blocked can ask for a second look, once, inside 72 hours
+(`contracts/chat/appeals.py`). The page lists the open appeals, least time left first: who, how
+long the original is still kept, the message (as sent and in English, side by side), why it was
+held or blocked, and the sender's own reason. **Send the message** overturns it (it is delivered);
+**Keep it held / blocked** upholds it. The sender is told either way, in their own language, by the
+gateway; the note you type stays here. Same source and token as the review queue
+(`appeals/source.py`; sample data when `CONSOLE_SOURCE` is the default). Each item in the review
+queue also shows how long its original is kept: after 72 hours it is deleted, reviewed or not.
+
+## The queue refreshes itself
+
+While the review page is open it asks for the queue every 5 s (`REFRESH_MS`). The message a
+moderator has open is never changed under them: if it changed elsewhere, the page says so and
+a decision on the old version is refused.
+
 ## The queue is paged
 
 The real `GET /moderation/queue` returns 25 items by default (100 at most)
