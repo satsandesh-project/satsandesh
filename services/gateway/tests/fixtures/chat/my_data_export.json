@@ -14,7 +14,7 @@
     "accepted_at": "2026-12-24T07:30:00Z",
     "accepted_language": "te",
     "accepted_version": "2026-12-2",
-    "contract_version": "0.30.0",
+    "contract_version": "0.31.0",
     "current_version": "2026-12-2"
   },
   "consents": [
@@ -24,7 +24,7 @@
       "version": "2026-12-2"
     }
   ],
-  "contract_version": "0.30.0",
+  "contract_version": "0.31.0",
   "erasure_requests": [],
   "generated_at": "2026-12-24T10:00:00Z",
   "memberships": [
@@ -62,7 +62,7 @@
     "photo": null,
     "role": "elder",
     "settings": {
-      "contract_version": "0.30.0",
+      "contract_version": "0.31.0",
       "data_saver": false,
       "font_scale": 100,
       "high_contrast": false,

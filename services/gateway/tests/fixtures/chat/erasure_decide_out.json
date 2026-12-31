@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.30.0",
+  "contract_version": "0.31.0",
   "report": {
     "appeals_erased": 1,
     "audit_rows_pseudonymised": 2,
