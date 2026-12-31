@@ -91,7 +91,8 @@ up() {
   compose build -q gateway satsang
   docker build -q -t w16-listener -f "$HERE/Dockerfile.listener" "$HERE" >/dev/null
   if [ "$CHROME" = 1 ]; then
-    docker build -q -t w16-chrome -f "$HERE/Dockerfile.chrome" "$HERE" >/dev/null
+    docker build -q -t w16-chrome -f "$HERE/Dockerfile.chrome" "$HERE" >/dev/null \
+      || say "the Chrome image did not build: the runs go ahead without browsers"
   fi
   if [ -n "${WEIGHTS_FROM:-}" ]; then
     say "copying weights from $WEIGHTS_FROM (read-only)"
@@ -227,10 +228,12 @@ run() {
       -v "$WORK/root.crt:/seed/root.crt:ro" w16-listener >/dev/null
   done
   local browsers=0
-  [ "$CHROME" = 1 ] && [ "$mode" = run ] && browsers=3
+  [ "$CHROME" = 1 ] && [ "$mode" = run ] && docker image inspect w16-chrome >/dev/null 2>&1 \
+    && browsers=3
   for ((i = 0; i < browsers; i++)); do
     docker run -d --name "w16-chrome-$i" "${common[@]}" --cap-add NET_ADMIN --shm-size 256m \
-      -e "INDEX=$i" -e BASE=https://caddy -e "LOSS=$loss" w16-chrome >/dev/null
+      -e "INDEX=$i" -e BASE=https://caddy -e "LOSS=$loss" w16-chrome >/dev/null \
+      || say "browser $i did not start"
   done
   say "run $name: $listeners listeners and $browsers browsers, starts in $((t0 - $(date +%s))) s, lasts ${duration}s"
 
