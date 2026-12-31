@@ -33,6 +33,7 @@ from app.db.events import EventText
 from app.db.models import Appeal, MediaObject, Message, MessageRendering, ThoughtRendering
 from app.db.moderation import latest_moderation_event, record_moderation_event
 from app.db.satsang import SatsangReminderRendering
+from app.db.satsang_captions import CaptionRendering
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
 
@@ -99,6 +100,7 @@ MEDIA_USES = (
     SatsangReminderRendering.audio_media_object_id,
     Question.media_object_id,
     EventText.audio_media_object_id,
+    CaptionRendering.audio_media_object_id,
 )
 
 
