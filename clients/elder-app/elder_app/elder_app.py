@@ -6,13 +6,10 @@ devotional palette, Mulish/Noto Sans Telugu/Lora type system on a 20px
 rem root (so a 200% OS text setting scales the whole screen), and named
 interaction states with documented WCAG contrast ratios.
 
-The mic button does real browser-side recording (MediaRecorder via
-navigator.mediaDevices.getUserMedia, wired through rx.call_script) --
-genuine permission prompt, genuine capture, genuine local playback. It
-does not send anywhere: there is no backend endpoint for voice notes yet,
-and the design handoff itself doesn't specify a recipient-routing flow
-for a home-screen-level mic, so recording surfaces as a local "recorded,
-here it is" banner rather than an invented send flow.
+Voice messages are sent with the round voice button on every page
+(voice_command.js, see VOICE.md). The chat screen has no mic of its own; its
+recording code (State.start_recording and after) is kept but nothing on screen
+starts it.
 
 Design principles (Section 7.5 of the project proposal + the handoff):
   - two-taps-to-anything: Home -> tap a contact -> chat screen. One tap,
@@ -23,8 +20,7 @@ Design principles (Section 7.5 of the project proposal + the handoff):
     name is secondary. Recognition before reading.
   - bilingual (Telugu / English): a single toggle switches all UI chrome
     and contact names/metadata. Free-typed message text is left as typed.
-  - voice-first: a large press-and-hold mic button, reachable without
-    navigating anywhere.
+  - voice-first: the round voice button is on every page.
 
 Backend-reality update (2026-09-02): the team's real backend is now
 `services/gateway/` (M3's), restored to `main` and, as of PR #23, fully
@@ -191,7 +187,6 @@ TEXTS = {
         "thought_text": "Love all, serve all. Help ever, hurt never.",
         "listen_aria": "Listen to the thought for the day",
         "heading": "Your People",
-        "mic_aria": "Hold to speak a message",
         "tab_people": "People",
         "menu_label": "Menu",
         "tour_text": "Welcome! Tap the orange circle twice to access everything.",
@@ -332,7 +327,6 @@ TEXTS = {
         "thought_text": "అందరినీ ప్రేమించండి, అందరికీ సేవ చేయండి. ఎల్లప్పుడూ సహాయం చేయండి, ఎప్పుడూ బాధించకండి.",
         "listen_aria": "ఈ రోజు ఆలోచన వినండి",
         "heading": "మీ వాళ్ళు",
-        "mic_aria": "మాట్లాడటానికి నొక్కి పట్టుకోండి",
         "tab_people": "మీ వాళ్ళు",
         "menu_label": "మెనూ",
         "tour_text": "స్వాగతం! అన్నింటినీ పొందడానికి నారింజ వృత్తాన్ని రెండు సార్లు నొక్కండి.",
@@ -2289,7 +2283,7 @@ AUDIO_LABEL_HOLD_CANCEL_JS = """
 # fires `mousedown` only AFTER a tap is released -- so on a touch screen the
 # mic button (hold-to-record) recorded for zero seconds and the audio-label
 # buttons (tap-and-hold) never saw a hold. This translates touch into the mouse
-# events those buttons already handle. `data-sat-hold="press"` (the mic) takes
+# events those buttons already handle. `data-sat-hold="press"` (hold-to-record) takes
 # over the gesture completely (no scroll, no emulated mouse events, no
 # long-press menu); `"label"` leaves the browser's own tap/click alone and
 # only adds the press-and-release the hold timer needs.
@@ -4342,51 +4336,6 @@ def voice_upload_progress() -> rx.Component:
     )
 
 
-def mic_button() -> rx.Component:
-    return rx.center(
-        rx.button(
-            rx.vstack(
-                rx.box(
-                    style={
-                        "width": "26px",
-                        "height": "40px",
-                        "border_radius": "13px",
-                        "background": COLOR["card_cream"],
-                    }
-                ),
-                rx.box(
-                    style={
-                        "width": "34px",
-                        "height": "9px",
-                        "border_radius": "0 0 18px 18px",
-                        "border": f"3px solid {COLOR['card_cream']}",
-                        "border_top": "0",
-                    }
-                ),
-                spacing="0",
-                align="center",
-            ),
-            aria_label=State.t["mic_aria"],
-            on_mouse_down=State.start_recording,
-            on_mouse_up=State.stop_recording,
-            on_mouse_leave=State.stop_recording,
-            custom_attrs={"data-sat-hold": "press"},
-            style={
-                "width": "132px",
-                "height": "132px",
-                "border_radius": "50%",
-                "border": f"5px solid {COLOR['card_cream']}",
-                "background": rx.cond(
-                    State.mic_recording, COLOR["saffron_pressed"], COLOR["saffron"]
-                ),
-                "color": COLOR["card_cream"],
-                "cursor": "pointer",
-            },
-        ),
-        style={"margin_bottom": "-46px", "position": "relative", "z_index": "2"},
-    )
-
-
 def bottom_tabs() -> rx.Component:
     return rx.hstack(
         rx.button(
@@ -4876,7 +4825,6 @@ def chat_screen() -> rx.Component:
             },
         ),
         recording_banner(),
-        mic_button(),
         rx.hstack(
             rx.input(
                 id="live-chat-input",

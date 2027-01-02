@@ -47,6 +47,12 @@ _FILLERS = {
     # Telugu
     "గారు", "గారికి", "గారిని", "గారి", "జీ", "దయచేసి", "ఒక", "నేను", "నాకు", "కావాలి", "చేయాలి", "కోసం", "ఇప్పుడు", "కొత్త", "అని",
 }  # fmt: skip
+# Words a person may add to a group's name: "the Family group". Kept in the name as heard, since a
+# group can be called "Satsang Group"; `name_variants` also offers the name without them.
+_GROUP_WORDS = {
+    "group", "circle", "grup", "ग्रुप", "समूह", "मंडली", "గ్రూప్", "గ్రూపు", "గ్రూప్కి", "గ్రూపుకి",
+    "గ్రూపుకు", "సమూహం", "సమూహానికి",
+}  # fmt: skip
 _TELUGU_ENDINGS = ("గారికి", "గారిని", "గారు", "కి", "కు", "ని", "ను", "తో", "కోసం")
 
 
@@ -57,7 +63,8 @@ class Intent:
 
     @property
     def name_variants(self) -> list[str]:
-        """The name as heard, and with a Telugu case ending cut off the last word."""
+        """The name as heard, with a Telugu case ending cut off the last word, and without a word
+        that only says it is a group."""
         if not self.name:
             return []
         variants = [self.name]
@@ -67,6 +74,9 @@ class Intent:
             if last.endswith(ending) and len(last) > len(ending) + 1:
                 variants.append(" ".join([*words[:-1], last[: -len(ending)]]))
                 break
+        bare = [w for w in words if w not in _GROUP_WORDS and w not in ("కి", "కు")]
+        if bare and len(bare) < len(words):
+            variants.append(" ".join(bare))
         return variants
 
 
