@@ -451,6 +451,8 @@ def review_audio(pranam_id: str, _moderator_id: str = Depends(_moderator)) -> Re
 def approve(
     pranam_id: str, body: PranamApprove, moderator_id: str = Depends(_moderator)
 ) -> PranamReviewItem:
+    if _row(pranam_id)["author"] == moderator_id:
+        raise HTTPException(status_code=403, detail="someone else has to approve your own pranam")
     if body.show_words and _row(pranam_id)["transcript"] is None:
         raise HTTPException(status_code=409, detail="there are no words to show")
     row = _move(pranam_id, PranamStatus.WAITING, PranamStatus.SHOWN)

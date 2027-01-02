@@ -36,6 +36,7 @@ from starlette.websockets import WebSocketDisconnect
 
 import app.erasure as erasure_module
 from app.config import get_settings
+from app.db import pranams
 from app.db.admin_actions import AdminAction, record_admin_action
 from app.db.base import Base
 from app.db.karaoke import KaraokeSuggestion
@@ -67,6 +68,7 @@ from app.media_storage import get_media_storage
 from app.pipeline import _ingest_rendering_audio
 from app.tokens import issue_token
 from app.ws import manager
+from tests._pranams import announcement, circle, waiting
 
 NOW = datetime.now(UTC)
 
@@ -844,6 +846,31 @@ def test_a_recording_no_longer_stored_is_left_out_not_an_error(client, db_sessio
     data, files = _archive(client, world.person)
     assert files == {}
     assert world.voice_id in {m.media_id for m in data.messages}
+
+
+def test_approving_deletes_their_pranams_and_keeps_everyone_elses(client, db_session, admin, world):
+    """The row, the words, the recording and the events about it. They come back as a new person."""
+    notice = announcement(db_session, circle(db_session, world.person, world.other))[0]
+    theirs = waiting(db_session, notice, world.person)
+    others = waiting(db_session, notice, world.other)
+    for row in (theirs, others):
+        assert pranams.approve(db_session, row.id, moderator_id=admin.id, show_words=True)
+        pranams.save_word(db_session, row.id, "en", "Salutations")
+        get_media_storage().put(str(row.media_object_id), b"a pranam")
+    db_session.commit()
+    their_recording, kept_recording = theirs.media_object_id, others.media_object_id
+
+    _approve(client, admin, world)
+    db_session.expire_all()
+
+    assert db_session.scalars(select(pranams.Pranam.id)).all() == [others.id]
+    assert db_session.scalars(select(pranams.PranamWord.pranam_id)).all() == [others.id]
+    assert db_session.scalars(select(pranams.PranamEvent.pranam_id)).all() == [others.id]
+    assert get_media_storage().get(str(their_recording)) is None
+    assert get_media_storage().get(str(kept_recording)) == b"a pranam"
+    with pytest.raises(DBAPIError):  # the trail is append-only again
+        db_session.execute(text("DELETE FROM pranam_events"))
+    db_session.rollback()
 
 
 def test_the_archive_needs_a_sign_in(client):
