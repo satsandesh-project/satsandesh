@@ -49,13 +49,16 @@ def language_name(code: str) -> str:
 
 NAV = [
     ("Review queue", "/"),
+    ("Appeals", "/appeals"),
     ("Members", "/members"),
     ("Circles", "/circles"),
     ("Announcements", "/announce"),
+    ("Erasure", "/erasure"),
     ("Library", "/library"),
     ("Health", "/health"),
     ("Examples", "/examples"),
     ("Print", "/digest"),
+    ("Audit log", "/audit"),
 ]
 
 FIELD_STYLE = {
