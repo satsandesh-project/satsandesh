@@ -744,6 +744,29 @@ def test_an_undone_copy_does_not_keep_blocked_audio(db_session, engine, purge_se
     assert not _audio_exists(engine, media_id)
 
 
+def test_the_queue_shows_the_servers_clock_after_an_appeal_is_upheld(
+    client, db_session, login_as, moderator
+):
+    message_id, author, _ = _held(db_session, status="held")
+    left = datetime.now(UTC) + timedelta(hours=10)
+    db_session.execute(
+        update(Message).where(Message.id == message_id).values(quarantine_until=left)
+    )
+    db_session.commit()
+    login_as(author)
+    appeal_id = _appeal(client, message_id).json()["id"]
+    login_as(moderator)
+    resp = client.post(f"/moderation/appeals/{appeal_id}/resolve", json={"outcome": "upheld"})
+    assert resp.status_code == 200
+
+    (item,) = client.get("/moderation/queue").json()["items"]
+
+    assert datetime.fromisoformat(item["quarantine_until"]) == left
+    # ...though counting from the event that now heads the message would give about 72 hours.
+    newest = datetime.fromisoformat(item["latest_event"]["created_at"])
+    assert newest + timedelta(hours=72) > left + timedelta(hours=60)
+
+
 def test_the_purge_knows_every_column_that_points_at_media():
     """A new table that keeps audio must be added to app/quarantine.py's MEDIA_USES."""
     import app.db.satsang

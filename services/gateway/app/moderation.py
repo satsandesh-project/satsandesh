@@ -128,6 +128,7 @@ def to_queue_item(message, author, latest, count) -> ModerationQueueItem:
         latest_event=moderation_event_to_out(latest),
         event_count=count,
         created_at=message.created_at,
+        quarantine_until=message.quarantine_until,
     )
 
 
