@@ -70,8 +70,8 @@ def test_sound_settings_are_wired_on_the_phone():
     assert "readAloudNewMessage(data);" in src  # read aloud, in the phone's own voice
     assert "SpeechSynthesisUtterance" in src
     assert (
-        "window.__satPrefs.autoplay &&\n        !inQuietHours()" in src
-    )  # quiet hours hold autoplay
+        "window.__satPrefs.autoplay &&\n        !dataSaverOn() &&\n        !inQuietHours()" in src
+    )  # quiet hours, and the data saver, hold autoplay
     assert '"qs": self.quiet_hours_start_input' in src  # quiet hours reach the chat script
 
 

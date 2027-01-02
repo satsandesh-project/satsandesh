@@ -74,6 +74,11 @@ try:
         p: get(p)
         for p in (
             "/me/settings",
+            "/consent",
+            "/me/consent",
+            "/me/export/archive",
+            "/me/erasure-request",
+            "/agree",
             "/me/photo",
             "/people",
             "/people/photo/some-id?key=x",
@@ -114,6 +119,9 @@ try:
         got["/me/settings"].startswith("GATEWAY"),
         got["/me/settings"],
     )
+    for path in ("/consent", "/me/consent", "/me/export/archive", "/me/erasure-request"):
+        check(f"{path} reaches the gateway", got[path].startswith("GATEWAY"), got[path])
+    check("/agree (the app's consent page) stays the app's", got["/agree"].startswith("ELDER-APP"))
     check(
         "/me/photo reaches the gateway (an exact `handle /me` would give the elder app's 404)",
         got["/me/photo"].startswith("GATEWAY"),
