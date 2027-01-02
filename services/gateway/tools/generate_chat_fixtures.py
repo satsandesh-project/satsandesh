@@ -41,6 +41,7 @@ from contracts.chat.family import FamilySetupIn, FamilySetupOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.metrics import Metric, MetricsOut
+from contracts.chat.moderation import ModerationAction, ModerationLabel
 from contracts.chat.mydata import (
     ERASED_DISPLAY_NAME,
     ErasureDecideIn,
@@ -63,6 +64,24 @@ from contracts.chat.mydata import (
     MyDataExport,
 )
 from contracts.chat.people import PeopleList, Person, PhotoOut
+from contracts.chat.pranams import (
+    MyPranam,
+    MyPranamState,
+    PranamAdvice,
+    PranamAnnouncement,
+    PranamAnnouncementList,
+    PranamApprove,
+    PranamCreate,
+    PranamReason,
+    PranamReasonIn,
+    PranamReviewItem,
+    PranamReviewList,
+    PranamTile,
+    PranamWall,
+    PranamWords,
+    ReviewedAnnouncement,
+    ReviewState,
+)
 from contracts.chat.renderings import Rendering, RenderingDegradedReason
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
 from contracts.chat.voice import (
@@ -631,6 +650,80 @@ def main() -> None:
             notes=["Messages other people sent to you are theirs, so they are not in this file."],
         ),
     )
+
+    _write_pranams()
+
+
+def _write_pranams() -> None:
+    """The Pranam Wall (contracts/chat/pranams.py)."""
+    sent_at = "2026-12-29T09:00:00Z"
+    shown_at = "2026-12-29T10:00:00Z"
+    message_id = "a1b2c3d4-0000-4000-8000-000000000035"
+    mine = MyPranam(
+        id="6c1d0e3f-4a52-4b7c-8d9e-0f2a3b4c5d6e",
+        state=MyPranamState.BEING_CHECKED,
+        sent_at=sent_at,
+    )
+    card = PranamAnnouncement(
+        message_id=message_id,
+        text="ఆదివారం సత్సంగం ఉదయం పది గంటలకు.",
+        language="te",
+        translated=True,
+        audio=MediaRef(uri="media:example", format=AudioFormat.WAV_PCM16, duration_ms=3100),
+        published_at=sent_at,
+        my_pranam=mine,
+    )
+    words = PranamWords(text="నమస్కారం స్వామీజీ.", language="te", translated=False)
+    _write(
+        "pranam_create.json",
+        PranamCreate(
+            media_ref=MediaRef(uri="media:example", format=AudioFormat.WEBM_OPUS, duration_ms=4200),
+            source_lang="te",
+            client_request_id=_CLIENT_MSG_ID,
+        ),
+    )
+    _write("pranam_approve.json", PranamApprove(show_words=True))
+    _write("pranam_reason_in.json", PranamReasonIn(reason=PranamReason.UNCLEAR))
+    _write("pranam_mine.json", mine)
+    _write("pranam_announcement_list.json", PranamAnnouncementList(items=[card], has_more=False))
+    _write(
+        "pranam_wall.json",
+        PranamWall(
+            announcement=card,
+            items=[
+                PranamTile(
+                    id="7d2e1f40-5b63-4c8d-9e0f-1a3b4c5d6e7f",
+                    display_name="Lakshmi",
+                    seconds=4,
+                    shown_at=shown_at,
+                    words=words,
+                    is_mine=False,
+                )
+            ],
+        ),
+    )
+    item = PranamReviewItem(
+        id="7d2e1f40-5b63-4c8d-9e0f-1a3b4c5d6e7f",
+        state=ReviewState.WAITING,
+        display_name="Lakshmi",
+        seconds=4,
+        sent_at=sent_at,
+        is_mine=False,
+        transcript="నమస్కారం స్వామీజీ.",
+        transcript_language="te",
+        english="Salutations, Swamiji.",
+        advice=PranamAdvice(
+            label=ModerationLabel.A_DEVOTIONAL, action=ModerationAction.ALLOW, confidence=0.9
+        ),
+        announcement=ReviewedAnnouncement(
+            message_id=message_id,
+            text="Satsang on Sunday at ten in the morning.",
+            language="en",
+            published_at=sent_at,
+        ),
+    )
+    _write("pranam_review_item.json", item)
+    _write("pranam_review_list.json", PranamReviewList(items=[item]))
 
 
 if __name__ == "__main__":
