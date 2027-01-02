@@ -129,7 +129,12 @@ class ReminderNotFinished(Exception):
     served are never pushed again."""
 
 
-_AUDIO_TYPES = {"wav_pcm16": "audio/wav", "ogg_opus": "audio/ogg", "mp3": "audio/mpeg"}
+_AUDIO_TYPES = {
+    "wav_pcm16": "audio/wav",
+    "webm_opus": "audio/webm",
+    "ogg_opus": "audio/ogg",
+    "mp3": "audio/mpeg",
+}
 
 
 def _now() -> datetime:

@@ -246,8 +246,11 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     separate low-privilege app role -- an infra change (`db/init/`, compose
     env), not done here. Also: the one purge path
     (`SET LOCAL app.allow_audit_purge = 'on'`) is for erasure on request;
-    nothing calls it yet outside test cleanup, and who may invoke it is
-    undecided.
+    since Week 15 one thing calls it outside test cleanup:
+    `app/erasure.py::_pseudonymise_audit`, when an admin approves a person's
+    erasure, rewrites the `admin_actions` rows that name them (same id and
+    time, name replaced) and closes the window at once. It is the only
+    sanctioned rewrite of the audit log. `moderation_events` is not touched.
 
 14. **Who may open a held message's audio is a global-role rule only.**
     `user_can_fetch_media` lets `users.role` in (`moderator`, `admin`) fetch
@@ -778,14 +781,43 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     list says ended, recovering when a cut stream came back). **Not done:** no phone, no iPhone, no
     3G, and the Telugu wording has not been read by a native speaker. The certificate case is
     reproduced as "the stream never loads", not as an untrusted certificate. **Owner:** M2, Week 10.
-43. **A satsang that never ends, and one that ends too soon.** Measured on the real media server
-    (#37, #38): a publisher that goes silent leaves the row `live`; the media server now drops it
-    after 30 s of silence, and a moderator can end a live satsang by hand (`POST /sessions/{id}/end`,
-    and the End button on the admin page, which asks first). Still open: there is no watchdog for a
-    done-hook that never arrives (a gateway down at that moment), so that satsang stays live, and only
-    one can be live, until a moderator ends it; and ending is final, so a speaker whose phone drops
-    for ten seconds cannot come back. A grace period before `ended` is one design that fixes the
-    second and needs the first's watchdog anyway. **Owner:** M2, Week 10 (the decision is the user's).
+43. **A speaker whose phone drops cannot resume, and a satsang whose end-of-stream never arrived blocks the next.
+    DECISION 2026-10-16: the grace period is DEFERRED to Week 16 (hardening), not built in Week 10.** **What a drop
+    does today.** The media server reports the stream gone (the phone closes the socket, or goes silent for 30 s,
+    #38) and the gateway's done-hook sets the satsang `ended`; the database allows only `scheduled -> live|cancelled`
+    and `live -> ended`, so **`ended` is final**, and a publish for anything but a `scheduled` satsang is refused
+    with 403 (#37, measured on a real stack). For a 40-minute discourse on campus Wi-Fi: the speaker's app loses
+    its connection and fails to reconnect, with no word of why (what Larix prints is **unknown**: it has not been
+    installed); the listeners hear the buffered 10 to 15 s, then silence, then the screen says "waiting for the
+    speaker", then "This satsang has ended", with the discourse half over and nothing recorded (and #52 says the end
+    is cut off early); the moderator cannot restart it: they **schedule a new satsang** (a new id, key and ingest
+    URL), the speaker re-enters it, the listeners return to the list. About 2 minutes of work and the earlier part
+    is lost. **Measured, with a caveat:** a real ffmpeg publish to the real media server, the real player and hls.js
+    in headless Chrome, and the "drop" a `SIGSTOP` then `SIGCONT` of the publisher, **not a radio drop**: a pause
+    of 15 s changed nothing but the sound (about 12 s of buffer, then a 5 s stall, then it resumed; no done-hook);
+    25 s likewise (a 17 s stall); 40 s was dropped by the media server before it ended and the publisher never came
+    back. **Not measured: whether a real phone's connection survives a Wi-Fi drop at all** (does its OS close the
+    socket? after how long?): that is REHEARSAL.md step 10, and it decides whether this is rare or routine.
+    **The price, counted, of a grace period** (an `interrupted` status; the done-hook sets it and enqueues an
+    end-if-not-resumed job on the queue that exists; a publish for an interrupted satsang with the same key goes
+    live again; the same job is the watchdog for a lost done-hook): about 13 production files (the new migration, the
+    model, the routes and hooks, the contract and its mock, the elder pages and the admin page), about 450 lines,
+    and about 40 new tests (about 650 lines) plus edits to the existing ones that name a status (the status values
+    appear in about 17 files I own); **a contract change**
+    (`SatsangStatus` gains a value, so `CONTRACTS_VERSION` goes 0.10.0 to 0.11.0 and 12 files carry the version,
+    golden fixtures other members own among them); it rewrites the status trigger, the one rule that keeps the
+    table honest; it is the **fourth** revision on a chain whose second and third (`d3a9f1c27b58`, `c8f2a6d41e93`)
+    are in unmerged PRs, so it must be built on top of them and the deploy plan's migration round trip redone; and
+    the only part that touches the real media server (a reconnect while the old connection lingers) needs a fresh
+    real-stack proof. **Why deferred:** the whole price is spent on a failure nobody has seen on a real phone; the
+    checkpoint is days away and six Week 10 PRs are still unmerged; the recovery costs about 2 minutes and is written down
+    (REHEARSAL.md: "the manual way out"). **What would change it:** step 10 showing that an ordinary drop (a phone
+    switching access points, a screen lock) ends the satsang; or a speaker who cannot re-enter a new URL in time.
+    **Not changed meanwhile:** `drop_idle_publisher` stays 30 s (raising it widens the window in which a lost
+    done-hook leaves a satsang live). **The Week 16 design, so the work is not rediscovered:** `interrupted` status
+    plus `interrupted_at`; the done-hook sets it unless a moderator ended it; the job ends it after a grace period if
+    no publish arrived; the contract change is its own PR with the mock, merged first. **Owner:** M2. **Date:** decided
+    2026-10-16, to be built in Week 16 unless step 10 reopens it earlier.
 44. **A satsang is organisation-wide, not scoped to a circle.** The base setup does not say; decided
     from the documents: the Month 3-4 plan lists the satsang's data as "sessions (title, speaker, start
     time, stream key, status, reminder sent)" with no circle, while the bhajan rooms, the listen
@@ -950,7 +982,74 @@ format of `contracts/chat/OPEN_QUESTIONS.md` and
     from the database in chunks (`substring(audio from ... for ...)`) instead of loading them
     whole; or store recordings as files or in object storage and let Caddy serve them; or cap songs
     lower (a 3-minute MP3 at 128 kbit/s is about 3 MB). **Owner:** M1; **date:** 2026-12-08.
+## Decisions: family onboarding and faces before names (Week 13 design, 2026-12-25)
+
+55. **The flow.** A family member, signed in on THEIR phone, enters the elder's name, takes a photo,
+    picks the language and the circles, and gets a QR. The elder's phone scans it with its normal
+    camera, opens the existing `/claim` page and signs in with one tap. `POST /onboarding/family`
+    (contracts/chat/family.py). **Owner:** M2; **date:** 2026-12-25.
+
+56. **Sign-in reuses M4's single-use claim, unchanged.** The QR holds `<elder app>/claim#claim=<code>`;
+    `issue_claim` (app/db/claims.py) and the `/claim` page are not edited. The older invite QR holds a
+    bare token, which a phone camera cannot open, and no elder-app page calls `/onboarding/activate`;
+    `/invite`, `/qr` and `/activate` stay as they are. **Caveats found in the code, not fixed here:**
+    (a) the gateway has no setting for the elder app's address (the admin console builds its claim QR
+    from `CONSOLE_ELDER_APP_URL`; `PUBLIC_ORIGIN` only reaches the elder-app container), so the routes
+    PR needs a new setting (e.g. `ELDER_APP_URL`) to draw a QR on the server; (b) the `/claim` page
+    stores the user id as the app's token, so one-tap sign-in works only under `AUTH_MODE=legacy`,
+    where an id is a credential; (c) the `AdminClaimOut` docstring says `/#claim=` but the code and the
+    page use `/claim#claim=`. **Owner:** M2 (a); M4 (b, c).
+
+57. **Who may set someone up: a moderator or an admin by USER role (`users.role`, which only an admin
+    sets), not "anyone who belongs to a circle".** The first draft said "a signed-in person in at
+    least one circle" and the code broke it: `POST /circles/{id}/join` lets any signed-in person join
+    any circle by id (role `member`, no invite), `POST /circles` lets anyone create one (and become its
+    admin), `POST /circles/{id}/members` lets any member add anyone, and circle invites exist only as a
+    contract and a mock (contracts/chat/invites.py), not as gateway routes. The elder app calls create
+    and join, so M1 depends on them being open. Membership therefore excludes nobody. **Kept:** the new
+    account is always role `elder`; it joins only circles the person is a member of, always as a plain
+    `member`; at least one of them is a `group` circle (or the elder would see nobody); 5 setups per
+    person per day (from configuration); 429 above that. **Later, not in this PR:** an admin-granted
+    flag so ordinary family members can do it (needs a `users` column and a console toggle).
+    **Owner:** M2; **date:** 2026-12-25.
+
+58. **The photo is optional and uploaded after the account exists**
+    (`PUT /onboarding/family/{id}/photo`), so a failed upload never loses the setup. It needs
+    `photo_consent: true` at setup (else 409). Only the person who made the setup may upload (404 for
+    anyone else). The upload cap is 2 MB (`MAX_PHOTO_UPLOAD_BYTES`; the elder app shrinks a photo to at most 1024 px
+    before sending it).
+    **Owner:** M2.
+
+59. **Who sees a name or photo through these routes:** yourself; people who share a GROUP circle with
+    you; and the two people in one family setup. Announcement circles do not count (one-to-many).
+    **Caveat:** because joining a circle is open (57), "shares a group circle" is not yet a barrier: a
+    person who joins a circle can see its members' names and photos. It becomes one when the gateway
+    implements circle invites. `/people` returns an id, a name and a link only. **Owner:** M2 (the
+    routes); M1 (circle invites).
+
+60. **`users.photo` holds the stored photo's id, never a path or a URL.** The column exists and nothing
+    wrote it before; no new column on `users`. Photos are stored as files under a `profile-photos`
+    folder of `MEDIA_STORAGE_ROOT`, not as `media_objects` rows (those are audio, transcribed, and
+    deleted after 30 days by `app/retention.py`). **Owner:** M2.
+
+61. **A photo is fetched with a signed link that expires within 48 hours; it is never saved.** An
+    `<img>` tag cannot send a Bearer token. The key is an HMAC under `JWT_SECRET` with its own
+    `photo:` prefix, and its expiry is rounded to a day so the same photo has the same link all day
+    and the browser can cache it. The query parameter is named `key` because the open log-redaction PR
+    (#269) hides that name. A wrong, missing, expired or unknown key all answer the same 404. A renewal (`.../claim`) replaces
+    an unused, unexpired code and does NOT extend it; once the elder has signed in or the code has
+    expired the answer is 409 "ask an admin", so a family member cannot mint a way into an account
+    later. **Owner:** M2; **date:** 2026-12-25.
+
 ---
+
+55. **"Download my data" and erasure requests are off until there is a proper sign-in. DECIDED
+    2026-12-28.** With `AUTH_MODE=legacy` the id is the token and members see each other's ids, so
+    anyone could take a person's data and recordings in one zip, or ask for their erasure. The five
+    `/me/export*` and `/me/erasure-request` routes now need a signed token. Consent is not affected.
+    The elder app sends the id, so both are off there until it holds a signed token; a person asks
+    someone at the organisation instead, and there is no route for an admin to start an erasure.
+    *Reopen when:* sign-in gives the elder app a signed token. **Owner:** M1.
 
 ## Decisions: a listener's question to the speaker (Week 11 design, 2026-12-11)
 
@@ -1133,6 +1232,12 @@ token, which no real speaker will do comfortably. (c) A Hindi asker's words are 
 screen is English. (d) A phone that records only MP4 (iPhone below iOS 18.4, expected, not tested) cannot ask aloud,
 and there is no typed-question box on the screen although the route takes text. (e) The ask-to-appears time D7 asks
 for is still unmeasured. **Owner:** M2, Week 11; (b) to (d) need the user's call before a pilot.
+**Update 2026-12-21 (e):** measured on a test stack with the real models (`infra/satsang/GATE_WEEK11.md`): a spoken
+question of 3 to 4 s reached the speaker's page 12 to 14 s after the button was released (45 s for a 6 s clip, stage
+split not logged), a typed one 6 s after it was asked; a lightly loaded shared host, synthetic speech, headless
+Chrome. Not a phone, not a person, not under load. Two things it found: the question job calls the render service
+even when the speaker's language is `en` (so a render outage fails every question; skipping it for `en` is a small
+change in `satsang_questions.py`, not made), and the per-asker limit of five counts failed, blocked and held questions.
 48. **An elder cannot ask for one satsang, only for the list; "ended" is inferred.** There is no
     `GET /sessions/{id}` for a listener, and the list leaves a satsang out the moment it ends, so the
     listen screen says "ended" when a satsang it saw live (or was playing) leaves the list, and "not
@@ -1160,3 +1265,190 @@ shows the reminder's words and plays its sound. *Still open:* (a) no push has be
 Google's push service (`GATE_WEEK10.md`, update); (b) nobody has heard a spoken reminder (the
 browser check used a test tone); (c) an iPhone only takes web push from a site on the home screen, and the
 app has no manifest; (d) the message pushes now wait 24 h for an unreachable phone. **Owner:** M2; (c) with M1.
+
+## Decisions: the speaker's translated cards (W12-0, Week 12 design, 2026-12-21)
+
+Design only: no code, contract or migration in the PR that carries this. Written from `contracts/ai/render.py`,
+`contracts/ai/pivot.py`, `infra/satsang/README.md`, `app/satsang.py`, `app/ws.py`, the listen page and the numbers
+below. **The brief said the plan text was in it; no plan text about cards is in the brief or the repository**, so the
+feature is taken as the brief describes it: the satsang's speaker (or an admin) sends a short **card** (a quote, a
+word) while the satsang is on, and each listener sees it in **their** language within seconds. Nothing here is measured
+on a phone or with a person. W12-1 to W12-9 answer the brief's items 1 to 9, in order.
+
+**What was measured for this** (the real services on a throwaway stack on the shared server, 21 Dec; not a phone; each
+AI service capped at 4 CPUs; host load about 1.5):
+
+| What | Result |
+|---|---|
+| `render`, a 62-character card | Telugu 1.4 to 1.6 s, Hindi 1.3 to 1.4 s, **both 2.5 to 2.9 s** (languages are rendered one after another) |
+| `render`, a 254-character card | Telugu 3.8 to 4.2 s per language, **both 7.7 to 8.0 s** |
+| `render` for English | 0.0 s: the text comes back unchanged, marked text only (no English voice) |
+| `render`'s audio | always made, 6 to 7 s of speech for the short card, 17 to 20 s for the long one; **no text-only flag** |
+| `pivot` (Telugu or Hindi to English), typed text | 0.4 to 1.0 s |
+| the real classifier, one check | 5.2 to 6.3 s (13.7 s for the first of a run); it **blocked a paraphrase of Gita 11.32** (`E_HARMFUL`, 0.95); it has no exemplars |
+| a plain authenticated read of one satsang | median 7.3 ms; fine up to 15 at a time (62 to 92 requests/s); **at 16 at a time the gateway stalled** (140 of 160 timed out; the database log shows idle-in-transaction terminations; the default pool is 15) |
+| the delay from the speaker to a listener | about 15 s, **predicted**, never measured on a phone (`infra/satsang/README.md`) |
+
+**W12-1. Who may post, and when.** The satsang's speaker (`speaker_user_id`) and **admins**; not moderators. Key
+rotation allows moderators too (`_PRIVILEGED`), but a card is text in the speaker's name put in front of everyone; a
+moderator's job is to judge other people's messages. Anyone else: 403; an unknown satsang: 404 (as for the key).
+*Preparing is allowed before the satsang starts; showing is not.* A card sent while the satsang is `scheduled` or `live`
+is stored and rendered at once (`preparing`, then `ready`); nothing reaches a listener until the speaker **shows** it,
+and showing is refused (409) unless the satsang is `live`. A speaker with quotes planned has them ready, and a card
+typed live pays its 1.4 to 8 s of render in the background. `ended` and `cancelled`: no new card and no show (409). **At
+the end, whatever card is up is cleared in the same transaction** that ends the satsang (both `on_publish_done` and the
+admin's end, as questions are in D6), so a listener who opens the page afterwards sees none. Cards are kept with the
+satsang for the speaker's and admins' history and for the audit; they are not deleted. States: `preparing`, `ready`
+(or `failed`, with the languages that did render still usable), `shown`, `cleared`.
+
+**W12-2. Source language, pivot, render.** The card carries `source_language`, defaulting to the speaker's
+`preferred_language`, read when the card is made and stored on it. `en`: no pivot, the text is the English. `hi` or
+`te`: **pivot first** (0.4 to 1.0 s), then render. Typed text matters here: it is the speaker's own script, not
+speech recognition's guess (the same Telugu typed translated correctly where the spoken version did not, GATE_WEEK11).
+Then, per listener language: **the speaker's own language gets the original** (no render, no audio: they hear the
+speaker), **English gets the pivot** (render's `en` is a pass-through; the call is skipped), **every other renderable
+language** is rendered. A source language the pipeline cannot pivot (`LanguageCode` is only `en`, `hi`, `te`; a Sanskrit
+verse, Tamil) is **shown as typed to everyone, with a plain note that it is not translated**: refusing it would turn away
+the most likely card. The English pivot is stored and shown to the speaker in the preview, the only check a speaker who
+cannot read Telugu has on what listeners will read.
+
+**W12-3. Audio, and render being slow.** **Offered, on a tap, never played by itself.** Reasons: render makes the audio
+whether wanted or not (no text-only flag; asking M3 for one is a request, not a change made here), so it costs nothing
+more; but nobody has judged the Piper Telugu and Hindi voices (robotic; `GATE_WEEK11`), and a voice starting over the
+live stream is the most confusing thing a card could do. The button is large and in the listener's language; while the
+quote plays the page lowers the stream to about a fifth and restores it after (testable in headless Chrome; what a
+phone's operating system does is not observable from a page). A rendering marked text only (`degraded`) shows no button
+(`contracts/chat/README.md`: "show the text and hide the play button"); English never has one. Storage: a short card's
+audio is about 300 KB per language, a long one about 900 KB; 20 cards in two languages is under 40 MB, kept and deleted
+with the card. *"Show first in the speaker's language, then swap in each translation" is a fallback, not the design:*
+the measured render is 1.4 s to 8 s and the card is held back by 15 s (W12-6), so normally every language is done before
+the card is visible. If one is not (a slow or failed render), the listener sees the **source-language text with a quiet
+"translating..."** and the translation replaces it on a later poll; **if render is down the card stays in the source
+language, marked degraded**, as the reminder and the messages do. **A design that only works if render is fast is not
+a design**, and this one does not.
+
+**W12-4. Which languages.** **Every renderable language except the source's, always.** There are only two to render
+(Telugu and Hindi), so the worst case is two renders: 2.5 to 2.9 s for a short card, about 8 s for the longest allowed.
+"Only languages someone is actually listening in" would save one render and needs presence the gateway does not have (a
+listener holds no socket; the stream goes straight through nginx): the poll in W12-5 could provide it, at the price of
+tracking. Rendering both always gives every late joiner their language at once and has no state to get wrong.
+**Reopen if** a third language is added: each one adds 1.4 to 4 s, and then "languages polled in the last 5 minutes,
+the rest on first request" becomes worth building.
+
+**W12-5. Delivery: polling.** The app's one WebSocket is opened in `elder_app.py` (M1's, `new WebSocket(WS_URL + "/ws...")`)
+and its frames are handled there; a new frame type is a shared contract change (`FrameType` in
+`contracts/chat/envelope.py`) and an edit to M1's file. `app/ws.py`'s manager is in memory in one process, and a
+listener who was disconnected misses a frame and must read anyway; the listen page holds no socket and re-reads the list
+every 12 s. At pilot size (assumed, not measured: 50 listeners in one satsang):
+
+| Option | Cost at 50 listeners | Verdict |
+|---|---|---|
+| a per-session WebSocket opened by my listen script | 50 held sockets on an in-memory, single-process manager, a new route, token handling, reconnect logic, **and the poll is still needed for reconnects**: two code paths | no |
+| Server-Sent Events | 50 held connections; whether Caddy streams them unbuffered is untested; reconnect logic; at a 15 s hold it buys nothing | no |
+| **polling `GET /sessions/{id}/captions/current` every 4 s, jittered +-1 s, with an `ETag` (304 when nothing changed)** | about 12.5 requests/s, about 0.1 in flight at a time (a read takes about 7 ms here), no state | **yes** |
+
+The numbers say where the danger is: **the gateway stalls above 15 requests at once**, so the poll must be one short
+query, no second database session, no call out, jittered and backed off, and a *synchronised* burst (every phone
+reconnecting after a network drop) is the case to fear, not the steady 12.5/s. "Within seconds" comes from the
+hold-back, not the poll (W12-6): the poll adds at most 4 s, inside the 15 s. The response says how many seconds until
+the card is visible (`visible_in_s`), so no clock has to agree with the server's. The shape is the one a pushed frame
+would carry, so a later push changes the transport and nothing else. **Reopen if** one gateway process must serve more
+than a few hundred listeners at once, or the pool limit is fixed and a push is wanted for its own sake.
+
+**W12-6. The stream delay: hold the card back.** A card becomes visible at `shown_at + CARD_DELAY_S` (a setting, **15 s
+by default**), computed on the server so all listeners agree. A card shown at once arrives 15 s before the words it
+quotes are heard, while the speaker is still on the last point; an elder would read it, not understand it, and look away
+by the time it is explained. Held back, it appears as the words arrive. The speaker's own screen says when listeners will
+see it ("in 15 s, at 14:03:22") so the wait is never a surprise. Render time hides inside the hold (at most about 8 s
+measured). **The 15 s is a prediction** (`infra/satsang/README.md`, one run of `ffmpeg` as the listener, never a phone);
+REHEARSAL step 9 (#175) measures it, and the setting is changed to what it finds. A listener some seconds off is
+harmless; one 15 s off is the confusing case.
+
+**W12-7. Late joiners and how long a card stays.** `GET /sessions/{id}/captions/current` returns the current card in
+the caller's language, or none. A card stays **until the next card replaces it, the speaker clears it, the satsang ends,
+or 120 s after it became visible** (a setting: judgment, not measured; about the time to read 200 characters at an
+elder's pace with margin). A quote answers a moment in the talk; one left up for an hour misleads. A listener who
+joins inside the window sees it at once with its remaining time, no hold-back (the hold-back is for those already
+hearing the words); after the window, nothing. **Clearing is immediate on the server** and reaches a listener at their
+next poll, at most about 5 s later.
+
+**W12-8. Moderation: no, as a decision.** A card does **not** go through the classifier. (1) The author is the satsang's
+own speaker or an admin, signed in and accountable, unlike a peer's message. (2) The measured cost: 5 to 6 s per check
+(13.7 s for the first), one at a time, the slowest stage in the card's path. (3) **The measured error**: the real
+classifier blocked a paraphrase of Gita 11.32 as `E_HARMFUL`, 0.95. A blocking check would silence a speaker quoting the
+Gita mid-discourse, and the policy has no exemplars (the service says it is not fit for the pilot). (4) It judges English;
+a Telugu card would be judged through the pivot, and a mistranslation would pass anyway. What stands in its place:
+**preview** before show (what listeners will see, and the English), a **clear** button for the speaker and any admin,
+every card **recorded** (who, when, text, languages, shown and cleared, as `admin_actions` is), the limits in W12-9, and
+posting restricted to the speaker and admins. **Reopen if** a guest or less trusted speaker role appears, a card is ever
+pulled after listeners saw it, or the classifier has exemplars and a measured false-block rate low enough to trust. The
+upgrade then is a **non-blocking** check that flags to admins after the card is up, not a gate.
+
+**W12-9. Limits.** *Length:* **200 characters** (the longest card measured, 254, took 3.8 to 4.2 s per language and
+7.7 to 8.0 s for both; 200 is about 3 s and 6 s, inside the 15 s hold, and about eight lines in large type on a phone;
+a typed question allows 300). *Rate:* at most one **show** every 10 s (a card needs reading time and replaces the one
+before); at most one **new card** every 5 s per speaker (renders run one at a time on a shared host); at most 20 cards
+waiting (`preparing` or `ready`) and 60 shown in one satsang. **The numbers are judgment for a pilot, not
+measurements, and are settings, not code.** Text only: whitespace-trimmed, empty refused, control characters removed,
+never rendered as HTML (the page uses `textContent`).
+
+**Not decided here, owner:** the contract (`CaptionCardCreate` for the poster, a separate `CaptionCardOut` for the
+listener, no user ids; its own PR with the mock first; it takes the next free `CONTRACTS_VERSION` when it is written,
+M2), the two tables and the migration (one head, M2), the listen page and the speaker's box (my files, M2), a text-only
+render flag (M3), the Telugu and Hindi words on the screens and the Piper voices (a native reader, the user), the stream
+delay on a phone (#175 step 9), and **the gateway's stall at 16 concurrent requests** (shared code in `app/db/base.py`
+and the auth dependency, not mine; found while measuring this, and reported in `GATE_WEEK11.md`).
+
+## Decisions: the Pranam Wall (Week 15 design, 2026-12-29)
+
+The design came with the Week 15 brief, as D1 to D10. It was checked against the code on `main` (`c6b6b2b`)
+before being written here; where the code cannot do what the brief says, the entry says so. Shapes:
+`contracts/chat/pranams.py`. Numbering starts at 71 because the unmerged Week 12 to 14 branches reach 70.
+
+71. **D1. A pranam is a voice response of 1 to 15 seconds to an announcement, not a message.** Voice only, no
+    typing. Its own table, never in a chat, no replies. An "announcement" is what `publish_announcement`
+    (`app/admin_org.py`) makes: a text message in a circle of kind `announcement`. As the weekly digest does
+    (`app/digest.py::_announcements`), only text ones are listed, so a voice note posted into such a circle gets
+    no wall. **The 15 seconds cannot be fully enforced:** `POST /media` takes the recording's length from the
+    client, optionally, and never measures it. So the contract requires a declared length of 1 to 15 s, the
+    gateway refuses audio over 256 KiB (about 32 s at 64 kbit/s, as for satsang questions) and the page stops
+    at 15 s. A hand-made request can still send a longer clip within that size. Taken on the recommendation in
+    the Week 15 code reading; **reopen** if the gateway comes to measure audio.
+72. **D2. A person approves every pranam before anyone else hears it.** The pipeline (transcribe, pivot,
+    moderate) runs first and only advises: its verdict never puts a voice on the wall and never refuses one.
+    Why: in the Week 11 gate's run with real models a spoken off-policy question was garbled and not blocked,
+    and a paraphrase of Gita 11.32 was blocked (`infra/satsang/GATE_WEEK11.md`, "Update 2026-12-21"). The wall
+    plays the voice, not the transcript.
+73. **D3. A failed model never loses an elder's voice.** If the AI services are down the pranam still reaches the
+    moderator, marked "not checked by the computer". `app/jobs.py` has no hook for a job that dies, so a pranam
+    left `received` with a dead or overdue job is swept to `waiting`, as satsang questions are swept.
+74. **D4. The tile plays the original voice.** A line of text in the reader's language appears under it only if
+    the moderator says the words are right: approval is "voice only" or "voice and words". **The limit:** the
+    moderator checks the transcript and the English; nobody checks the other translations.
+75. **D5. Members of the announcement's circle respond and listen; nobody else, not even by id** (a 404, as
+    satsang questions answer a stranger). One exception: a moderator or admin reviewing need not be in the
+    circle.
+76. **D6. One announcement sent to all circles is one card and one wall** for a reader who is in several of its
+    circles. The copies are matched as the digest matches them: same author, text and time (the copies are
+    written in one transaction, so their times are identical). A reader hears a voice when **its author and the
+    reader are both in some circle that got the announcement**, whichever copy the pranam was posted to. The
+    brief said "only voices from circles they are in" and did not settle a pranam posted to one copy by someone
+    who is also in another; this reading was taken on the recommendation in the Week 15 code reading.
+77. **D7. One live pranam** (received, waiting or shown) per person per announcement, counted across its copies.
+    Taking it back, or having it declined or removed, allows another. At most 10 a day per person, a "day" being
+    the last 24 hours and counting every pranam made in it, whatever became of it.
+78. **D8. Calm by design.** No counts, no likes, no ranking, no notifications. Newest first.
+79. **D9. The 30-day voice rule applies.** The recording is swept like every other (counted from upload), and
+    the tile then leaves the wall.
+80. **D10. A tile shows a name, never an id.** A person still called "Test Elder" (the legacy sign-in's
+    placeholder in `app/auth.py`) is shown as "A devotee".
+
+**States.** `received` (being checked), `waiting` (for a person), `shown`, `declined`, `removed` (was shown,
+taken down), `withdrawn` (by its author). An elder is told only four things: being checked, on the wall, not put
+on the wall, taken back. **Decline and remove reasons** are a short fixed list, chosen here because the brief
+asked for one and did not name it: cannot be heard clearly; not a pranam; hurtful; gives private details;
+other. The elder is not told which.
+
+**Open.** Nothing stops a moderator approving their own pranam: the brief did not say, and refusing it would
+strand the only moderator's own pranam in a small pilot. `is_mine` is on the review item so the console can
+say so. **Owner:** the user.
