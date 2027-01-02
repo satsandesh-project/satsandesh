@@ -19,6 +19,7 @@ from app.digest import router as digest_router
 from app.exemplars import router as exemplars_router
 from app.jobs import register_handler, run_worker_loop, worker_id
 from app.karaoke import router as karaoke_router
+from app.library import router as library_router
 from app.log_redact import install_redaction
 from app.media import router as media_router
 from app.messages import router as messages_router
@@ -142,6 +143,7 @@ app.include_router(digest_router)
 app.include_router(consent_router)
 app.include_router(mydata_router)
 app.include_router(erasure_admin_router)
+app.include_router(library_router)
 
 
 @app.get("/health")
