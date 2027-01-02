@@ -13,6 +13,17 @@ independent counters: contracts/ai/ and contracts/chat/ are owned and
 evolved on different schedules by different people, so pinning them to one
 number would force one package's churn onto the other for no shared benefit.
 
+0.29.0 -> 0.30.0 (Week 15): new payloads for consent and "my data" (contracts/chat/consent.py,
+`/consent`, `/me/consent`; contracts/chat/mydata.py, `/me/export`, `/me/erasure-request`,
+`/admin/erasure-requests*`). Two new `AdminActionKind` values, `erasure.approve` and
+`erasure.decline` (target_type "user"). No existing payload changed.
+
+0.28.1 -> 0.29.0 (Week 14): `UserSettingsOut.data_saver` and `UserSettingsUpdate.data_saver` (the
+low-bandwidth switch; false by default, so an older payload still parses).
+
+0.28.0 -> 0.28.1: ModerationQueueItem gained `quarantine_until` (optional; an older payload still
+parses), so the console shows the real time left.
+
 0.27.0 -> 0.28.0 (Week 13): new payloads for appeals and the 72-hour quarantine
 (contracts/chat/appeals.py, `/messages/{id}/appeal`, `/moderation/appeals*`). MessageOut gained
 `quarantine_until` and `appeal_status` (author-only, optional; an older payload still parses).
@@ -95,6 +106,13 @@ by the weekly digest (#233); a version never goes back.
 
 0.26.0 -> 0.27.0: GET /admin/digest, a PDF (contracts/chat/digest.py). No existing payload
 changed; its models are a query and the content the PDF is built from, not JSON responses.
+
+0.27.0 -> 0.31.0 (Week 13): new payloads for setting an elder up from a family member's phone
+(contracts/chat/family.py, `POST /onboarding/family`, `.../{id}/photo`, `.../{id}/claim`) and for
+photos and the people you may see (contracts/chat/people.py, `/people`, `/people/photo/{id}`,
+`/me/photo`). No existing payload changed. 0.28.0 to 0.30.0 are taken by open PRs (#253 and #264
+both claim 0.28.0; #268 and #272 0.29.0; #273 0.30.0): whichever of them merges after this
+renumbers.
 
 0.28.0 -> 0.33.0 (Week 12): new payloads for the speaker's translated cards
 (contracts/chat/satsang.py, `/sessions/{id}/captions*`): `CaptionCardCreate`,

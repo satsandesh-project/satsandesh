@@ -33,6 +33,7 @@ import uuid
 from contracts.chat.common import AudioFormat
 from contracts.chat.media import MediaUploadOut
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
@@ -50,6 +51,7 @@ from app.id import generate_uuid7
 from app.media_storage import get_media_storage
 from app.models import User
 from app.tokens import looks_like_jwt
+from app.transcode import compress_voice
 
 router = APIRouter()
 
@@ -121,6 +123,15 @@ async def upload_media(
     if existing is not None:
         return _to_media_upload_out(existing)
 
+    # Week 14: store the smaller Opus copy (the retry key above stays the hash of what the client
+    # sent, so a repeat upload of the same recording is still recognised). ffmpeg is slow next to
+    # everything else here, so it runs off the event loop. None means keep the bytes as sent.
+    stored_format = format.value
+    db.commit()  # ffmpeg can take longer than the database lets a transaction sit idle
+    compressed = await run_in_threadpool(compress_voice, data, stored_format)
+    if compressed is not None:
+        data, stored_format = compressed.data, compressed.format
+
     storage = get_media_storage()
     media_id = generate_uuid7()
     storage.put(str(media_id), data)
@@ -129,7 +140,7 @@ async def upload_media(
             db,
             media_id=media_id,
             author_id=author_id,
-            format=format.value,
+            format=stored_format,
             sha256_hex=sha256_hex,
             size_bytes=len(data),
             duration_ms=duration_ms,
