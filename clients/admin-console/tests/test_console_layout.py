@@ -78,7 +78,7 @@ def test_the_new_circle_placeholder_fits_a_320px_phone():
     assert "For example: Evening Satsang" not in text
 
 
-def test_an_empty_queue_says_what_will_appear_and_how_to_check():
+def test_an_empty_queue_says_what_will_appear():
     text = _text(queue.index())
     assert "Nothing is waiting for review." in text
-    assert "Open this page again to check for new ones." in text
+    assert "New ones show up by themselves." in text
