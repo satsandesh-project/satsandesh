@@ -86,7 +86,7 @@ def test_the_buttons_repeated_down_a_list_say_whose_they_are() -> None:
     assert '"Sign-in QR for "' in members_page
     assert '"Open "' in circles_page
     assert '"Remove "' in circles_page
-    assert '"Yes, take "' in circles_page and '"No, keep "' in circles_page
+    assert '"Take them out: "' in circles_page and '"No, keep them: "' in circles_page
     assert '"Role of "' in circles_page
     assert '"Copy the circle ID of "' in circles_page
     assert '"Circle ID of "' in circles_page, "the read-only ID field has a name too"

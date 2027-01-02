@@ -5,7 +5,8 @@ A circle is either a "group" (anyone in it can post) or an "announcement" circle
 (only moderators and admins post, everyone reads). The kind is chosen when the
 circle is made and cannot be changed afterwards: switching a circle that already
 has messages would change who may post in it. Removing someone from a circle
-only removes them from that circle -- they stay in the community.
+only removes them from that circle -- they stay in the community. It takes a
+typed word (admin_console/confirm.py) and the last removal can be undone.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import dataclasses
 
 import reflex as rx
 
+from admin_console import confirm
 from admin_console.org import ui
 from admin_console.org.context import get_source
 from admin_console.org.ui import COLOR
@@ -23,6 +25,7 @@ from contracts.chat.circles import CircleKind, MembershipRole
 
 CIRCLES_ROUTE = "/circles"
 MEMBER_ROLES = [role.value for role in MembershipRole]
+REMOVE_WORD = "remove"
 KIND_WORDS = {
     "group": "Group — everyone can post",
     "announcement": "Announcements — only moderators and admins post",
@@ -77,12 +80,28 @@ class CirclesState(rx.State):
     candidates: list[Candidate] = []
     add_user_id: str = ""
     add_role: str = "member"
-    # Two-step removal: the first click only asks.
+    # Removal: the first click only asks; the second needs the typed word.
     pending_remove_id: str = ""
+    remove_preview: list[str] = []
+    confirm_text: str = ""
+    confirm_problem: str = ""
+    # The last removal, kept while this page is open so it can be undone.
+    undo_label: str = ""
+    undo_circle_id: str = ""
+    undo_circle_name: str = ""
+    undo_user_id: str = ""
+    undo_name: str = ""
+    undo_role: str = ""
 
     def _say(self, message: str, *, error: bool = False) -> None:
         self.banner = message
         self.banner_is_error = error
+
+    def open_page(self) -> None:
+        self.cancel_remove()
+        self._forget_undo()
+        self.banner, self.banner_is_error = "", False
+        self.load()
 
     def load(self) -> None:
         source = get_source()
@@ -106,7 +125,7 @@ class CirclesState(rx.State):
         self.members = []
         self.candidates = []
         self.add_user_id = ""
-        self.pending_remove_id = ""
+        self.cancel_remove()
 
     def _load_members(self) -> None:
         source = get_source()
@@ -157,7 +176,7 @@ class CirclesState(rx.State):
         self.selected_id = circle_id
         self.selected_name = row.name
         self.rename_text = row.name
-        self.pending_remove_id = ""
+        self.cancel_remove()
         self.add_user_id = ""
         self.banner = ""
         self._load_members()
@@ -224,26 +243,86 @@ class CirclesState(rx.State):
         self.load()
 
     def ask_remove(self, user_id: str) -> None:
+        member = next((m for m in self.members if m.user_id == user_id), None)
+        if member is None:
+            return
+        self.cancel_remove()
         self.pending_remove_id = user_id
+        left = len(self.members) - 1
+        lines = [
+            f"{member.name} will be taken out of “{self.selected_name}” and will stop "
+            "receiving its messages.",
+            f"{left} {'person' if left == 1 else 'people'} will be left in the circle.",
+        ]
+        if member.role != MembershipRole.MEMBER.value:
+            lines.append(f"{member.name} is a {member.role} of this circle.")
+        lines.append("They will stay in the community, and you can undo this.")
+        self.remove_preview = lines
 
     def cancel_remove(self) -> None:
         self.pending_remove_id = ""
+        self.remove_preview = []
+        self.confirm_text = ""
+        self.confirm_problem = ""
 
-    def confirm_remove(self) -> None:
-        user_id, self.pending_remove_id = self.pending_remove_id, ""
-        name = next((m.name for m in self.members if m.user_id == user_id), "They")
+    def set_confirm_text(self, value: str) -> None:
+        self.confirm_text = value
+        self.confirm_problem = ""
+
+    def confirm_remove(self):
+        user_id = self.pending_remove_id
+        member = next((m for m in self.members if m.user_id == user_id), None)
+        if member is None:
+            self.cancel_remove()
+            return
+        if not confirm.matches(self.confirm_text, REMOVE_WORD):
+            self.confirm_problem = confirm.hint(REMOVE_WORD)
+            return
+        self.cancel_remove()
         try:
             get_source().remove_member(self.selected_id, user_id)
         except SourceError as exc:
-            self._say(f"{name} was not removed — {exc}", error=True)
+            self._say(f"{member.name} was not removed — {exc}", error=True)
             self.load()
             return
+        self.undo_circle_id, self.undo_circle_name = self.selected_id, self.selected_name
+        self.undo_user_id, self.undo_name, self.undo_role = user_id, member.name, member.role
+        self.undo_label = f"Put {member.name} back in “{self.selected_name}”"
         self._say(
-            (
-                f"{name} was taken out of “{self.selected_name}”. "
-                "They are still a member of the community."
-            )
+            f"{member.name} was taken out of “{self.selected_name}”. "
+            "They are still a member of the community."
         )
+        self.load()
+        # The message and undo are at the top. Scrolling to their box instead happens before
+        # they are drawn, and the browser then keeps the old view.
+        return rx.call_script("window.scrollTo(0, 0)")
+
+    def _forget_undo(self) -> None:
+        self.undo_label = ""
+        self.undo_circle_id = self.undo_circle_name = ""
+        self.undo_user_id = self.undo_name = self.undo_role = ""
+
+    def undo_remove(self) -> None:
+        if not self.undo_user_id:
+            return
+        try:
+            member = get_source().add_member(
+                self.undo_circle_id, self.undo_user_id, MembershipRole(self.undo_role)
+            )
+        except SourceError as exc:
+            # Kept, so it can be tried again.
+            self._say(f"{self.undo_name} was not put back — {exc}", error=True)
+            return
+        # Adding someone already there changes nothing, so another admin's role may stand.
+        if member.role.value != self.undo_role:
+            self._say(
+                f"{self.undo_name} is already back in “{self.undo_circle_name}” as "
+                f"{member.role.value}, not {self.undo_role}. Change the role if needed.",
+                error=True,
+            )
+        else:
+            self._say(f"{self.undo_name} is back in “{self.undo_circle_name}”.")
+        self._forget_undo()
         self.load()
 
 
@@ -311,19 +390,16 @@ def _member_line(row: MemberRow) -> rx.Component:
         ),
         rx.cond(
             CirclesState.pending_remove_id == row.user_id,
-            rx.hstack(
-                ui.big_button(
-                    "Yes, take them out",
-                    CirclesState.confirm_remove,
-                    aria_label="Yes, take " + row.name + " out of this circle",
-                ),
-                ui.big_button(
-                    "No, keep",
-                    CirclesState.cancel_remove,
-                    primary=False,
-                    aria_label="No, keep " + row.name,
-                ),
-                spacing="2",
+            confirm.panel(
+                lines=CirclesState.remove_preview,
+                word=REMOVE_WORD,
+                value=CirclesState.confirm_text,
+                on_type=CirclesState.set_confirm_text,
+                problem=CirclesState.confirm_problem,
+                confirm_label="Take them out",
+                on_confirm=CirclesState.confirm_remove,
+                on_cancel=CirclesState.cancel_remove,
+                subject=row.name,
             ),
             ui.big_button(
                 "Remove",
@@ -463,7 +539,21 @@ def circles_page() -> rx.Component:
     return ui.page(
         CIRCLES_ROUTE,
         ui.heading("Circles", "Groups of people who talk together, and announcement circles."),
-        ui.banner(CirclesState.banner, CirclesState.banner_is_error),
+        rx.box(
+            ui.banner(CirclesState.banner, CirclesState.banner_is_error),
+            rx.cond(
+                CirclesState.undo_label != "",
+                rx.box(
+                    ui.big_button(CirclesState.undo_label, CirclesState.undo_remove, primary=False),
+                    style={
+                        "margin_bottom": "16px",
+                        # A long name wraps inside the button, also on a phone.
+                        "& button": {"height": "fit-content", "white_space": "normal"},
+                    },
+                ),
+                rx.fragment(),
+            ),
+        ),
         ui.columns(
             rx.box(
                 _open_circle(),
@@ -497,6 +587,6 @@ def circles_page() -> rx.Component:
             ),
         ),
         rx.text(CirclesState.source_label, style={"color": COLOR["muted"], "font_size": "14px"}),
-        on_mount=CirclesState.load,
+        on_mount=CirclesState.open_page,
         two_up=True,
     )

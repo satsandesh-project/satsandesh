@@ -231,3 +231,9 @@ Filter by person, action, name and India-time date; "Save as CSV" saves everythi
 It reads at most 5,000 entries and says so if older ones are left out.
 Not covered: moderation decisions, thoughts, examples, bhajan actions, reasons
 (`docs/design/owner-message-audit-log.md`).
+## Confirm step (dangerous actions)
+
+`admin_console/confirm.py`: a plain-words preview, a typed word, and the handler checks it.
+First use: taking someone out of a circle (type `remove`), with "Put ... back" afterwards,
+which restores their circle role. Only the last removal can be undone, and only until the
+page is left. Both the removal and the undo are in the audit log.

@@ -304,6 +304,7 @@ def test_removing_someone_asks_first_and_only_removes_them_from_that_circle(sour
     assert person.user_id in {m.user_id for m in state.members}
 
     state.ask_remove(person.user_id)
+    state.set_confirm_text("remove")
     state.confirm_remove()
     assert person.user_id not in {m.user_id for m in state.members}
     assert person.user_id in {u.id for u in source.list_users()}, "still in the community"
