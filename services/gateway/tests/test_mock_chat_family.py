@@ -266,6 +266,22 @@ def test_once_an_admin_issues_a_new_code_the_family_can_do_nothing_with_it(
     assert client.post("/onboarding/claim", json=admins_code).status_code == 200
 
 
+def test_a_demoted_moderator_can_no_longer_renew_the_code(client) -> None:
+    out = _made(client, [_circle(client)])
+    demoted = {"X-Mock-User-Id": MOD["X-Mock-User-Id"]}  # the same person, no site role now
+    assert (
+        client.post(f"/onboarding/family/{out.user_id}/claim", headers=demoted).status_code == 403
+    )
+    assert client.post("/onboarding/claim", json={"claim_code": out.claim_code}).status_code == 200
+
+
+def test_a_demoted_moderator_can_no_longer_add_the_elders_photo(client) -> None:
+    out = _made(client, [_circle(client)])
+    demoted = {"X-Mock-User-Id": MOD["X-Mock-User-Id"]}  # the same person, no site role now
+    resp = client.put(f"/onboarding/family/{out.user_id}/photo", headers=demoted, content=JPEG)
+    assert resp.status_code == 403
+
+
 def test_no_photo_once_the_elder_has_signed_in(client) -> None:
     """The real route has always refused this; the mock let it through."""
     first = _made(client, [_circle(client)])
@@ -354,9 +370,22 @@ def test_a_wrong_missing_or_unknown_key_all_answer_the_same_404(client) -> None:
         client.get(path),
         client.get(path, params={"key": "nope"}),
         client.get(f"/people/photo/{uuid.uuid4()}", params={"key": "x"}),
+        client.get(path, params={"key": "1" * 5000 + ".x"}),
     ]
-    assert [r.status_code for r in bad] == [404, 404, 404]
-    assert len({r.text for r in bad}) == 1, "the three refusals read the same"
+    assert [r.status_code for r in bad] == [404, 404, 404, 404]
+    assert len({r.text for r in bad}) == 1, "the refusals read the same"
+
+
+def test_my_own_photo_can_be_read_back(client) -> None:
+    assert client.get("/me/photo", headers=PLAIN).status_code == 404
+    put = PhotoOut.model_validate(client.put("/me/photo", headers=PLAIN, content=JPEG).json())
+    got = client.get("/me/photo", headers=PLAIN)
+    assert got.status_code == 200
+    again = PhotoOut.model_validate(got.json())
+    assert again.photo_url == put.photo_url and client.get(again.photo_url).status_code == 200
+    assert client.get("/me/photo", headers={"X-Mock-User-Id": "someone-else"}).status_code == 404
+    client.delete("/me/photo", headers=PLAIN)
+    assert client.get("/me/photo", headers=PLAIN).status_code == 404
 
 
 def test_my_own_photo_can_be_set_replaced_and_removed(client) -> None:
@@ -448,6 +477,7 @@ def test_the_mock_has_exactly_the_routes_the_contract_names(client) -> None:
         ("POST", "/onboarding/family/{elder_id}/claim"),
         ("GET", "/people"),
         ("GET", "/people/photo/{photo_id}"),
+        ("GET", "/me/photo"),
         ("PUT", "/me/photo"),
         ("DELETE", "/me/photo"),
     ):

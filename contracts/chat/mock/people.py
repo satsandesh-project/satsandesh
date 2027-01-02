@@ -55,7 +55,7 @@ def _key(photo_id: str, expires: datetime) -> str:
 
 def _key_is_good(photo_id: str, key: str) -> bool:
     stamp, _, _digest = key.partition(".")
-    if not stamp.isdigit():
+    if len(stamp) > 12 or not stamp.isascii() or not stamp.isdigit():
         return False
     expires = datetime.fromtimestamp(int(stamp), tz=timezone.utc)
     return key == _key(photo_id, expires) and expires > _now()
@@ -138,6 +138,14 @@ def get_photo(photo_id: str, key: str = Query(default="")) -> Response:
     if data is None:
         raise HTTPException(status_code=404, detail="No such photo")
     return Response(content=data, media_type="image/jpeg")
+
+
+@router.get("/me/photo", response_model=PhotoOut)
+def get_my_photo(x_mock_user_id: str = Header(default="mock-user-1")) -> PhotoOut:
+    photo_id = _user_photo.get(x_mock_user_id)
+    if photo_id is None:
+        raise HTTPException(status_code=404, detail="No photo")
+    return link_for(photo_id)
 
 
 @router.put("/me/photo", response_model=PhotoOut)

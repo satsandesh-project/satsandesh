@@ -76,6 +76,7 @@ from app.erasure import CannotErase, delete_files, erase_user, impact
 from app.media_storage import get_media_storage
 from app.messages import _parse_uuid
 from app.models import User
+from app.photos import read_photo
 from app.tokens import looks_like_jwt
 from app.users import _out as settings_out
 from app.users import _row_for
@@ -339,7 +340,8 @@ def _chunks(file) -> Iterator[bytes]:
 def export_archive(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> StreamingResponse:
-    """What the person downloads: the JSON of `GET /me/export` and their recordings, in one zip."""
+    """What the person downloads: the JSON of `GET /me/export`, their recordings and
+    their profile photo, in one zip."""
     data = export_my_data(user, db)
     recordings = _recordings(db, data.profile.id)
     db.commit()  # reading many files can outlast the database's idle limit
@@ -353,6 +355,8 @@ def export_archive(
             audio = storage.get(str(media_id))
             if audio is not None:
                 archive.writestr(recording_name(media_id, audio_format), audio)
+        if data.profile.photo and (picture := read_photo(data.profile.photo)):
+            archive.writestr("photo.jpg", picture)
     size = file.tell()
     file.seek(0)
     return StreamingResponse(
@@ -435,7 +439,7 @@ def decide(
         return ErasureDecideOut(request=_record(row, person))
 
     try:
-        report, media_ids = erase_user(db, row.user_id, by=admin.id, now=now)
+        report, media_ids, photo_id = erase_user(db, row.user_id, by=admin.id, now=now)
     except CannotErase as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from None
@@ -456,7 +460,7 @@ def decide(
     # A socket opened before the erasure stays authenticated, so it is closed now that the commit
     # makes a new one impossible. This route runs in a worker thread; the sockets live on the loop.
     anyio.from_thread.run(manager.close_user, str(row.user_id))
-    delete_files(media_ids)
+    delete_files(media_ids, photo_id)
     db.refresh(row)
     db.refresh(person)
     return ErasureDecideOut(request=_record(row, person), report=report)
