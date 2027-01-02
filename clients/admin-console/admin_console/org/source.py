@@ -65,6 +65,9 @@ from contracts.chat.circles import CircleKind, MembershipRole
 # A server that keeps handing back a cursor is an error, not an infinite loop.
 MAX_PAGES = 50
 USER_PAGE_SIZE = 200
+ACTION_PAGE_SIZE = 200  # the most GET /admin/actions gives at once
+# The most entries the Audit log page reads; past this it says older ones are not shown.
+MAX_ACTIONS = 5000
 
 
 class OrgSource(Protocol):
@@ -88,9 +91,15 @@ class OrgSource(Protocol):
 
     def publish_announcement(self, body: AdminAnnouncementIn) -> AdminAnnouncementOut: ...
     def list_actions(self, limit: int = 20) -> list[AdminActionOut]: ...
+    def list_all_actions(self, limit: int = MAX_ACTIONS) -> tuple[list[AdminActionOut], bool]: ...
 
 
 # --- the real thing --------------------------------------------------------------------------
+class NoClearAnswer(SourceError):
+    """The request may or may not have been carried out: it was sent, and no readable yes or no
+    came back. Never tell anyone "nothing was changed" after this."""
+
+
 class GatewayOrgSource:
     """The real routes, over HTTP. `headers` carries anything extra the target
     needs: the chat mock wants `X-Mock-Role: admin`; the real gateway checks the
@@ -124,13 +133,18 @@ class GatewayOrgSource:
             client, url, extra = httpx, f"{self._base}{path}", {"timeout": self._timeout}
         try:
             response = client.request(method, url, headers=self._headers, **extra, **kwargs)
-        except httpx.TimeoutException as exc:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:  # nothing was ever sent
             raise SourceError(
+                "Could not reach the gateway. Check the console's gateway address "
+                f"and that you are on the network. ({type(exc).__name__})"
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise NoClearAnswer(
                 f"The gateway did not answer within {self._timeout:g} s. "
-                "Nothing was changed; try again."
+                "It may or may not have done it; check before trying again."
             ) from exc
         except httpx.TransportError as exc:
-            raise SourceError(
+            raise NoClearAnswer(
                 "Could not reach the gateway. Check the console's gateway address "
                 f"and that you are on the network. ({type(exc).__name__})"
             ) from exc
@@ -143,10 +157,10 @@ class GatewayOrgSource:
         if status == 403:
             raise SourceError(
                 "This account is not an admin on that gateway (403), so it cannot "
-                "manage members, circles or announcements."
+                "manage members, circles, announcements or erasure requests."
             )
         if status >= 500:
-            raise SourceError(
+            raise NoClearAnswer(
                 f"The gateway had a problem ({status}): {_detail_text(response)}. "
                 "Nothing may have been changed; check before trying again."
             )
@@ -161,7 +175,7 @@ class GatewayOrgSource:
         try:
             return model.model_validate(response.json())
         except (ValueError, ValidationError) as exc:
-            raise SourceError(
+            raise NoClearAnswer(
                 "The gateway answered in a shape this console does not understand. "
                 "Its version may not match the console's."
             ) from exc
@@ -242,6 +256,22 @@ class GatewayOrgSource:
 
     def list_actions(self, limit: int = 20) -> list[AdminActionOut]:
         return self._get(AdminActionsOut, "/admin/actions", limit=limit).items
+
+    def list_all_actions(self, limit: int = MAX_ACTIONS) -> tuple[list[AdminActionOut], bool]:
+        """The log newest first, following the cursor, and whether that is all of it."""
+        actions: list[AdminActionOut] = []
+        cursor, seen = None, set()
+        while len(actions) < limit:
+            params = {"limit": ACTION_PAGE_SIZE, **({"cursor": cursor} if cursor else {})}
+            page = self._get(AdminActionsOut, "/admin/actions", **params)
+            actions.extend(page.items)
+            cursor = page.next_cursor
+            if cursor is None:
+                return actions[:limit], len(actions) <= limit
+            if cursor in seen:
+                raise SourceError("The gateway keeps returning the same page of the log.")
+            seen.add(cursor)
+        return actions[:limit], False
 
 
 def _detail_text(response: httpx.Response) -> str:
@@ -500,6 +530,10 @@ class FixtureOrgSource:
 
     def list_actions(self, limit: int = 20) -> list[AdminActionOut]:
         return list(reversed(self._actions))[:limit]
+
+    def list_all_actions(self, limit: int = MAX_ACTIONS) -> tuple[list[AdminActionOut], bool]:
+        newest = list(reversed(self._actions))
+        return newest[:limit], len(newest) <= limit
 
 
 def build_org_source_from_env(env: dict[str, str] | None = None) -> OrgSource:

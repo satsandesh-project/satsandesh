@@ -1,7 +1,7 @@
 """add caption_cards and caption_renderings: the speaker's translated cards
 
 Revision ID: c91e5f3a8d42
-Revises: 9c4e7a1b3d52
+Revises: c3d7e1a9f254
 Create Date: 2026-12-23 00:00:00.000000
 
 Decisions: OPEN_QUESTIONS.md, "the speaker's translated cards" (W12-0), W12-1 (lifecycle), W12-3
@@ -24,7 +24,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c91e5f3a8d42"
-down_revision: str | Sequence[str] | None = "9c4e7a1b3d52"
+down_revision: str | Sequence[str] | None = "c3d7e1a9f254"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
