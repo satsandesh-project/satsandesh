@@ -74,6 +74,11 @@ try:
         p: get(p)
         for p in (
             "/me/settings",
+            "/consent",
+            "/me/consent",
+            "/me/export/archive",
+            "/me/erasure-request",
+            "/agree",
             "/messages",
             "/moderation/queue",
             "/moderation/messages/x/events",
@@ -83,6 +88,10 @@ try:
             "/hls/some-session.m3u8",
             "/sessions",
             "/sessions/manage",
+            "/karaoke/songs/x/audio",
+            "/karaoke.js",
+            "/karaoke_admin.js",
+            "/karaoke_tap.js",
             "/",
         )
     }
@@ -107,6 +116,9 @@ try:
         got["/me/settings"].startswith("GATEWAY"),
         got["/me/settings"],
     )
+    for path in ("/consent", "/me/consent", "/me/export/archive", "/me/erasure-request"):
+        check(f"{path} reaches the gateway", got[path].startswith("GATEWAY"), got[path])
+    check("/agree (the app's consent page) stays the app's", got["/agree"].startswith("ELDER-APP"))
     check("/messages reaches the gateway", got["/messages"].startswith("GATEWAY"), got["/messages"])
     check(
         "/moderation/queue reaches the gateway (which refuses unsigned callers itself)",
@@ -139,6 +151,15 @@ try:
         got["/sessions/manage"].startswith("GATEWAY"),
         got["/sessions/manage"],
     )
+    check(
+        "/karaoke/songs/<id>/audio reaches the gateway with the path intact",
+        got["/karaoke/songs/x/audio"] == "GATEWAY /karaoke/songs/x/audio",
+        got["/karaoke/songs/x/audio"],
+    )
+    # The bhajan page's scripts are elder-app files whose names start like the gateway's prefix:
+    # "/karaoke*" sent them to the gateway, which has no such routes, and the page never ran.
+    for path in ("/karaoke.js", "/karaoke_admin.js", "/karaoke_tap.js"):
+        check(f"{path} reaches the elder-app", got[path] == f"ELDER-APP {path}", got[path])
     # The RTMP server's hooks must never be reachable from outside, however the path is spelled:
     # the gateway decodes %69 to "i" and resolves "." and ".." itself, so Caddy must refuse them
     # first, on the path as a client can write it. Both methods, because a refusal that only
