@@ -1,0 +1,633 @@
+{
+ "step": "main",
+ "started_at": "2026-12-24T05:09:35.496Z",
+ "cards": [
+  {
+   "label": "c1_english_short",
+   "text": "Be steady in action, free from desire.",
+   "source_language_chosen": "en",
+   "card_in_speakers_list_s": 0.2,
+   "seconds_until_ready_for_speaker": 5.8,
+   "speakers_view_of_the_card": "Be steady in action, free from desire.\n\nReady to show\n\nHow listeners will read it:\n\nहिन्दी: क्रिया में स्थिर रहें, इच्छा से मुक्त रहें।\nతెలుగు: కోరిక లేకుండా, చర్యలో స్థిరంగా ఉండండి.\n\nShow to listeners\nThrow it away",
+   "watch": {
+    "telugu_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 17.7,
+       "sees": {
+        "text": "వక్త నుండి | కోరిక లేకుండా, చర్యలో స్థిరంగా ఉండండి. | శబ్దం సిద్ధమవుతోంది…",
+        "lang": "te",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 19.6,
+       "sees": {
+        "text": "వక్త నుండి | కోరిక లేకుండా, చర్యలో స్థిరంగా ఉండండి. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      }
+     ]
+    },
+    "hindi_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 20.2,
+       "sees": {
+        "text": "वक्ता की ओर से | क्रिया में स्थिर रहें, इच्छा से मुक्त रहें। | आवाज़ तैयार हो रही है…",
+        "lang": "hi",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 23.2,
+       "sees": {
+        "text": "वक्ता की ओर से | क्रिया में स्थिर रहें, इच्छा से मुक्त रहें। | ▶ सुनें",
+        "lang": "hi",
+        "buttons": [
+         "▶ सुनें"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "label": "c2_telugu_default",
+   "text": "ఈ రోజు భగవద్గీత పన్నెండవ అధ్యాయం చదువుదాం.",
+   "source_language_chosen": "(speaker's own: Telugu)",
+   "card_in_speakers_list_s": 0.2,
+   "seconds_until_ready_for_speaker": 3.8,
+   "speakers_view_of_the_card": "ఈ రోజు భగవద్గీత పన్నెండవ అధ్యాయం చదువుదాం.\n\nReady to show\n\nHow listeners will read it:\n\nहिन्दी: आज हम भगवद गीता का बारहवाँ अध्याय पढ़ेंगे।\nIn English (to check the translation): Today we will read the twelfth chapter of Bhagavad-gi ̄ ta ̄.\n\nShow to listeners\nThrow it away",
+   "watch": {
+    "telugu_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "వక్త నుండి | కోరిక లేకుండా, చర్యలో స్థిరంగా ఉండండి. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      },
+      {
+       "at_s": 4.9,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 20.8,
+       "sees": {
+        "text": "వక్త నుండి | ఈ రోజు భగవద్గీత పన్నెండవ అధ్యాయం చదువుదాం.",
+        "lang": "te",
+        "buttons": []
+       }
+      }
+     ]
+    },
+    "hindi_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "वक्ता की ओर से | क्रिया में स्थिर रहें, इच्छा से मुक्त रहें। | ▶ सुनें",
+        "lang": "hi",
+        "buttons": [
+         "▶ सुनें"
+        ]
+       }
+      },
+      {
+       "at_s": 1.9,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 20.2,
+       "sees": {
+        "text": "वक्ता की ओर से | आज हम भगवद गीता का बारहवाँ अध्याय पढ़ेंगे। | आवाज़ तैयार हो रही है…",
+        "lang": "hi",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 23.3,
+       "sees": {
+        "text": "वक्ता की ओर से | आज हम भगवद गीता का बारहवाँ अध्याय पढ़ेंगे। | ▶ सुनें",
+        "lang": "hi",
+        "buttons": [
+         "▶ सुनें"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "label": "c3_hindi",
+   "text": "आज का श्लोक: कर्म करो, फल की चिंता मत करो।",
+   "source_language_chosen": "hi",
+   "card_in_speakers_list_s": 0.2,
+   "seconds_until_ready_for_speaker": 3.7,
+   "speakers_view_of_the_card": "आज का श्लोक: कर्म करो, फल की चिंता मत करो।\n\nReady to show\n\nHow listeners will read it:\n\nతెలుగు: నేటి పద్యంః పని చేయండి, పండ్ల గురించి చింతించకండి.\nIn English (to check the translation): Today's verse: Do the deed, do not worry about the fruit.\n\nShow to listeners\nThrow it away",
+   "watch": {
+    "telugu_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "వక్త నుండి | ఈ రోజు భగవద్గీత పన్నెండవ అధ్యాయం చదువుదాం.",
+        "lang": "te",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 2.5,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 20.7,
+       "sees": {
+        "text": "వక్త నుండి | నేటి పద్యంః పని చేయండి, పండ్ల గురించి చింతించకండి. | శబ్దం సిద్ధమవుతోంది…",
+        "lang": "te",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 22,
+       "sees": {
+        "text": "వక్త నుండి | నేటి పద్యంః పని చేయండి, పండ్ల గురించి చింతించకండి. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      }
+     ]
+    },
+    "hindi_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "वक्ता की ओर से | आज हम भगवद गीता का बारहवाँ अध्याय पढ़ेंगे। | ▶ सुनें",
+        "lang": "hi",
+        "buttons": [
+         "▶ सुनें"
+        ]
+       }
+      },
+      {
+       "at_s": 3.1,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 22,
+       "sees": {
+        "text": "वक्ता की ओर से | आज का श्लोक: कर्म करो, फल की चिंता मत करो।",
+        "lang": "hi",
+        "buttons": []
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "label": "c4_sanskrit_as_typed",
+   "text": "कर्मण्येवाधिकारस्ते मा फलेषु कदाचन।",
+   "source_language_chosen": "sa",
+   "card_in_speakers_list_s": 0.2,
+   "seconds_until_ready_for_speaker": 0.2,
+   "speakers_view_of_the_card": "कर्मण्येवाधिकारस्ते मा फलेषु कदाचन।\n\nReady to show\n\nHow listeners will read it:\n\nThis card goes to everyone as you typed it.\n\nShow to listeners\nThrow it away",
+   "watch": {
+    "telugu_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "వక్త నుండి | నేటి పద్యంః పని చేయండి, పండ్ల గురించి చింతించకండి. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      },
+      {
+       "at_s": 3.1,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 22,
+       "sees": {
+        "text": "వక్త నుండి | कर्मण्येवाधिकारस्ते मा फलेषु कदाचन। | ఇవి వక్త స్వంత మాటలు.",
+        "lang": "sa",
+        "buttons": []
+       }
+      }
+     ]
+    },
+    "hindi_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "वक्ता की ओर से | आज का श्लोक: कर्म करो, फल की चिंता मत करो।",
+        "lang": "hi",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 5.5,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 19.6,
+       "sees": {
+        "text": "वक्ता की ओर से | कर्मण्येवाधिकारस्ते मा फलेषु कदाचन। | ये वक्ता के अपने शब्द हैं।",
+        "lang": "sa",
+        "buttons": []
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "label": "c5_english_long",
+   "text": "The mind is restless and hard to control, but with steady practice and detachment it can be trained, and a trained mind is a friend.",
+   "source_language_chosen": "en",
+   "card_in_speakers_list_s": 0.2,
+   "seconds_until_ready_for_speaker": 7.3,
+   "speakers_view_of_the_card": "The mind is restless and hard to control, but with steady practice and detachment it can be trained, and a trained mind is a friend.\n\nReady to show\n\nHow listeners will read it:\n\nहिन्दी: मन बेचैन है और उसे नियंत्रित करना कठिन है, लेकिन निरंतर अभ्यास और अलगाव से इसे प्रशिक्षित किया जा सकता है, और एक प्रशिक्षित मन एक मित्र है।\nతెలుగు: మనస్సు విరామం లేనిది మరియు నియంత్రించడం కష్టం, కానీ స్థిరమైన అభ్యాసం మరియు నిర్లిప్తతతో దానికి శిక్షణ ఇవ్వవచ్చు, మరియు శిక్షణ పొందిన మనస్సు స్నేహితుడు.\n\nShow to listeners\nThrow it away",
+   "watch": {
+    "telugu_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "వక్త నుండి | कर्मण्येवाधिकारस्ते मा फलेषु कदाचन। | ఇవి వక్త స్వంత మాటలు.",
+        "lang": "sa",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 1.8,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 18.9,
+       "sees": {
+        "text": "వక్త నుండి | మనస్సు విరామం లేనిది మరియు నియంత్రించడం కష్టం, కానీ స్థిరమైన అభ్యాసం మరియు నిర్లిప్తతతో దానికి శిక్షణ ఇవ్వవచ్చు, మరియు శిక్షణ పొందిన మనస్సు స్నేహితుడు. | శబ్దం సిద్ధమవుతోంది…",
+        "lang": "te",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 21.9,
+       "sees": {
+        "text": "వక్త నుండి | మనస్సు విరామం లేనిది మరియు నియంత్రించడం కష్టం, కానీ స్థిరమైన అభ్యాసం మరియు నిర్లిప్తతతో దానికి శిక్షణ ఇవ్వవచ్చు, మరియు శిక్షణ పొందిన మనస్సు స్నేహితుడు. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      }
+     ]
+    },
+    "hindi_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "वक्ता की ओर से | कर्मण्येवाधिकारस्ते मा फलेषु कदाचन। | ये वक्ता के अपने शब्द हैं।",
+        "lang": "sa",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 3,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 21.9,
+       "sees": {
+        "text": "वक्ता की ओर से | मन बेचैन है और उसे नियंत्रित करना कठिन है, लेकिन निरंतर अभ्यास और अलगाव से इसे प्रशिक्षित किया जा सकता है, और एक प्रशिक्षित मन एक मित्र है। | आवाज़ तैयार हो रही है…",
+        "lang": "hi",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 24.9,
+       "sees": {
+        "text": "वक्ता की ओर से | मन बेचैन है और उसे नियंत्रित करना कठिन है, लेकिन निरंतर अभ्यास और अलगाव से इसे प्रशिक्षित किया जा सकता है, और एक प्रशिक्षित मन एक मित्र है। | ▶ सुनें",
+        "lang": "hi",
+        "buttons": [
+         "▶ सुनें"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "label": "c6_taken_down",
+   "text": "Silence is also a teaching.",
+   "source_language_chosen": "en",
+   "card_in_speakers_list_s": 0.4,
+   "seconds_until_ready_for_speaker": 3.5,
+   "speakers_view_of_the_card": "Silence is also a teaching.\n\nReady to show\n\nHow listeners will read it:\n\nहिन्दी: मौन भी एक शिक्षा है।\nతెలుగు: నిశ్శబ్దం కూడా ఒక బోధన.\n\nShow to listeners\nThrow it away",
+   "watch": {
+    "telugu_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 18.4,
+       "sees": {
+        "text": "వక్త నుండి | నిశ్శబ్దం కూడా ఒక బోధన. | శబ్దం సిద్ధమవుతోంది…",
+        "lang": "te",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 19.6,
+       "sees": {
+        "text": "వక్త నుండి | నిశ్శబ్దం కూడా ఒక బోధన. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      }
+     ]
+    },
+    "hindi_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 19,
+       "sees": {
+        "text": "वक्ता की ओर से | मौन भी एक शिक्षा है। | आवाज़ तैयार हो रही है…",
+        "lang": "hi",
+        "buttons": []
+       }
+      },
+      {
+       "at_s": 22,
+       "sees": {
+        "text": "वक्ता की ओर से | मौन भी एक शिक्षा है। | ▶ सुनें",
+        "lang": "hi",
+        "buttons": [
+         "▶ सुनें"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "after_take_down": {
+    "telugu_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "వక్త నుండి | నిశ్శబ్దం కూడా ఒక బోధన. | ▶ వినండి",
+        "lang": "te",
+        "buttons": [
+         "▶ వినండి"
+        ]
+       }
+      },
+      {
+       "at_s": 6.2,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      }
+     ]
+    },
+    "hindi_listener": {
+     "first_seen_s": 0,
+     "changes": [
+      {
+       "at_s": 0,
+       "sees": {
+        "text": "वक्ता की ओर से | मौन भी एक शिक्षा है। | ▶ सुनें",
+        "lang": "hi",
+        "buttons": [
+         "▶ सुनें"
+        ]
+       }
+      },
+      {
+       "at_s": 2.5,
+       "sees": {
+        "text": "",
+        "lang": null,
+        "buttons": []
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "speaker_page_first_text": [
+  "Questions for the speaker",
+  "Week 12 gate: the speaker's cards",
+  "No questions are waiting.",
+  "Listeners hear you a few seconds late, and a question takes a minute or more to reach you: it may be about something you said a few minutes ago.",
+  "Cards for listeners",
+  "Write a short line (up to 200 letters), for instance a verse or a name. Listeners read it in their own language.",
+  "The card",
+  "Written in",
+  "Your own language",
+  "Telugu",
+  "Hindi",
+  "English",
+  "Sanskrit or another (shown as typed)",
+  "Prepare the card"
+ ],
+ "listeners": [
+  {
+   "who": "telugu_listener",
+   "heard_stream": true
+  },
+  {
+   "who": "hindi_listener",
+   "heard_stream": true
+  }
+ ],
+ "sound": {
+  "before_tap": {
+   "id": "01a2a677-27e5-77d3-b342-67a270e03849",
+   "text": "మనస్సు విరామం లేనిది మరియు నియంత్రించడం కష్టం, కానీ స్థిరమైన అభ్యాసం మరియు నిర్లిప్తతతో దానికి శిక్షణ ఇవ్వవచ్చు, మరియు శిక్షణ పొందిన మనస్సు స్నేహితుడు.",
+   "language": "te",
+   "in_your_language": true,
+   "pending": false,
+   "degraded": false,
+   "left_s": 117,
+   "audio": "ready"
+  },
+  "after_tap": {
+   "id": "01a2a677-27e5-77d3-b342-67a270e03849",
+   "text": "మనస్సు విరామం లేనిది మరియు నియంత్రించడం కష్టం, కానీ స్థిరమైన అభ్యాసం మరియు నిర్లిప్తతతో దానికి శిక్షణ ఇవ్వవచ్చు, మరియు శిక్షణ పొందిన మనస్సు స్నేహితుడు.",
+   "language": "te",
+   "in_your_language": true,
+   "pending": false,
+   "degraded": false,
+   "left_s": 116,
+   "audio": "playing"
+  }
+ },
+ "last_card_expiry": {
+  "telugu_listener": {
+   "first_seen_s": 0,
+   "changes": [
+    {
+     "at_s": 0,
+     "sees": {
+      "text": "వక్త నుండి | మనస్సు విరామం లేనిది మరియు నియంత్రించడం కష్టం, కానీ స్థిరమైన అభ్యాసం మరియు నిర్లిప్తతతో దానికి శిక్షణ ఇవ్వవచ్చు, మరియు శిక్షణ పొందిన మనస్సు స్నేహితుడు. | ■ ఆపండి",
+      "lang": "te",
+      "buttons": [
+       "■ ఆపండి"
+      ]
+     }
+    },
+    {
+     "at_s": 12.3,
+     "sees": {
+      "text": "వక్త నుండి | మనస్సు విరామం లేనిది మరియు నియంత్రించడం కష్టం, కానీ స్థిరమైన అభ్యాసం మరియు నిర్లిప్తతతో దానికి శిక్షణ ఇవ్వవచ్చు, మరియు శిక్షణ పొందిన మనస్సు స్నేహితుడు. | ▶ వినండి",
+      "lang": "te",
+      "buttons": [
+       "▶ వినండి"
+      ]
+     }
+    },
+    {
+     "at_s": 99.5,
+     "sees": {
+      "text": "",
+      "lang": null,
+      "buttons": []
+     }
+    }
+   ]
+  },
+  "hindi_listener": {
+   "first_seen_s": 0,
+   "changes": [
+    {
+     "at_s": 0,
+     "sees": {
+      "text": "वक्ता की ओर से | मन बेचैन है और उसे नियंत्रित करना कठिन है, लेकिन निरंतर अभ्यास और अलगाव से इसे प्रशिक्षित किया जा सकता है, और एक प्रशिक्षित मन एक मित्र है। | ▶ सुनें",
+      "lang": "hi",
+      "buttons": [
+       "▶ सुनें"
+      ]
+     }
+    },
+    {
+     "at_s": 102.6,
+     "sees": {
+      "text": "",
+      "lang": null,
+      "buttons": []
+     }
+    }
+   ]
+  }
+ },
+ "page_errors": {
+  "speaker": [],
+  "telugu": [
+   "Using UNSAFE_componentWillMount in strict mode is not recommended and may indicate bugs in your code. See https://react.dev/link/unsafe-component-lifecycles for details.\n\n* Move code with side effects"
+  ],
+  "hindi": [
+   "Using UNSAFE_componentWillMount in strict mode is not recommended and may indicate bugs in your code. See https://react.dev/link/unsafe-component-lifecycles for details.\n\n* Move code with side effects"
+  ]
+ }
+}

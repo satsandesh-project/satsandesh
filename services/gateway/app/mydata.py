@@ -71,6 +71,7 @@ from app.db.models import (
 )
 from app.db.models import User as DbUser
 from app.db.satsang import SatsangReminderRendering
+from app.db.satsang_captions import CaptionRendering
 from app.db.satsang_questions import Question
 from app.erasure import CannotErase, delete_files, erase_user, impact
 from app.media_storage import get_media_storage
@@ -319,7 +320,12 @@ def _recordings(db: Session, user_id: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
     message's author too, but it is a machine's voice made for a reader, not their recording."""
     spoken = [
         exists().where(table.audio_media_object_id == MediaObject.id)
-        for table in (MessageRendering, ThoughtRendering, SatsangReminderRendering)
+        for table in (
+            CaptionRendering,
+            MessageRendering,
+            SatsangReminderRendering,
+            ThoughtRendering,
+        )
     ]
     rows = db.execute(
         select(MediaObject.id, MediaObject.format)

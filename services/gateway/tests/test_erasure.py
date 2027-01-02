@@ -62,6 +62,7 @@ from app.db.repository import (
     set_message_status,
 )
 from app.db.satsang import SatsangSession
+from app.db.satsang_captions import CaptionCard, CaptionRendering, create_card, finish_rendering
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
 from app.pipeline import _ingest_rendering_audio
@@ -844,6 +845,38 @@ def test_a_recording_no_longer_stored_is_left_out_not_an_error(client, db_sessio
     data, files = _archive(client, world.person)
     assert files == {}
     assert world.voice_id in {m.media_id for m in data.messages}
+
+
+def _card_with_a_voice(db_session, world, author) -> MediaObject:
+    voice = _voice(db_session, author, payload=b"card voice")
+    card = create_card(
+        db_session,
+        session_id=world.question.session_id,
+        author_id=author.id,
+        text="Remember the Lord",
+        source_language="en",
+        languages=["te"],
+    )
+    finish_rendering(db_session, card.id, "te", text="స్మరించండి", audio_media_object_id=voice.id)
+    db_session.commit()
+    return voice
+
+
+def test_approving_deletes_the_cards_they_wrote_as_the_speaker(client, db_session, admin, world):
+    theirs = _card_with_a_voice(db_session, world, world.person).id
+    others = _card_with_a_voice(db_session, world, world.other).id
+    _approve(client, admin, world)
+    db_session.expire_all()
+    assert db_session.scalars(select(CaptionCard.author_id)).all() == [world.other.id]
+    assert db_session.scalars(select(CaptionRendering.audio_media_object_id)).all() == [others]
+    assert get_media_storage().get(str(theirs)) is None
+    assert get_media_storage().get(str(others)) == b"card voice"
+
+
+def test_the_voice_of_a_card_is_not_one_of_their_recordings(client, db_session, world):
+    voice = _card_with_a_voice(db_session, world, world.person)
+    _, files = _archive(client, world.person)
+    assert recording_name(voice.id, "webm_opus") not in files
 
 
 def test_the_archive_needs_a_sign_in(client):
