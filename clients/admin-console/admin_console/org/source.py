@@ -65,6 +65,9 @@ from contracts.chat.circles import CircleKind, MembershipRole
 # A server that keeps handing back a cursor is an error, not an infinite loop.
 MAX_PAGES = 50
 USER_PAGE_SIZE = 200
+ACTION_PAGE_SIZE = 200  # the most GET /admin/actions gives at once
+# The most entries the Audit log page reads; past this it says older ones are not shown.
+MAX_ACTIONS = 5000
 
 
 class OrgSource(Protocol):
@@ -88,6 +91,7 @@ class OrgSource(Protocol):
 
     def publish_announcement(self, body: AdminAnnouncementIn) -> AdminAnnouncementOut: ...
     def list_actions(self, limit: int = 20) -> list[AdminActionOut]: ...
+    def list_all_actions(self, limit: int = MAX_ACTIONS) -> tuple[list[AdminActionOut], bool]: ...
 
 
 # --- the real thing --------------------------------------------------------------------------
@@ -252,6 +256,22 @@ class GatewayOrgSource:
 
     def list_actions(self, limit: int = 20) -> list[AdminActionOut]:
         return self._get(AdminActionsOut, "/admin/actions", limit=limit).items
+
+    def list_all_actions(self, limit: int = MAX_ACTIONS) -> tuple[list[AdminActionOut], bool]:
+        """The log newest first, following the cursor, and whether that is all of it."""
+        actions: list[AdminActionOut] = []
+        cursor, seen = None, set()
+        while len(actions) < limit:
+            params = {"limit": ACTION_PAGE_SIZE, **({"cursor": cursor} if cursor else {})}
+            page = self._get(AdminActionsOut, "/admin/actions", **params)
+            actions.extend(page.items)
+            cursor = page.next_cursor
+            if cursor is None:
+                return actions[:limit], len(actions) <= limit
+            if cursor in seen:
+                raise SourceError("The gateway keeps returning the same page of the log.")
+            seen.add(cursor)
+        return actions[:limit], False
 
 
 def _detail_text(response: httpx.Response) -> str:
@@ -510,6 +530,10 @@ class FixtureOrgSource:
 
     def list_actions(self, limit: int = 20) -> list[AdminActionOut]:
         return list(reversed(self._actions))[:limit]
+
+    def list_all_actions(self, limit: int = MAX_ACTIONS) -> tuple[list[AdminActionOut], bool]:
+        newest = list(reversed(self._actions))
+        return newest[:limit], len(newest) <= limit
 
 
 def build_org_source_from_env(env: dict[str, str] | None = None) -> OrgSource:
