@@ -28,6 +28,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+import sqlalchemy as sa
 from contracts.chat.common import AudioFormat  # noqa: F401  (the audio is a WAV the fake writes)
 
 from app import pipeline, satsang_captions
@@ -37,6 +38,8 @@ from app.db.models import MediaObject
 from app.db.models import User as DbUser
 from app.db.satsang import SatsangSession
 from app.db.satsang_captions import (
+    CaptionCard,
+    CaptionRendering,
     clear_card,
     create_card,
     get_card,
@@ -199,6 +202,29 @@ def test_a_cleared_card_is_left_alone(db_session, fake) -> None:
     done = _run(db_session, card)
     assert fake.calls == [] and done.status == "cleared"
     assert pending_languages(db_session, card.id) == ["hi"]
+
+
+@pytest.mark.parametrize("stage", ["pivot", "render"])
+@pytest.mark.parametrize("status", [200, 422])
+def test_a_speaker_erased_while_the_card_is_being_made_leaves_nothing_behind(
+    db_session, fake, monkeypatch, stage, status
+) -> None:
+    """The card is deleted while the AI service works: the job ends quietly and stores no voice."""
+    card = _card(db_session, _satsang(db_session))
+    author_id, real = card.author_id, fake._handle
+
+    def erase_then_answer(request):
+        if request.url.path.endswith(stage):
+            db_session.execute(sa.delete(CaptionCard).where(CaptionCard.author_id == author_id))
+            db_session.commit()
+            if status != 200:
+                return httpx.Response(status, json={"code": "E_INVALID_INPUT", "message": "no"})
+        return real(request)
+
+    monkeypatch.setattr(fake, "_handle", erase_then_answer)
+    satsang_captions.handle_render_card(db_session, {"card_id": str(card.id)})
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(CaptionRendering)) == 0
+    assert db_session.scalar(sa.select(sa.func.count()).select_from(MediaObject)) == 0
 
 
 def test_a_card_shown_while_it_is_still_rendering_keeps_rendering_and_stays_shown(

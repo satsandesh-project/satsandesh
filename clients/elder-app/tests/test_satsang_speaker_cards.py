@@ -378,3 +378,9 @@ def test_both_pages_carry_the_box_with_their_own_token():
 
 def test_the_box_is_large():
     assert satsang_speaker_cards.TEXT_PX >= 28
+
+
+def test_two_cards_shown_at_the_same_moment_is_not_said_to_be_a_satsang_that_is_over() -> None:
+    words = CARD_TEXTS["en"]
+    said = satsang_speaker_cards._refusal(words, 409, "another card was shown at the same moment")
+    assert said == words["msg_wait_show"]
