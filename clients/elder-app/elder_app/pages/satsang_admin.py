@@ -42,6 +42,7 @@ from typing import Any
 
 import reflex as rx
 
+from elder_app.pages import satsang_speaker_cards
 from elder_app.pages.satsang_admin_texts import LANGUAGES, LOCALES, NATIVE_NAMES, TEXTS, text
 
 ROUTE = "/satsang-admin"
@@ -1167,6 +1168,7 @@ def signed_in_view() -> rx.Component:
     return rx.vstack(
         secret_panel(),
         schedule_card(),
+        satsang_speaker_cards.mount(satsang_speaker_cards.ADMIN_TOKEN_KEY),
         session_list(tr("upcoming_title"), S.upcoming, tr("none_upcoming")),
         session_list(tr("past_title"), S.past, tr("none_past")),
         my_key_card(),
