@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.db.base import SessionLocal
 from app.db.models import Appeal, MediaObject, Message, MessageRendering, ThoughtRendering
 from app.db.moderation import latest_moderation_event, record_moderation_event
+from app.db.pranams import Pranam
 from app.db.satsang import SatsangReminderRendering
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
@@ -97,6 +98,7 @@ MEDIA_USES = (
     ThoughtRendering.audio_media_object_id,
     SatsangReminderRendering.audio_media_object_id,
     Question.media_object_id,
+    Pranam.media_object_id,
 )
 
 
