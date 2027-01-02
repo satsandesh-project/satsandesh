@@ -535,3 +535,20 @@ No payload changed, so `CONTRACTS_VERSION` stays `0.5.0`.
 **Reversal cost:** none (mock only).
 
 0.34.0 — library: curated sharing library (admin and elder reads)
+
+0.36.0 — seva board: sheets, shifts and signups for coordinators and volunteers
+(contracts/chat/seva.py, `/seva/*`, and the mock). **Coordinator:** for a circle's sheet, that
+circle's admins and moderators, and site admins; for a sheet with no circle, site admins only.
+**Started shifts:** a new signup on a shift that has started is 409 "The shift has started", while
+cancelling a signup stays allowed. **Cancelled state:** sheets and shifts carry `cancelled` (false
+by default), set by `POST /seva/sheets/{id}/cancel` or `/seva/shifts/{id}/cancel` with an optional
+reason kept for the audit log, and not undone. A cancelled item stays in the coordinator view with
+its signups kept, leaves the elder list, and refuses new signups with 409 "The shift is cancelled";
+cancelling a sheet covers its shifts. **Coordinator sign-up:** a coordinator may send `user_id` to
+sign another person up; anyone else who sends it gets 403. The same cancelled, started and full
+rules apply, and capacity cannot be lowered below the number signed up. **Audit names:**
+`seva.sheet.create`, `seva.sheet.patch`, `seva.sheet.cancel`, `seva.shift.create`,
+`seva.shift.patch`, `seva.shift.cancel`, `seva.signup.coordinator_add` and
+`seva.signup.coordinator_remove` (constants in seva.py; the mock keeps no audit log).
+**For the gateway:** the gateway must lock the shift row while counting signups, so that two
+signups at once cannot both take the last place.

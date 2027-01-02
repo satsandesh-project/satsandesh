@@ -1,0 +1,18 @@
+{
+  "contract_version": "0.36.0",
+  "items": [
+    {
+      "cancelled": false,
+      "circle_id": "b7e2c1a4-3f6d-4c8e-9a15-2d4f6b8c0e13",
+      "created_at": "2026-12-28T10:00:00Z",
+      "created_by": "c2d9e7a1-5f48-4b3c-8a06-1e9f7c4b2d55",
+      "id": "5d1f8a2c-7b34-4e96-a0c8-3e6b9d2f4a71",
+      "titles": {
+        "en": "Serving lunch",
+        "hi": "अन्नदान",
+        "te": "అన్నదానం"
+      },
+      "updated_at": "2026-12-28T10:00:00Z"
+    }
+  ]
+}

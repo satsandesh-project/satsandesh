@@ -63,6 +63,7 @@ from contracts.chat.mock.people import router as people_router
 from contracts.chat.mock.pranams import router as pranams_router
 from contracts.chat.mock.push import router as push_router
 from contracts.chat.mock.satsang import router as satsang_router
+from contracts.chat.mock.seva import router as seva_router
 from contracts.chat.mock.thoughts import router as thoughts_router
 from contracts.chat.mock.voice import router as voice_router
 from contracts.chat.moderation import (
@@ -880,3 +881,4 @@ async def ws_endpoint(websocket: WebSocket) -> None:
 app.include_router(build_exemplars_router(sys.modules[__name__]))
 app.include_router(metrics_router)
 app.include_router(digest_router)
+app.include_router(seva_router)

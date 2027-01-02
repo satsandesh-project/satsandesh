@@ -66,7 +66,7 @@ def _review(**extra) -> PranamReviewItem:
 
 
 def test_the_version_names_this_shape() -> None:
-    assert CONTRACTS_VERSION == "0.35.0"
+    assert CONTRACTS_VERSION == "0.36.0"
 
 
 @pytest.mark.parametrize("duration", [MIN_PRANAM_AUDIO_MS, MAX_PRANAM_AUDIO_MS])

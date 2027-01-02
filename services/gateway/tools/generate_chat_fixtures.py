@@ -83,6 +83,26 @@ from contracts.chat.pranams import (
     ReviewState,
 )
 from contracts.chat.renderings import Rendering, RenderingDegradedReason
+from contracts.chat.seva import (
+    SevaAttendee,
+    SevaAttendeeList,
+    SevaCancel,
+    SevaElderList,
+    SevaElderShift,
+    SevaSheet,
+    SevaSheetCreate,
+    SevaSheetList,
+    SevaSheetPatch,
+    SevaSheetSaved,
+    SevaShift,
+    SevaShiftCreate,
+    SevaShiftList,
+    SevaShiftPatch,
+    SevaShiftSaved,
+    SevaSignup,
+    SevaSignupCreate,
+    SevaSignupSaved,
+)
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
 from contracts.chat.voice import (
     VoiceChoice,
@@ -109,6 +129,51 @@ def _write(filename: str, instance: BaseModel) -> None:
         encoding="utf-8",
     )
     print(f"wrote {path.relative_to(FIXTURES_DIR.parents[2])}")
+
+
+def _write_seva() -> None:
+    at = "2026-12-28T10:00:00Z"
+    circle = "b7e2c1a4-3f6d-4c8e-9a15-2d4f6b8c0e13"
+    person = "c2d9e7a1-5f48-4b3c-8a06-1e9f7c4b2d55"
+    titles = {"en": "Serving lunch", "te": "అన్నదానం", "hi": "अन्नदान"}
+    times = {"starts_at": "2027-01-03T05:30:00Z", "ends_at": "2027-01-03T08:30:00Z"}
+    spot = {**times, "place": "Main hall", "capacity": 6}
+    sheet = SevaSheet(
+        id="5d1f8a2c-7b34-4e96-a0c8-3e6b9d2f4a71",
+        titles=titles,
+        circle_id=circle,
+        created_by=person,
+        created_at=at,
+        updated_at=at,
+    )
+    shift = SevaShift(id="9a4c6e1f-2d58-4b07-8f3a-7c1e5d9b0a26", sheet_id=sheet.id, **spot)
+    signup = SevaSignup(shift_id=shift.id, user_id=person, signed_up_at=at)
+    elder = SevaElderShift(
+        id=shift.id,
+        sheet_id=sheet.id,
+        titles=titles,
+        places_left=5,
+        signed_up=True,
+        place=shift.place,
+        **times,
+    )
+    attendee = SevaAttendee(**signup.model_dump(), name="Lakshmi")
+    for name, instance in {
+        "sheet_create": SevaSheetCreate(titles=titles, circle_id=circle),
+        "sheet_patch": SevaSheetPatch(titles={"en": "Serving dinner"}),
+        "sheet_saved": SevaSheetSaved(sheet=sheet),
+        "sheet_list": SevaSheetList(items=[sheet]),
+        "shift_create": SevaShiftCreate(**spot),
+        "shift_patch": SevaShiftPatch(starts_at="2027-01-03T06:00:00Z", capacity=8),
+        "shift_saved": SevaShiftSaved(shift=shift),
+        "shift_list": SevaShiftList(items=[shift]),
+        "cancel": SevaCancel(reason="The hall is closed that day"),
+        "signup_create": SevaSignupCreate(user_id=person),
+        "signup_saved": SevaSignupSaved(signup=signup),
+        "attendee_list": SevaAttendeeList(items=[attendee]),
+        "elder_list": SevaElderList(items=[elder]),
+    }.items():
+        _write(f"seva_{name}.json", instance)
 
 
 def main() -> None:
@@ -724,6 +789,8 @@ def _write_pranams() -> None:
     )
     _write("pranam_review_item.json", item)
     _write("pranam_review_list.json", PranamReviewList(items=[item]))
+
+    _write_seva()
 
 
 if __name__ == "__main__":
