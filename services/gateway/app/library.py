@@ -31,6 +31,7 @@ from contracts.chat.library import (
     LibraryMediaType,
 )
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import model_validator
 from sqlalchemy import or_, select
@@ -43,6 +44,7 @@ from app.db.base import get_db
 from app.db.karaoke import KaraokeSong
 from app.db.models import User as DbUser
 from app.id import generate_uuid7
+from app.library_images import prepare_picture
 from app.media import read_body_capped
 from app.media_storage import get_media_storage
 from app.models import User
@@ -195,6 +197,9 @@ async def upload_media(
     content_type = _sniff(data)
     if content_type != declared:
         raise _refused_type()
+    if content_type in LIBRARY_IMAGE_TYPES:
+        # Decoding is slow enough to stall every other request if done on the event loop.
+        data = await run_in_threadpool(prepare_picture, data, content_type)
 
     file_id = generate_uuid7()
     storage = get_media_storage()

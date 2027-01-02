@@ -1,12 +1,15 @@
 """Uploading and fetching library files (app/library.py), through the real app and Postgres.
 
-The "files" are a few hand-made bytes each: only the signature at the start is real.
+The pictures are tiny real ones (they are decoded); of the recordings only the signature at the
+start is real.
 """
 
+import io
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import func, select
 
 from app import library
@@ -17,11 +20,18 @@ from app.main import app
 from app.media_storage import LocalDiskMediaStorage
 from app.tokens import issue_token
 
-PNG = b"\x89PNG\r\n\x1a\nxx"
+
+def _picture(image_format: str) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (4, 3), "orange").save(out, image_format)
+    return out.getvalue()
+
+
+PNG = _picture("PNG")
 GOOD = [
-    ("image/jpeg", b"\xff\xd8\xff\xe0xx"),
+    ("image/jpeg", _picture("JPEG")),
     ("image/png", PNG),
-    ("image/webp", b"RIFF\x00\x00\x00\x00WEBPxx"),
+    ("image/webp", _picture("WEBP")),
     ("audio/mpeg", b"ID3\x04\x00xx"),
     ("audio/mpeg", b"\xff\xfb\x90\x00"),
     ("audio/ogg", b"OggS\x00xx"),
