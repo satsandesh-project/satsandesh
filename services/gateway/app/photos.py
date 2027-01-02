@@ -116,12 +116,13 @@ def store_photo(session: Session, user_id: uuid.UUID, data: bytes) -> str:
     """Make, store and attach a person's photo; returns its id. Commits (the caller has nothing else
     pending on this session that it wants undone by a failed upload). Order: validate, write the new
     file, commit the row, delete the old file. HTTP 422 for a bad upload, with nothing changed;
-    LookupError for an unknown person."""
+    LookupError for an unknown person, or one whose account was erased meanwhile."""
     jpeg = process(data)
     from app.db.models import User  # late: this module is imported by tests that need no database
 
     user = session.scalar(select(User).where(User.id == user_id).with_for_update())
-    if user is None:
+    if user is None or user.erased_at is not None:
+        session.rollback()
         raise LookupError(f"no such user {user_id}")
     storage = get_photo_storage()
     old = user.photo

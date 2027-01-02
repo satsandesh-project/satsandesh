@@ -51,6 +51,7 @@ from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.mock.admin_org import router as admin_org_router
 from contracts.chat.mock.claims import router as claims_router
+from contracts.chat.mock.consent import router as consent_router
 from contracts.chat.mock.digest import router as digest_router
 from contracts.chat.mock.exemplars import build_router as build_exemplars_router
 from contracts.chat.mock.family import router as family_router
@@ -83,6 +84,7 @@ app.include_router(admin_org_router)
 app.include_router(claims_router)
 app.include_router(family_router)
 app.include_router(people_router)
+app.include_router(consent_router)
 app.include_router(invites_router)
 app.include_router(push_router)
 app.include_router(satsang_router)
@@ -551,6 +553,7 @@ def _queue_item(message: MessageOut) -> ModerationQueueItem:
         latest_event=trail[-1],
         event_count=len(trail),
         created_at=message.created_at,
+        quarantine_until=_quarantine_until(message),
     )
 
 
