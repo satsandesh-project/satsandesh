@@ -86,6 +86,7 @@ from contracts.chat.renderings import Rendering, RenderingDegradedReason
 from contracts.chat.seva import (
     SevaAttendee,
     SevaAttendeeList,
+    SevaCancel,
     SevaElderList,
     SevaElderShift,
     SevaSheet,
@@ -99,6 +100,7 @@ from contracts.chat.seva import (
     SevaShiftPatch,
     SevaShiftSaved,
     SevaSignup,
+    SevaSignupCreate,
     SevaSignupSaved,
 )
 from contracts.chat.users import UserSettingsOut, UserSettingsUpdate
@@ -165,6 +167,8 @@ def _write_seva() -> None:
         "shift_patch": SevaShiftPatch(starts_at="2027-01-03T06:00:00Z", capacity=8),
         "shift_saved": SevaShiftSaved(shift=shift),
         "shift_list": SevaShiftList(items=[shift]),
+        "cancel": SevaCancel(reason="The hall is closed that day"),
+        "signup_create": SevaSignupCreate(user_id=person),
         "signup_saved": SevaSignupSaved(signup=signup),
         "attendee_list": SevaAttendeeList(items=[attendee]),
         "elder_list": SevaElderList(items=[elder]),

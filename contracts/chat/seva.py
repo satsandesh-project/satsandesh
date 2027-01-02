@@ -20,15 +20,28 @@ Coordinator routes (403 for someone who can see the sheet but does not coordinat
     PATCH  /seva/shifts/{id}             SevaShiftPatch -> SevaShiftSaved
     GET    /seva/shifts/{id}/signups     -> SevaAttendeeList (who is coming, first signed up first)
 
+    POST   /seva/sheets/{id}/cancel      SevaCancel (optional) -> SevaSheetSaved
+    POST   /seva/shifts/{id}/cancel      SevaCancel (optional) -> SevaShiftSaved
+
 Anyone signed in:
 
-    GET    /seva/shifts                  -> SevaElderList (shifts not yet started, earliest first)
-    POST   /seva/shifts/{id}/signup      -> SevaSignupSaved (the caller; no body)
+    GET    /seva/shifts                  -> SevaElderList (not started or cancelled, earliest first)
+    POST   /seva/shifts/{id}/signup      SevaSignupCreate (optional) -> SevaSignupSaved
     DELETE /seva/shifts/{id}/signup      -> 204 (the caller)
     DELETE /seva/shifts/{id}/signups/{user_id}  -> 204 (that person, or a coordinator)
 
-Signing up twice changes nothing and answers the first signup, even when the shift has since filled.
-A full shift answers 409 "The shift is full". Cancelling what is not there is 204.
+A signup is for the caller. A coordinator may send `user_id` to sign another person up; anyone
+else who sends one gets 403.
+
+A new signup is refused with 409 "The shift is cancelled", "The shift has started" or "The shift is
+full". Signing up twice changes nothing and answers the first signup, even when the shift has since
+filled, started or been cancelled. Cancelling a signup stays allowed then too. Cancelling what is
+not there is 204.
+
+Cancelling a sheet or a shift cannot be undone; doing it twice changes nothing. A cancelled item
+stays in the coordinator routes with `cancelled` true and its signups are kept, but its shifts leave
+the elder list and take no new signups. Cancelling a sheet covers all its shifts without changing
+their own `cancelled`.
 
 `sheet_id` and `circle_id` are fixed once made: a patch naming either is 422. A patch that would
 leave a shift ending at or before its start is 422, and one that lowers `capacity` below the number
@@ -52,7 +65,28 @@ MAX_SEVA_TITLE_CHARS = 120
 MAX_SEVA_PLACE_CHARS = 200
 MAX_SHIFT_CAPACITY = 500
 DEFAULT_REMINDER_MINUTES = 60
+MAX_SEVA_REASON_CHARS = 200
 MAX_REMINDER_MINUTES = 7 * 24 * 60
+
+# The audit log's action names.
+AUDIT_SEVA_SHEET_CREATE = "seva.sheet.create"
+AUDIT_SEVA_SHEET_PATCH = "seva.sheet.patch"
+AUDIT_SEVA_SHEET_CANCEL = "seva.sheet.cancel"
+AUDIT_SEVA_SHIFT_CREATE = "seva.shift.create"
+AUDIT_SEVA_SHIFT_PATCH = "seva.shift.patch"
+AUDIT_SEVA_SHIFT_CANCEL = "seva.shift.cancel"
+AUDIT_SEVA_SIGNUP_COORDINATOR_ADD = "seva.signup.coordinator_add"
+AUDIT_SEVA_SIGNUP_COORDINATOR_REMOVE = "seva.signup.coordinator_remove"
+SEVA_AUDIT_ACTIONS = (
+    AUDIT_SEVA_SHEET_CREATE,
+    AUDIT_SEVA_SHEET_PATCH,
+    AUDIT_SEVA_SHEET_CANCEL,
+    AUDIT_SEVA_SHIFT_CREATE,
+    AUDIT_SEVA_SHIFT_PATCH,
+    AUDIT_SEVA_SHIFT_CANCEL,
+    AUDIT_SEVA_SIGNUP_COORDINATOR_ADD,
+    AUDIT_SEVA_SIGNUP_COORDINATOR_REMOVE,
+)
 
 
 def _clean(value: str) -> str:
@@ -93,6 +127,7 @@ class SevaSheet(BaseModel):
     created_by: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
+    cancelled: bool = False
 
     _titles = field_validator("titles")(_clean_titles)
 
@@ -107,6 +142,7 @@ class SevaShift(BaseModel):
     reminder_minutes_before: int = Field(
         default=DEFAULT_REMINDER_MINUTES, ge=1, le=MAX_REMINDER_MINUTES
     )
+    cancelled: bool = False
 
     @model_validator(mode="after")
     def _times_in_order(self) -> SevaShift:
@@ -183,6 +219,18 @@ class SevaShiftPatch(VersionedModel):
     @classmethod
     def _place_if_sent(cls, value: str | None) -> str | None:
         return None if value is None else _clean(value)
+
+
+class SevaCancel(VersionedModel):
+    """Optional body of the two cancel routes. `reason` is for the audit log only."""
+
+    reason: str | None = Field(default=None, max_length=MAX_SEVA_REASON_CHARS)
+
+
+class SevaSignupCreate(VersionedModel):
+    """Optional body of `POST /seva/shifts/{id}/signup`. `user_id` is for coordinators only."""
+
+    user_id: str | None = Field(default=None, min_length=1)
 
 
 class SevaSheetSaved(VersionedModel):

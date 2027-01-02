@@ -26,6 +26,8 @@ MODELS = {
     "shift_patch": seva.SevaShiftPatch,
     "shift_saved": seva.SevaShiftSaved,
     "shift_list": seva.SevaShiftList,
+    "cancel": seva.SevaCancel,
+    "signup_create": seva.SevaSignupCreate,
     "signup_saved": seva.SevaSignupSaved,
     "attendee_list": seva.SevaAttendeeList,
     "elder_list": seva.SevaElderList,
@@ -177,3 +179,105 @@ def test_a_patch_keeps_the_shift_sound(client) -> None:
 def test_a_started_shift_is_not_listed_as_upcoming(client) -> None:
     _shift(client, starts_at="2020-01-03T05:30:00Z", ends_at="2020-01-03T08:30:00Z")
     assert client.get("/seva/shifts", headers=_as("asha")).json()["items"] == []
+
+
+PAST = {"starts_at": "2020-01-03T05:30:00Z", "ends_at": "2020-01-03T08:30:00Z"}
+
+
+def _add(client, shift_id, user_id, by):
+    body = {"user_id": user_id}
+    return client.post(f"/seva/shifts/{shift_id}/signup", json=body, headers=by)
+
+
+def _listed(client) -> list[str]:
+    items = client.get("/seva/shifts", headers=_as("meena")).json()["items"]
+    return [item["id"] for item in items]
+
+
+def _refused(response) -> tuple[int, str]:
+    return response.status_code, response.json()["detail"]
+
+
+def test_a_started_shift_takes_no_new_signup_but_can_be_left(client) -> None:
+    shift = _shift(client)
+    first = _join(client, shift, "asha").json()
+    assert client.patch(f"/seva/shifts/{shift}", json=PAST, headers=ADMIN).status_code == 200
+    started = (409, "The shift has started")
+    assert _refused(_join(client, shift, "ravi")) == started
+    assert _refused(_add(client, shift, "ravi", ADMIN)) == started
+    assert _join(client, shift, "asha").json() == first
+    own = f"/seva/shifts/{shift}/signup"
+    assert client.delete(own, headers=_as("asha")).status_code == 204
+    assert _coming(client, shift) == []
+
+
+def test_a_cancelled_shift_keeps_its_signups_and_takes_no_new_one(client) -> None:
+    circle = _circle(client)
+    shift = _shift(client, circle)
+    first = _join(client, shift, "meena").json()
+    cancel = f"/seva/shifts/{shift}/cancel"
+    assert client.post(cancel, headers=_as("meena")).status_code == 403
+    done = client.post(cancel, json={"reason": "Hall closed"}, headers=_as("lead"))
+    assert done.json()["shift"]["cancelled"] is True
+    assert client.post(cancel, headers=_as("lead")).json() == done.json()
+    assert _listed(client) == []
+    assert _refused(_join(client, shift, "lead")) == (409, "The shift is cancelled")
+    assert _join(client, shift, "meena").json() == first
+    sheet = done.json()["shift"]["sheet_id"]
+    kept = client.get(f"/seva/sheets/{sheet}/shifts", headers=ADMIN).json()["items"]
+    assert [(s["id"], s["cancelled"]) for s in kept] == [(shift, True)]
+    assert _coming(client, shift) == ["meena"]
+    own = f"/seva/shifts/{shift}/signup"
+    assert client.delete(own, headers=_as("meena")).status_code == 204
+    assert _coming(client, shift) == []
+
+
+def test_a_cancelled_sheet_covers_its_shifts(client) -> None:
+    circle = _circle(client)
+    shift = _shift(client, circle)
+    assert _join(client, shift, "meena").status_code == 200
+    sheet = client.get("/seva/sheets", headers=ADMIN).json()["items"][0]["id"]
+    cancel = f"/seva/sheets/{sheet}/cancel"
+    assert client.post(cancel, headers=_as("meena")).status_code == 403
+    assert client.post(cancel, headers=_as("lead")).json()["sheet"]["cancelled"] is True
+    assert _listed(client) == []
+    assert _refused(_join(client, shift, "lead")) == (409, "The shift is cancelled")
+    kept = client.get("/seva/sheets", headers=_as("lead")).json()["items"]
+    assert [(s["id"], s["cancelled"]) for s in kept] == [(sheet, True)]
+    shifts = client.get(f"/seva/sheets/{sheet}/shifts", headers=ADMIN).json()["items"]
+    assert [s["cancelled"] for s in shifts] == [False]
+    assert _coming(client, shift) == ["meena"]
+
+
+def test_only_a_coordinator_may_send_a_user_id(client) -> None:
+    circle = _circle(client)
+    shift = _shift(client, circle, capacity=1)
+    assert _add(client, shift, "lead", _as("meena")).status_code == 403
+    assert _add(client, shift, "meena", _as("meena")).status_code == 403
+    assert _coming(client, shift) == []
+    added = _add(client, shift, "meena", _as("lead"))
+    assert added.json()["signup"]["user_id"] == "meena"
+    assert _add(client, shift, "meena", ADMIN).json() == added.json()
+    assert _refused(_add(client, shift, "lead", _as("lead"))) == (409, "The shift is full")
+    assert _coming(client, shift) == ["meena"]
+
+
+def test_capacity_counts_people_a_coordinator_added(client) -> None:
+    shift = _shift(client)
+    for user_id in ("asha", "ravi"):
+        assert _add(client, shift, user_id, ADMIN).status_code == 200
+    patched = client.patch(f"/seva/shifts/{shift}", json={"capacity": 1}, headers=ADMIN)
+    assert patched.status_code == 409
+
+
+def test_the_audit_names() -> None:
+    assert seva.SEVA_AUDIT_ACTIONS == (
+        "seva.sheet.create",
+        "seva.sheet.patch",
+        "seva.sheet.cancel",
+        "seva.shift.create",
+        "seva.shift.patch",
+        "seva.shift.cancel",
+        "seva.signup.coordinator_add",
+        "seva.signup.coordinator_remove",
+    )

@@ -2,6 +2,7 @@
   "contract_version": "0.36.0",
   "items": [
     {
+      "cancelled": false,
       "capacity": 6,
       "ends_at": "2027-01-03T08:30:00Z",
       "id": "9a4c6e1f-2d58-4b07-8f3a-7c1e5d9b0a26",

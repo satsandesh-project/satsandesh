@@ -18,6 +18,7 @@ from contracts.chat.mock import admin_org as mock_admin
 from contracts.chat.seva import (
     SevaAttendee,
     SevaAttendeeList,
+    SevaCancel,
     SevaElderList,
     SevaElderShift,
     SevaSheet,
@@ -31,6 +32,7 @@ from contracts.chat.seva import (
     SevaShiftPatch,
     SevaShiftSaved,
     SevaSignup,
+    SevaSignupCreate,
     SevaSignupSaved,
 )
 
@@ -141,6 +143,30 @@ def patch_sheet(
     return SevaSheetSaved(sheet=sheet)
 
 
+@router.post("/sheets/{sheet_id}/cancel", response_model=SevaSheetSaved)
+def cancel_sheet(
+    sheet_id: str, body: SevaCancel | None = None, caller: _Caller = Depends(_caller)
+) -> SevaSheetSaved:
+    sheet = _sheet(sheet_id, caller)
+    _require_coordinator(sheet.circle_id, caller)
+    if not sheet.cancelled:
+        sheet = sheet.model_copy(
+            update={"cancelled": True, "updated_at": datetime.now(timezone.utc)}
+        )
+        _sheets[sheet_id] = sheet
+    return SevaSheetSaved(sheet=sheet)
+
+
+@router.post("/shifts/{shift_id}/cancel", response_model=SevaShiftSaved)
+def cancel_shift(
+    shift_id: str, body: SevaCancel | None = None, caller: _Caller = Depends(_caller)
+) -> SevaShiftSaved:
+    shift, sheet = _shift(shift_id, caller)
+    _require_coordinator(sheet.circle_id, caller)
+    _shifts[shift_id] = shift.model_copy(update={"cancelled": True})
+    return SevaShiftSaved(shift=_shifts[shift_id])
+
+
 @router.post("/sheets/{sheet_id}/shifts", response_model=SevaShiftSaved, status_code=201)
 def add_shift(
     sheet_id: str, body: SevaShiftCreate, caller: _Caller = Depends(_caller)
@@ -195,6 +221,8 @@ def list_upcoming(caller: _Caller = Depends(_caller)) -> SevaElderList:
     items = []
     for shift in sorted(_shifts.values(), key=lambda s: s.starts_at):
         sheet = _sheets[shift.sheet_id]
+        if shift.cancelled or sheet.cancelled:
+            continue
         if shift.starts_at <= now or not _sees(sheet, caller):
             continue
         signups = _signups.get(shift.id, {})
@@ -210,17 +238,27 @@ def list_upcoming(caller: _Caller = Depends(_caller)) -> SevaElderList:
 
 
 @router.post("/shifts/{shift_id}/signup", response_model=SevaSignupSaved)
-def sign_up(shift_id: str, caller: _Caller = Depends(_caller)) -> SevaSignupSaved:
-    shift, _ = _shift(shift_id, caller)
+def sign_up(
+    shift_id: str, body: SevaSignupCreate | None = None, caller: _Caller = Depends(_caller)
+) -> SevaSignupSaved:
+    shift, sheet = _shift(shift_id, caller)
+    user_id = body.user_id if body is not None else None
+    if user_id is not None:
+        _require_coordinator(sheet.circle_id, caller)
+    user_id = user_id or caller.id
     signups = _signups.setdefault(shift_id, {})
-    signup = signups.get(caller.id)
+    signup = signups.get(user_id)
     if signup is None:
+        if shift.cancelled or sheet.cancelled:
+            raise HTTPException(status_code=409, detail="The shift is cancelled")
+        if shift.starts_at <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=409, detail="The shift has started")
         if len(signups) >= shift.capacity:
             raise HTTPException(status_code=409, detail="The shift is full")
         signup = SevaSignup(
-            shift_id=shift_id, user_id=caller.id, signed_up_at=datetime.now(timezone.utc)
+            shift_id=shift_id, user_id=user_id, signed_up_at=datetime.now(timezone.utc)
         )
-        signups[caller.id] = signup
+        signups[user_id] = signup
     return SevaSignupSaved(signup=signup)
 
 
