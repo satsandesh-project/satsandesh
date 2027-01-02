@@ -582,14 +582,15 @@ def upsert_push_subscription(
     session: Session, *, user_id: uuid.UUID, endpoint: str, p256dh: str, auth: str
 ) -> PushSubscription:
     """Create a subscription row for `endpoint`, or, if one already exists
-    (a browser rotating its own keys for the same endpoint — the Push API
-    guarantees `endpoint` is unique per subscription), update its
-    `p256dh`/`auth` in place rather than erroring or creating a second row
-    for what's still the same subscription."""
+    (the Push API guarantees `endpoint` is unique per subscription), update it
+    in place: its keys, which a browser may rotate, and its owner. One browser
+    has one subscription, so when a second person signs in on a phone it must
+    stop carrying the first person's notifications."""
     existing = session.execute(
         select(PushSubscription).where(PushSubscription.endpoint == endpoint)
     ).scalar_one_or_none()
     if existing is not None:
+        existing.user_id = user_id
         existing.p256dh = p256dh
         existing.auth = auth
         session.flush()

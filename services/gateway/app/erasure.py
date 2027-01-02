@@ -20,7 +20,7 @@ nothing.
 - their appeals that still wait are closed (upheld, by the admin who approved): there is nothing
   left to decide, and the message must never be delivered;
 - their bhajan suggestions, the words of their appeals, their push subscriptions, invites, sign-in
-  claim, circle memberships and Thought for the Day deliveries;
+  claim, circle memberships, and Thought for the Day and satsang reminder deliveries;
 - their name and photo (the name becomes `ERASED_DISPLAY_NAME`), and `users.erased_at` is set, which
   makes app/auth.py refuse their token from the next request.
 
@@ -62,7 +62,7 @@ from app.db.models import (
     ThoughtRendering,
 )
 from app.db.models import User as DbUser
-from app.db.satsang import SatsangReminderRendering
+from app.db.satsang import SatsangReminderDelivery, SatsangReminderRendering
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
 
@@ -85,6 +85,7 @@ ERASED_TABLES = frozenset(
         "member_claims",
         "memberships",
         "thought_deliveries",
+        "satsang_reminder_deliveries",
         "consents",  # the agreements: deleted with the person
     }
 )
@@ -276,6 +277,9 @@ def erase_user(
     session.execute(delete(Invite).where(Invite.invited_by == user_id))
     session.execute(delete(MemberClaim).where(MemberClaim.user_id == user_id))
     session.execute(delete(ThoughtDelivery).where(ThoughtDelivery.user_id == user_id))
+    session.execute(
+        delete(SatsangReminderDelivery).where(SatsangReminderDelivery.user_id == user_id)
+    )
     session.execute(delete(Consent).where(Consent.user_id == user_id))
 
     # --- audio: rows now, files after the commit ---------------------------------------------

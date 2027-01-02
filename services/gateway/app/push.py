@@ -10,18 +10,23 @@ already established for the WS fan-out case.
 """
 
 import hashlib
+import ipaddress
 import json
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, time
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 import requests
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from contracts.chat.push import VAPID_PUBLIC_KEY_PATTERN, VapidPublicKeyOut
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, field_validator
 from pywebpush import WebPushException, webpush
 from sqlalchemy.orm import Session
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
 
 from app.auth import get_current_user
 from app.config import get_settings
@@ -95,8 +100,17 @@ def is_quiet_hours(
     return local_time >= start or local_time < end
 
 
-# Without this the push library waits for ever, and the one job worker waits with it.
-PUSH_TIMEOUT_S = 10
+# (connect, read) seconds for ONE push call. Without it `webpush()` waits for ever on a push service that
+# accepts the connection and never answers (measured, 2026-10-16: still blocked after 150 s) and for the
+# operating system's own limit on one that swallows packets (measured: 76 s), and a caller holding a
+# database transaction meanwhile is cut off by Postgres after 30 s (app/db/base.py). A real push service
+# answered in 0.3 to 0.9 s (FCM, 3 runs).
+PUSH_TIMEOUT_S = (3.0, 5.0)
+# How long the push service keeps a message for a phone it cannot reach right now. The library's own
+# default is 0, "now or never", which loses every push to a sleeping or offline phone. An hour: a chat
+# message older than that is not worth a buzz (a phone shows it as "New message" with no age). A caller
+# that knows better says so: the satsang reminder asks for "until the satsang starts".
+DEFAULT_TTL_S = 60 * 60
 
 
 def endpoint_key(endpoint: str) -> str:
@@ -110,10 +124,15 @@ def send_push(
     user_id: uuid.UUID,
     title: str,
     body: str,
+    data: dict[str, str] | None = None,
+    ttl: int = DEFAULT_TTL_S,
     only: set[str] | None = None,
 ) -> list[str]:
-    """Best-effort push to every device this user has subscribed. A single
-    dead subscription (404/410 — the Push API's own signal that the
+    """Best-effort push to every device this user has subscribed. `data` is optional and is how a
+    notification says where a tap should go (a service worker reads `data.url`); it is left out of
+    the payload when empty, so a push that carries none is byte-for-byte what it always was.
+    `ttl` is how many seconds it stays worth delivering. A single dead
+    subscription (404/410 — the Push API's own signal that the
     endpoint is gone for good) is cleaned up and skipped; any other
     failure is logged and skipped. Either way, one bad subscription never
     stops delivery to the user's other devices.
@@ -123,7 +142,10 @@ def send_push(
     may have accepted the message and sending again could show it twice. `only` limits the send
     to those keys."""
     settings = get_settings()
-    payload = json.dumps({"title": title, "body": body})
+    message: dict[str, object] = {"title": title, "body": body}
+    if data:
+        message["data"] = data
+    payload = json.dumps(message)
 
     retry: list[str] = []
     for subscription in list_push_subscriptions_for_user(session, user_id=user_id):
@@ -140,6 +162,7 @@ def send_push(
                 vapid_private_key=settings.VAPID_PRIVATE_KEY,
                 vapid_claims={"sub": settings.VAPID_SUBJECT},
                 timeout=PUSH_TIMEOUT_S,
+                ttl=ttl,
             )
         except WebPushException as exc:
             status_code = exc.response.status_code if exc.response is not None else None
@@ -232,9 +255,41 @@ class PushSubscriptionKeysIn(BaseModel):
     auth: str
 
 
+# a dotted name whose last part starts with a letter: no single-label host (a neighbour on the compose
+# network), and no number a resolver would read as an address
+_PUBLIC_NAME = re.compile(r"([a-z0-9-]+\.)+[a-z][a-z0-9-]*")
+_PRIVATE_SUFFIXES = (".home.arpa", ".internal", ".lan", ".local", ".localhost")
+
+
+def _is_public_https(endpoint: str) -> bool:
+    """A push service is https on a public name. The gateway sends a request to whatever is stored,
+    so anything else would let a signed-in caller aim it at a machine only it can reach. Not covered:
+    a public name that resolves, or redirects, to a private address."""
+    if "\\" in endpoint:
+        return False
+    try:
+        url = parse_url(endpoint)  # the parser `requests` itself uses, so both read the same host
+    except LocationParseError:
+        return False
+    host = (url.host or "").strip("[]").rstrip(".").lower()
+    if url.scheme != "https" or not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return bool(_PUBLIC_NAME.fullmatch(host)) and not host.endswith(_PRIVATE_SUFFIXES)
+
+
 class PushSubscribeIn(BaseModel):
     endpoint: str
     keys: PushSubscriptionKeysIn
+
+    @field_validator("endpoint")
+    @classmethod
+    def _a_push_service(cls, endpoint: str) -> str:
+        if not _is_public_https(endpoint):
+            raise ValueError("the endpoint must be a public https address")
+        return endpoint
 
 
 class PushUnsubscribeIn(BaseModel):
@@ -273,3 +328,15 @@ def post_push_unsubscribe(
     delete_push_subscription(db, endpoint=body.endpoint, user_id=uuid.UUID(user.id))
     db.commit()
     return {"status": "ok"}
+
+
+@router.get("/push/vapid-public-key", response_model=VapidPublicKeyOut)
+def get_vapid_public_key() -> VapidPublicKeyOut:
+    """The key a page subscribes with (contracts/chat/push.py). Public, so no sign-in. Served as
+    configured; a value that is not the shape a browser takes (an uncompressed P-256 point, URL-safe
+    base64) is refused with 503, and never echoed, so a misconfigured key shows up here and not as
+    a failed subscribe on someone's phone."""
+    key = get_settings().VAPID_PUBLIC_KEY
+    if not re.fullmatch(VAPID_PUBLIC_KEY_PATTERN, key):
+        raise HTTPException(status_code=503, detail="push is not configured on this server")
+    return VapidPublicKeyOut(public_key=key)
