@@ -1375,6 +1375,10 @@ on the wall, taken back. **Decline and remove reasons** are a short fixed list, 
 asked for one and did not name it: cannot be heard clearly; not a pranam; hurtful; gives private details;
 other. The elder is not told which.
 
+**Erasure (decided by the user, 2027-01-02).** When a person's account is erased, all their pranams are deleted:
+the row, the words made from it, the recording and every `pranam_events` row about it (`app/erasure.py`). If they
+come back they start as a new person. Decisions they made as a moderator on other people's pranams stay.
+
 **Open.** Nothing stops a moderator approving their own pranam: the brief did not say, and refusing it would
 strand the only moderator's own pranam in a small pilot. `is_mine` is on the review item so the console can
 say so. **Owner:** the user.

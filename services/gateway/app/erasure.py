@@ -19,6 +19,7 @@ nothing.
 - the same for the satsang questions they asked (the row is the satsang's record);
 - their appeals that still wait are closed (upheld, by the admin who approved): there is nothing
   left to decide, and the message must never be delivered;
+- their pranams: the rows, the words made from them and the trail of events about them;
 - their bhajan suggestions, the words of their appeals, their push subscriptions, invites, sign-in
   claim, circle memberships and Thought for the Day deliveries;
 - their name and photo (the name becomes `ERASED_DISPLAY_NAME`), and `users.erased_at` is set, which
@@ -62,6 +63,7 @@ from app.db.models import (
     ThoughtRendering,
 )
 from app.db.models import User as DbUser
+from app.db.pranams import Pranam, PranamEvent
 from app.db.satsang import SatsangReminderRendering
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
@@ -79,6 +81,7 @@ ERASED_TABLES = frozenset(
         "media_objects",  # author_id: deleted
         "questions",  # asker_id: content emptied, row kept
         "karaoke_suggestions",  # suggested_by: deleted
+        "pranams",  # author_id: deleted, with their words and events (decided_by: a moderator)
         "appeals",  # appellant_id: reason replaced
         "push_subscriptions",
         "invites",  # invited_by
@@ -93,6 +96,7 @@ ERASED_TABLES = frozenset(
 KEPT_TABLES = {
     "admin_actions": "the audit log, pseudonymised (target names replaced)",
     "moderation_events": "the moderation trail: no message text, and the actor is a moderator",
+    "pranam_events": "actor_id: a moderator's decision on somebody else's pranam",
     "circles": "created_by: the circle belongs to the organisation",
     "conversations": "user_a/user_b: the other person's thread",
     "message_deliveries": "delivery state of messages other people sent",
@@ -190,6 +194,23 @@ def _pseudonymise_audit(session: Session, user_id: uuid.UUID) -> int:
     return len(kept)
 
 
+def _delete_pranams(session: Session, user_id: uuid.UUID) -> None:
+    """The person's pranams and everything about them. They are locked first, so a job or a
+    moderator working on one cannot add an event in between. The event trail is append-only, so its
+    rows go inside the trigger's purge window, which is closed again straight after."""
+    theirs = list(
+        session.scalars(select(Pranam.id).where(Pranam.author_id == user_id).with_for_update())
+    )
+    if not theirs:
+        return
+    session.execute(text("SELECT set_config('app.allow_audit_purge', 'on', true)"))
+    try:
+        session.execute(delete(PranamEvent).where(PranamEvent.pranam_id.in_(theirs)))
+    finally:
+        session.execute(text("SELECT set_config('app.allow_audit_purge', 'off', true)"))
+    session.execute(delete(Pranam).where(Pranam.id.in_(theirs)))  # their words go with them
+
+
 def erase_user(
     session: Session, user_id: uuid.UUID, *, by: uuid.UUID, now: datetime
 ) -> tuple[ErasureReport, list[uuid.UUID]]:
@@ -253,6 +274,7 @@ def erase_user(
     ).rowcount
 
     # --- the person's own small records ----------------------------------------------------
+    _delete_pranams(session, user_id)
     suggestions = session.execute(
         delete(KaraokeSuggestion).where(KaraokeSuggestion.suggested_by == user_id)
     ).rowcount
