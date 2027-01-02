@@ -433,3 +433,133 @@ an actual screen reader or keyboard; the wording of the notice itself is the gat
 **Verified by:** the full gateway suite (only the job-queue tests this laptop always fails), lint, the migration up, down and up. **Not verified:** the console and elder screens (not built yet), a real WebSocket, real storage over 72 hours.
 
 **Where it ran:** local
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the console screen (Week 13)
+
+**Asked for:** the console's appeals screen, on top of the gateway PR.
+
+**Produced:** the Appeals page (`/appeals`, `clients/admin-console/admin_console/appeals/`): open appeals least-time-left first, each with the message as sent and in English, why it was held or blocked, the sender's reason, a note box, and two big buttons (send the message / keep it held or blocked). A new "Appeals" link in the nav. The review queue's items now say how long their original is kept ("about 9 hours left", in a warning colour under 12 hours), because a hold nobody reviews is deleted at 72 hours. It uses the review queue's own connection and token; sample data when no gateway is set. 24 new tests, including the real mock routes end to end.
+
+**Corrected:** two of my first tests asserted things the code does not do (an exact request body, a helper that did not exist); the run caught both.
+
+**Verified by:** all 226 console tests, lint, and the page opened in a browser (desktop and a 360px phone): chose an appeal, typed a note, pressed Send, saw the confirmation and the card leave. **Not verified:** against the real gateway (the gateway PR is not merged yet), a screen reader.
+
+**Where it ran:** local, sample data
+
+## 2026-12-24 — Appeals and the 72-hour quarantine: the elder app button (Week 13)
+
+**Asked for:** the elder app's "Ask a moderator to review" button.
+
+**Produced:** in the chat script (`clients/elder-app/elder_app/elder_app.py`): on the sender's own held or blocked message, a large button and a line saying until when it can be asked and that the message is deleted after; a reason box (kept if the thread is redrawn while typing); `POST /messages/{id}/appeal` with the login token; "A moderator will look at this" once sent; and the answer, taken from the gateway's status frame (message goes out = "looked again and it was sent"; a new notice with the message still set aside = refused, shown as the gateway's own notice). Texts in English, Telugu and Hindi. 16 jsdom tests plus 4 plain ones.
+
+**Corrected:** my own first version had no answer path at all (the status frame carries no appeal field); I read the frame rules and made the answer follow from the frame instead of adding a second fetch.
+
+**Decided differently:** the button shows on a held message too, not only a blocked one (the contract allows it, and an open appeal also stops the 72-hour deletion).
+
+**Verified by:** all 613 elder tests, with jsdom installed at the CI's pinned version; a mutation check (breaking a sentence made a test fail); the page opened in a browser at phone width with the box, the typing and the open and answered states. **Not verified:** against the real gateway (not merged), the real elder app (the harness drew the script alone), a screen reader, and native reading of the Telugu and Hindi.
+
+**Where it ran:** local
+
+## 2026-12-24 — Low-bandwidth mode: the gateway (Week 14)
+
+**Asked for:** start Week 14, low-bandwidth mode.
+
+**Produced:** voice is stored as small Opus for everyone (`app/transcode.py`, ffmpeg, mono 20 kbps constrained VBR): the sender's recording on `POST /media`, and the spoken translation the render service makes (a WAV, about 45 KB a second) when the pipeline stores it. A 30-second note is about 75 KB against the plan's 90 KB. If ffmpeg is missing, cannot read the bytes, times out, or saves less than a tenth on Opus that is already small, the bytes are stored as sent. A per-user switch, `users.data_saver` (migration `d8f3a2c6e194`, contract 0.29.0, `GET/PATCH /me/settings`), for the elder app to act on. ffmpeg added to the gateway image and to the CI gateway job.
+
+**Corrected:** my first rule re-encoded Opus that was already small and the test showed a second pass saved only a few bytes while costing quality: it now needs a tenth saved. Two existing tests and the satsang reminder's audio route assumed the render service's audio is a WAV; the route had no content type for WebM and sent `application/octet-stream`.
+
+**Decided differently:** compression is for everyone, not only data-saver users, because the plan's "done when" is a property of the voice note; the switch is for what the phone downloads. Rendering audio goes to WebM, the container the app already plays from its own recorder.
+
+**Verified by:** real ffmpeg on 30 s of audio: 128 kbps WebM to under 90 KB, a WAV to under 90 KB, both decode; the upload route stores and serves the small copy and a retry is still one copy; fake bytes are stored as sent; the whole gateway suite, migration up/down/up, lint. **Not verified:** speech recognition accuracy on 20 kbps audio (no real Telugu recording to compare; needs Guna or Veerendra), the Docker image build, a real phone.
+
+**Where it ran:** local
+
+## 2026-12-24 — Low-bandwidth mode: the elder app (Week 14)
+
+**Asked for:** the elder app half of low-bandwidth mode, on top of the gateway PR.
+
+**Produced:** **Settings > Data saver** (a whole-row switch, saved to `users.data_saver`, kept on the phone with the display settings so it holds with no network). With it on, a voice note shows "Tap to load and play" and downloads only when tapped, and a new voice note never starts by itself. The recorder asks for 24 kbps mono Opus (falls back to the browser's own way). The three menu pictures went from 956 KB to 70 KB (384 px, a 256-colour palette, checked side by side) for everyone. `tools/check_bundle_size.py` and a CI step that builds the app and fails above 15 MB; the real build is 5.6 MB.
+
+**Corrected:** the test render of the chat script only held English and Telugu, so my Hindi check read English; fixed for every chat test. Node's Telugu output broke Python's Windows decoding of it, so the runners now read it as UTF-8.
+
+**Decided differently:** the plan says the switch "shrinks images", but the app has only those three pictures, so I shrank them for everyone rather than hide them for some; the switch itself changes audio.
+
+**Verified by:** all 623+ elder tests with jsdom at the CI's pinned version (the saver: nothing downloaded on open, one note fetched on tap, none twice, no autoplay, the three languages); a real `reflex export` build measured at 5.6 MB; the icons compared side by side. **Not verified:** on a real phone or network, the recorder's 24 kbps on a real device (the test checks the code, not a recording), the new CI step on GitHub (it ran here, not there), a native reading of the Telugu and Hindi.
+
+**Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the contract and the mock (Week 15, part 1)
+
+**Asked for:** Week 15 of the plan: plainly worded consent as text and audio, erasure on request, an export, an erasure queue in the console.
+
+**Decided with you:** the Telugu and Hindi consent, and its voice, are made once from the English by the translation and speech service, saved, and never change for that version (the service cannot read out a Telugu text I write by hand). If it is down, the app shows my own hand-written text with no voice and saves nothing.
+
+**Produced:** `contracts/chat/consent.py` (the English wording, a version name, the text with its voice, accepting) and `contracts/chat/mydata.py` (an erasure request, the admin queue and decision, the export), contract 0.30.0, two new audit actions (`erasure.approve`, `erasure.decline`), 14 golden fixtures, and a mock of every route (`contracts/chat/mock/consent.py`). The erasure rules are written in the contract's docstring, taken from the team's own security checklist: the account is disabled, what the person wrote or said is deleted, the bare message rows, the moderation trail and the audit log stay (the audit log with names replaced), and other people's messages to them stay with their senders.
+
+**Chose:** an admin or moderator cannot be erased until the role is taken away (so the organisation cannot lock itself out), an admin cannot decide their own request, a decline must carry a note the person can read, and accepting the consent twice returns the first agreement so a retry on a weak network cannot fail. The API does not yet refuse people who have not agreed: everyone who signed up before this week has not, and the other lanes' tests sign in with bare ids.
+
+**Verified by:** 22 mock tests, and seven deliberate breaks (no self-decision check, messages kept, erased token still works, old version accepted, role not checked, reason kept, reason in the audit log) each failed a test. **Not verified:** the real gateway (next PR), any real Telugu or Hindi wording.
+
+**Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the real gateway (Week 15, part 2)
+
+**Asked for:** the second part of Week 15: the gateway side of consent, an erasure request, the admin's decision and the export.
+
+**Produced:** `app/consent.py` (the wording per language, its voice, accepting), `app/mydata.py` (asking, withdrawing, the export, and the admin queue and decision), `app/erasure.py` (what erasing a person does), a migration (`users.erased_at`, `consents`, `consent_texts`, `erasure_requests`), and a change in `app/auth.py` so a closed account's token, signed or bare-id, is refused with a 401. Telugu and Hindi wording is made once by the render service, text and voice together, saved under the version, and not saved at all unless both came back; if the service is down the person gets my hand-written text with no voice, and the service is not asked again for two minutes so a slow call is not made once per person.
+
+**Chose:** erasing is one transaction, so it all happens or none of it does; the files are deleted after the commit, and a file that cannot be deleted is logged, not allowed to undo the erasure. The audit log is kept with the person's name replaced: the table refuses UPDATE, so each row is deleted and put back with the same id and time inside the purge window, and the window is closed again straight after. A satsang question is emptied, not deleted (the schema requires a typed question to have its words), and a waiting one is withdrawn; its close time comes from the database clock because the schema needs it not to be before the creation time. A test compares every table that points at a person with the lists in `app/erasure.py`, so a new table cannot be forgotten. I also corrected the contract's note: after an approval the old token gets a 401, so the app treats a 401 after a pending request as "your data was removed".
+
+**Verified by:** 42 new gateway tests (17 consent, 25 erasure and my data) against a real Postgres, 20 deliberate breaks of the code (renderings kept, files kept, account not closed, name kept, other people's messages erased, audit log not rewritten, purge window left open, roles not checked, own request decided, decline without a note, erased token accepted in both modes, half a result saved, no cool-down, first agreement overwritten, old version accepted and more) each failed a test, and the migration up, down and up with one head. **Not verified:** any real Telugu or Hindi wording (a native speaker must read it before real use), the render service itself (faked, as in the thoughts tests), the console and the elder app (next PRs).
+
+**Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the console erasure queue (Week 15, part 3)
+
+**Asked for:** an erasure queue in the admin console.
+
+**Produced:** the Erasure page (`/erasure`, in the navigation): the waiting requests oldest first, each with the person's own reason and counts of what erasing them would delete (never the content), and two choices. Erasing asks twice: the first button only opens a box that says it cannot be undone and what goes, and only "Yes, erase it all" erases. Declining needs a note the person reads in their own app. It uses the organisation pages' admin connection; the 403 message now also mentions erasure requests.
+
+**Chose:** a request that someone else already decided shows a calm "decided first, list refreshed" message, but the gateway's other 409 (the person is still an admin or moderator) is NOT taken for that: its own words reach the admin, because "someone else decided" would send them looking for the wrong thing.
+
+**Verified by:** 23 tests (the sample source, the gateway source through the chat mock, the page's state, and that the events that erase and decline are wired only to the second-look and decline buttons); 8 deliberate breaks (no second look, decline without a note, newest first, any 409 as a conflict, wrong status asked for, note dropped, the gateway's words hidden, the first button wired straight to erase) each failed a test; the whole console suite passes (248 + 1); and I used the page in the browser on the sample data: list, the second look, and an erase with its result message. **Not verified:** against the real gateway with a real admin token (the console talks to the chat mock in the tests), the page on a phone-sized screen.
+
+**Where it ran:** local
+
+## 2026-12-24 — Consent and "my data": the elder app (Week 15, part 4)
+
+**Asked for:** the first-run consent screen with a play button, and a "My data" page.
+
+**Produced:** `/consent` (the wording in the person's language, Listen, Agree), `/mydata` (download a copy, ask to be erased, see "waiting" or the decline note, take it back), a link to it from Settings, and a check in the main page that sends anyone who has not agreed to the consent screen once they have a name. If the check cannot be made (no network) nothing is blocked.
+
+**Chose:** the voice is fetched only when Listen is pressed, never on its own, and from the path the gateway gives with the words (the mock and the real gateway use different paths); the button is called "Agree" because the wording itself says "press Agree"; asking to be erased takes two presses; after an approval the old token gets a 401, so the page keeps a small mark on the phone saying a request was sent and reads a 401 after that mark as "your data was erased", then clears this phone's identity so the app starts fresh. A 401 with no such mark is only "please sign in".
+
+**Verified by:** 42 new tests (the browser scripts run under Node, and the pages' state); 16 deliberate breaks (the check never sends anyone, or blocks someone who agreed, the voice fetched on load, no sign-in sent with the voice, no version sent, a stale version taken as agreed, a double tap sending twice, a 401 never read as erased, asking without the second press, asking while one waits, the mark never set, the identity kept, the reason not trimmed, a new or a returning person not checked) each failed a test; the whole elder suite passes (672); and I used the real pages in the browser against the chat mock: the gate sent a named person who had not agreed to `/consent`, Listen fetched the voice, Agree recorded the agreement, an erasure request went "waiting", and after an admin approved it the page said the data was erased and the phone's identity was gone. **Not verified:** the voice actually playing out loud (the browser pane has no speakers; the test only checks the file was fetched and `play()` called), the real gateway and render service (only the mock), a real phone, and the download file opening on one. Telugu and Hindi sentences unread by a native speaker.
+
+**Where it ran:** local
+
+## 2026-12-25 — Fixes from Veerendra's review of the appeals, low-bandwidth and consent PRs
+
+**Asked for:** fix what the review of #265, #266, #268 and #275 found in my own work.
+
+**Produced:** the 72-hour purge now locks and re-checks each message, a purged message can never change status, and the downgrade says why it cannot run. The console says an open appeal keeps the original. ffmpeg reads only the declared container, at most two run at once, and waiting cannot outlast the database's idle limit. Erasure closes open appeals and WebSockets, and the audit-log exception is written down.
+
+**Found along the way (my own bugs, not in the review):** a release waiting on a purged message would have delivered it empty; a message still in the pipeline could get its transcript, translation or spoken audio written back after its author was erased; and my own ffmpeg queue could have failed an upload.
+
+**Chose:** merged each fix forward up the stacked branches, no rebase. The pipeline holds the author's row while it writes, which erasure takes first, so one of them always waits.
+
+**Verified by:** new tests for each fix, each fix deliberately broken to see a test fail; gateway, console and elder suites at the top of the stack (only the job-queue tests this laptop fails at random). **Not verified:** a staging run, the server image build, and transcription accuracy on the 20 kbps copy.
+
+**Where it ran:** local
+
+## 2026-12-27 — Consent and "my data" behind the web server
+
+**Asked for:** commit and push the fix to #279.
+
+**Found (my own bug, Week 15):** behind Caddy, the app and the gateway share one address, and the consent and "my data" paths were never sent to the gateway, so those screens got the app's "not found" page. The app's consent page was also on `/consent`, the gateway's own address. The tests missed it because they run without the web server.
+
+**Produced:** Caddy routes for consent and "my data" with matching checks in `tls_check.py`, the app's consent page moved to `/agree`, the download button now saves the zip with the voice recordings, and tests that read the Caddyfile.
+
+**Verified by:** the elder suite (678 passed, 2026-12-25) and the consent and "my data" tests again today; removing the `/me/export*` route made a test fail. **Not verified:** `tls_check.py`, a running Caddy, or a browser.
+
+**Where it ran:** local

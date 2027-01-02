@@ -256,7 +256,10 @@ async def add_the_elders_photo(
         )
     data = await read_body_capped(request, get_settings().PHOTO_MAX_UPLOAD_BYTES)
     # decoding and resizing are slow: in a worker thread, not on the loop every request shares
-    stored = await run_in_threadpool(photos.store_photo, db, setup.elder_id, data)
+    try:
+        stored = await run_in_threadpool(photos.store_photo, db, setup.elder_id, data)
+    except LookupError:  # their account was erased meanwhile
+        raise HTTPException(status_code=404, detail=_NOT_FOUND) from None
     return _photo_out(stored)
 
 
