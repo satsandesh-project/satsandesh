@@ -1,6 +1,6 @@
 {
   "client_request_id": "8f14e45f-ceea-467e-adde-3fb5d3a5fa1c",
-  "contract_version": "0.35.0",
+  "contract_version": "0.37.0",
   "media_ref": {
     "duration_ms": 4200,
     "format": "webm_opus",

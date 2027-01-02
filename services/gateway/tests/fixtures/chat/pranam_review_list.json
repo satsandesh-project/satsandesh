@@ -1,21 +1,21 @@
 {
-  "contract_version": "0.35.0",
+  "contract_version": "0.37.0",
   "items": [
     {
       "advice": {
         "action": "ALLOW",
         "confidence": 0.9,
-        "contract_version": "0.35.0",
+        "contract_version": "0.37.0",
         "label": "A_DEVOTIONAL"
       },
       "announcement": {
-        "contract_version": "0.35.0",
+        "contract_version": "0.37.0",
         "language": "en",
         "message_id": "a1b2c3d4-0000-4000-8000-000000000035",
         "published_at": "2026-12-29T09:00:00Z",
         "text": "Satsang on Sunday at ten in the morning."
       },
-      "contract_version": "0.35.0",
+      "contract_version": "0.37.0",
       "display_name": "Lakshmi",
       "english": "Salutations, Swamiji.",
       "id": "7d2e1f40-5b63-4c8d-9e0f-1a3b4c5d6e7f",

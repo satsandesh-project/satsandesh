@@ -535,3 +535,26 @@ No payload changed, so `CONTRACTS_VERSION` stays `0.5.0`.
 **Reversal cost:** none (mock only).
 
 0.34.0 — library: curated sharing library (admin and elder reads)
+
+0.37.0 — well-being check-in and japa counter (contracts/chat/checkin.py, `/checkin*`, `/japa*`,
+and the mock). 0.36.0 is the seva board's (#298). **Check-in:** off by default, deadline "11:00";
+one tap per local date, and a second tap answers the first. Enabling needs an accepted contact
+(409 "Choose a person who has said yes first"); disabling always works. **Contacts must consent:**
+an elder names up to 3 existing users, only the named person accepts or declines, either side can
+remove, and a declined or removed contact is never alerted and no longer sees earlier alerts.
+**Alerts:** a missed check-in is sent once per elder per date (a unique constraint on elder and
+date in the gateway), to the contacts accepted at that moment; with none, no alert is made. A
+contact sees only alerts sent to them, and no route gives anyone another person's check-in history.
+**The job** reads the scheduler: the gateway runs it from its own scheduled background work, not
+from a request. **Time zone:** the deadline and every `local_date` are in the elder's local time.
+The gateway must state which time zone field it uses; the existing one is `users.timezone` (IANA,
+nullable), which the digest and the daily thought read with a default zone when it is empty.
+**Japa:** private to its owner, at most 1080 in one request, week from Monday; the payloads have no
+field that compares one person with another. A retried `POST /japa` adds again.
+**Erasure and "My data":** check-in settings, taps, contacts (in both directions), alerts and japa
+counts must be covered by the merged erasure and "My data" work when the gateway stores them; that
+work and its export payload are not changed here. **Audit:** there are no audit action names,
+because no moderator or admin can read or change any of this. **Also added** beyond the routes
+asked for, so that a screen can be built: `GET /checkin/settings` and `GET /checkin/contacts`.
+The mock has no time zones (it uses UTC) and no job: it makes a missed alert when a contact reads
+`GET /checkin/alerts` after the deadline.

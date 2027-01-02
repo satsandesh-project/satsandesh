@@ -19,6 +19,21 @@ from contracts.chat.appeals import (
     AppealResolveOut,
     AppealStatus,
 )
+from contracts.chat.checkin import (
+    CheckinAlert,
+    CheckinAlertList,
+    CheckinAlertSaved,
+    CheckinContact,
+    CheckinContactCreate,
+    CheckinContactList,
+    CheckinContactSaved,
+    CheckinDay,
+    CheckinSettings,
+    CheckinSettingsPatch,
+    JapaAdd,
+    JapaDay,
+    JapaSummary,
+)
 from contracts.chat.circles import (
     Circle,
     CircleCreate,
@@ -109,6 +124,43 @@ def _write(filename: str, instance: BaseModel) -> None:
         encoding="utf-8",
     )
     print(f"wrote {path.relative_to(FIXTURES_DIR.parents[2])}")
+
+
+def _write_checkin() -> None:
+    at = "2026-12-28T05:00:00Z"
+    elder, son = "c2d9e7a1-5f48-4b3c-8a06-1e9f7c4b2d55", "7e3b9c15-2a64-4d8f-b1e0-9c5a3f7d2b48"
+    contact = CheckinContact(
+        id="1a8f4d6c-9b27-4e53-a0d1-6c2e8b4f7a39",
+        elder_id=elder,
+        elder_name="Lakshmi",
+        contact_id=son,
+        contact_name="Ravi",
+        status="accepted",
+        created_at=at,
+    )
+    alert = CheckinAlert(
+        id="4c7e2a9f-1d35-4b68-8e0a-5f9d3c1b6a72",
+        elder_id=elder,
+        elder_name="Lakshmi",
+        local_date="2026-12-28",
+        contact_ids=[son],
+        created_at=at,
+        acknowledged_by=[son],
+    )
+    for name, instance in {
+        "checkin_settings": CheckinSettings(enabled=True),
+        "checkin_settings_patch": CheckinSettingsPatch(enabled=True, deadline_local_time="10:30"),
+        "checkin_day": CheckinDay(local_date="2026-12-28", checked_in=True, at=at),
+        "checkin_contact_create": CheckinContactCreate(user_id=son),
+        "checkin_contact_saved": CheckinContactSaved(contact=contact),
+        "checkin_contact_list": CheckinContactList(mine=[contact], naming_me=[]),
+        "checkin_alert_saved": CheckinAlertSaved(alert=alert),
+        "checkin_alert_list": CheckinAlertList(items=[alert]),
+        "japa_add": JapaAdd(count=108),
+        "japa_day": JapaDay(local_date="2026-12-28", count=324),
+        "japa_summary": JapaSummary(today=324, this_week=1080, all_time=51840),
+    }.items():
+        _write(f"{name}.json", instance)
 
 
 def main() -> None:
@@ -652,6 +704,7 @@ def main() -> None:
     )
 
     _write_pranams()
+    _write_checkin()
 
 
 def _write_pranams() -> None:

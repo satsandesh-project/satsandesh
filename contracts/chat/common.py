@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
-CONTRACTS_VERSION = "0.35.0"
+CONTRACTS_VERSION = "0.37.0"
 """
 Schema-shape version for everything in contracts/chat/. Mirrors
 contracts/ai/common.CONTRACTS_VERSION in purpose — bump when any field is
@@ -23,6 +23,10 @@ low-bandwidth switch; false by default, so an older payload still parses).
 
 0.28.0 -> 0.28.1: ModerationQueueItem gained `quarantine_until` (optional; an older payload still
 parses), so the console shows the real time left.
+
+0.35.0 -> 0.37.0: new payloads for the well-being check-in and japa counter
+(contracts/chat/checkin.py, `/checkin*`, `/japa*`). No existing payload changed. 0.36.0 is taken
+by an open PR (#298, the seva board).
 
 0.28.0 -> 0.35.0 (Week 15): new payloads for the Pranam Wall (contracts/chat/pranams.py,
 `/pranams/*`). No existing payload changed. 0.28.1 to 0.34.0 are taken by open PRs.

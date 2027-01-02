@@ -50,6 +50,7 @@ from contracts.chat.errors import ErrorCode, ErrorPayload
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.mock.admin_org import router as admin_org_router
+from contracts.chat.mock.checkin import router as checkin_router
 from contracts.chat.mock.claims import router as claims_router
 from contracts.chat.mock.consent import router as consent_router
 from contracts.chat.mock.digest import router as digest_router
@@ -95,6 +96,7 @@ app.include_router(thoughts_router)
 app.include_router(library_router)
 app.include_router(voice_router)
 app.include_router(pranams_router)
+app.include_router(checkin_router)
 
 DEFAULT_LATENCY_MS = float(os.environ.get("MOCK_LATENCY_MS", "0"))
 
