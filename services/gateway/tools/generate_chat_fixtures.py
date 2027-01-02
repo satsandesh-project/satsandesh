@@ -27,13 +27,43 @@ from contracts.chat.circles import (
     MembershipRole,
 )
 from contracts.chat.common import AudioFormat, MediaRef, MessageKind, MessageStatus, TargetType
+from contracts.chat.consent import (
+    CONSENT_TEXT_EN,
+    CONSENT_VERSION,
+    ConsentAccept,
+    ConsentStatusOut,
+    ConsentTextOut,
+)
 from contracts.chat.envelope import SyncBatch, SyncRequest
 from contracts.chat.errors import ErrorCode, ErrorPayload
 from contracts.chat.exemplars import ExemplarCreate, ExemplarOut
+from contracts.chat.family import FamilySetupIn, FamilySetupOut
 from contracts.chat.media import MediaUploadOut
 from contracts.chat.messages import AckOut, MessageIn, MessageOut
 from contracts.chat.metrics import Metric, MetricsOut
 from contracts.chat.moderation import ModerationAction, ModerationLabel
+from contracts.chat.mydata import (
+    ERASED_DISPLAY_NAME,
+    ErasureDecideIn,
+    ErasureDecideOut,
+    ErasureImpact,
+    ErasureQueueItem,
+    ErasureQueueOut,
+    ErasureRecord,
+    ErasureReport,
+    ErasureRequestCreate,
+    ErasureRequestOut,
+    ErasureStatus,
+    ExportAppeal,
+    ExportConsent,
+    ExportMembership,
+    ExportMessage,
+    ExportProfile,
+    ExportQuestion,
+    ExportSuggestion,
+    MyDataExport,
+)
+from contracts.chat.people import PeopleList, Person, PhotoOut
 from contracts.chat.pranams import (
     MyPranam,
     MyPranamState,
@@ -307,6 +337,7 @@ def main() -> None:
             timezone="Asia/Kolkata",
             high_contrast=True,
             font_scale=150,
+            data_saver=True,
             notify_circle=False,
         ),
     )
@@ -320,6 +351,7 @@ def main() -> None:
             quiet_hours_end="07:00:00",
             high_contrast=True,
             font_scale=150,
+            data_saver=True,
             notify_direct=True,
             notify_circle=False,
             notify_announcements=True,
@@ -373,6 +405,249 @@ def main() -> None:
             ),
             message_status="sent",
             notice_sent=True,
+        ),
+    )
+    # Week 13: family onboarding, and photos.
+    _write(
+        "family_setup_in.json",
+        FamilySetupIn(
+            client_request_id="6f1d2a40-7b1c-4e0a-9c53-0d2f4a9b1e77",
+            name="Lakshmi",
+            preferred_language="te",
+            circle_ids=["0190f0f0-0000-7000-8000-0000000000c1"],
+            photo_consent=True,
+            my_name="Ravi",
+        ),
+    )
+    _write(
+        "family_setup_out.json",
+        FamilySetupOut(
+            user_id="0190f0f0-0000-7000-8000-0000000000e1",
+            name="Lakshmi",
+            claim_code="q7Xk2mVn9RtYb4LwPzC8sHdJfG3aEu5oIxN1vBcT6yA",
+            expires_at="2026-12-31T10:00:00Z",
+            qr_png="data:image/png;base64,iVBORw0KGgo=",
+            circle_ids_joined=["0190f0f0-0000-7000-8000-0000000000c1"],
+        ),
+    )
+    _write(
+        "photo_out.json",
+        PhotoOut(
+            photo_url="/people/photo/0190f0f0-0000-7000-8000-0000000000f1?key=example",
+            expires_at="2026-12-27T00:00:00Z",
+        ),
+    )
+    _write(
+        "people_list.json",
+        PeopleList(
+            items=[
+                Person(
+                    id="0190f0f0-0000-7000-8000-0000000000e1",
+                    name="Lakshmi",
+                    photo_url="/people/photo/0190f0f0-0000-7000-8000-0000000000f1?key=example",
+                ),
+                Person(id="0190f0f0-0000-7000-8000-0000000000e2", name="Ravi", photo_url=None),
+            ]
+        ),
+    )
+
+    # Week 15: consent and "my data".
+    _write(
+        "consent_text_out.json",
+        ConsentTextOut(
+            version=CONSENT_VERSION,
+            language="te",
+            in_your_language=True,
+            text="సత్సందేశానికి స్వాగతం. మీరు ప్రారంభించే ముందు, నాలుగు విషయాలు తెలుసుకోండి.",
+            audio_url="/media/3b6f1c2e-5d4a-4e7b-9c8d-0a1b2c3d4e5f",
+        ),
+    )
+    _write(
+        "consent_text_out_degraded.json",
+        ConsentTextOut(
+            version=CONSENT_VERSION,
+            language="hi",
+            in_your_language=True,
+            text="सत्संदेश में आपका स्वागत है।",
+            degraded=True,
+        ),
+    )
+    _write(
+        "consent_text_out_english.json",
+        ConsentTextOut(
+            version=CONSENT_VERSION,
+            language="en",
+            in_your_language=False,
+            text=CONSENT_TEXT_EN,
+        ),
+    )
+    _write("consent_accept.json", ConsentAccept(version=CONSENT_VERSION, language="te"))
+    _write(
+        "consent_status_out.json",
+        ConsentStatusOut(
+            current_version=CONSENT_VERSION,
+            accepted=True,
+            accepted_version=CONSENT_VERSION,
+            accepted_language="te",
+            accepted_at="2026-12-24T07:30:00Z",
+        ),
+    )
+    _write(
+        "consent_status_out_not_yet.json",
+        ConsentStatusOut(current_version=CONSENT_VERSION, accepted=False),
+    )
+
+    _erasure_id = "0e9d8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c6b"
+    _erased_user = "7d1e2f30-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+    _write("erasure_request_create.json", ErasureRequestCreate(reason="నా సమాచారం తొలగించండి."))
+    _write(
+        "erasure_request_out.json",
+        ErasureRequestOut(
+            id=_erasure_id,
+            status=ErasureStatus.PENDING,
+            reason="నా సమాచారం తొలగించండి.",
+            requested_at="2026-12-24T09:00:00Z",
+        ),
+    )
+    _write(
+        "erasure_request_out_declined.json",
+        ErasureRequestOut(
+            id=_erasure_id,
+            status=ErasureStatus.DECLINED,
+            requested_at="2026-12-24T09:00:00Z",
+            decided_at="2026-12-24T12:00:00Z",
+            decision_note="We could not reach you to check it was you. Please call the office.",
+        ),
+    )
+    _pending_record = ErasureRecord(
+        id=_erasure_id,
+        user_id=_erased_user,
+        user_display_name="Lakshmi",
+        user_language="te",
+        status=ErasureStatus.PENDING,
+        reason="నా సమాచారం తొలగించండి.",
+        requested_at="2026-12-24T09:00:00Z",
+    )
+    _write(
+        "erasure_queue_out.json",
+        ErasureQueueOut(
+            items=[
+                ErasureQueueItem(
+                    request=_pending_record,
+                    impact=ErasureImpact(
+                        messages=41, voice_notes=12, questions=1, suggestions=2, circles=3
+                    ),
+                )
+            ],
+            next_cursor=None,
+        ),
+    )
+    _write("erasure_decide_in.json", ErasureDecideIn(decision="approve"))
+    _write(
+        "erasure_decide_in_decline.json",
+        ErasureDecideIn(decision="decline", note="Please call the office to confirm."),
+    )
+    _write(
+        "erasure_decide_out.json",
+        ErasureDecideOut(
+            request=ErasureRecord(
+                id=_erasure_id,
+                user_id=_erased_user,
+                user_display_name=ERASED_DISPLAY_NAME,
+                user_language="te",
+                status=ErasureStatus.COMPLETED,
+                requested_at="2026-12-24T09:00:00Z",
+                decided_at="2026-12-24T12:00:00Z",
+                decided_by="2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+            ),
+            report=ErasureReport(
+                messages_erased=41,
+                media_files_deleted=24,
+                questions_erased=1,
+                suggestions_deleted=2,
+                appeals_erased=1,
+                memberships_removed=3,
+                audit_rows_pseudonymised=2,
+            ),
+        ),
+    )
+    _write(
+        "my_data_export.json",
+        MyDataExport(
+            generated_at="2026-12-24T10:00:00Z",
+            profile=ExportProfile(
+                id=_erased_user,
+                name="Lakshmi",
+                role="elder",
+                created_at="2026-11-02T08:00:00Z",
+                settings=UserSettingsOut(preferred_language="te", tts_on=True),
+            ),
+            consent=ConsentStatusOut(
+                current_version=CONSENT_VERSION,
+                accepted=True,
+                accepted_version=CONSENT_VERSION,
+                accepted_language="te",
+                accepted_at="2026-12-24T07:30:00Z",
+            ),
+            consents=[
+                ExportConsent(
+                    version=CONSENT_VERSION, language="te", accepted_at="2026-12-24T07:30:00Z"
+                )
+            ],
+            memberships=[
+                ExportMembership(
+                    circle_id="b4c5d6e7-f809-4a1b-8c2d-3e4f5a6b7c8d",
+                    circle_name="Evening Satsang",
+                    role="member",
+                    joined_at="2026-11-02T08:05:00Z",
+                )
+            ],
+            messages=[
+                ExportMessage(
+                    id="a1b2c3d4-0000-4000-8000-000000000042",
+                    kind="voice",
+                    status="sent",
+                    target_type="circle",
+                    target_id="b4c5d6e7-f809-4a1b-8c2d-3e4f5a6b7c8d",
+                    created_at="2026-12-20T05:00:00Z",
+                    transcript="హరే కృష్ణ",
+                    transcript_language="te",
+                    pivot_text_en="Hare Krishna",
+                    media_id="5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+                    media_duration_ms=4200,
+                )
+            ],
+            appeals=[
+                ExportAppeal(
+                    id="5b0c9d2e-3f41-4a6b-9c7d-8e1f2a3b4c5d",
+                    message_id="a1b2c3d4-0000-4000-8000-000000000043",
+                    status="overturned",
+                    reason="Please look again.",
+                    created_at="2026-12-21T09:00:00Z",
+                    resolved_at="2026-12-21T11:00:00Z",
+                )
+            ],
+            suggestions=[
+                ExportSuggestion(
+                    id="6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+                    title="Raghupati Raghava",
+                    note="",
+                    status="accepted",
+                    created_at="2026-12-10T06:00:00Z",
+                )
+            ],
+            questions=[
+                ExportQuestion(
+                    id="7d8e9f0a-1b2c-4d3e-8f4a-5b6c7d8e9f0a",
+                    session_id="8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b",
+                    kind="text",
+                    status="answered",
+                    text="When is the next satsang?",
+                    created_at="2026-12-15T06:00:00Z",
+                )
+            ],
+            erasure_requests=[],
+            notes=["Messages other people sent to you are theirs, so they are not in this file."],
         ),
     )
 

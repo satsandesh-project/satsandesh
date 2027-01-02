@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.db import pranams as store
 from app.db.models import Job, MediaObject
 from app.db.repository import enqueue_job
+from app.erasure import erase_user
 from tests._fake_ai import FakeAi
 from tests._pranams import announcement, circle, person, pranam
 
@@ -148,18 +149,42 @@ def test_one_that_is_no_longer_being_checked_costs_nothing(db_session, fake, mov
     assert fake.calls == []
 
 
-def test_withdrawn_while_the_computer_listens_stays_withdrawn(db_session, fake, engine):
+STAGES = ["transcribe", "pivot", "moderate"]
+
+
+@pytest.mark.parametrize("during", STAGES)
+def test_withdrawn_while_the_computer_listens_stays_withdrawn(db_session, fake, engine, during):
     row = _new(db_session)
 
     def withdraw_during(stage):
-        if stage == "moderate":
+        if stage == during:
             with sa.orm.Session(engine) as other:
                 store.withdraw(other, row.id)
                 other.commit()
 
     fake.on_call = withdraw_during
     done = _run(db_session, row)
-    assert done.status == "withdrawn" and _notes(db_session, done) == []
+    assert done.status == "withdrawn" and store.events_of(db_session, done.id) == []
+    assert fake.stages() == STAGES[: STAGES.index(during) + 1]  # nothing more was asked
+
+
+@pytest.mark.parametrize("during", STAGES)
+def test_an_author_erased_while_the_computer_listens_leaves_nothing(
+    db_session, fake, engine, during
+):
+    row = _new(db_session)
+    author_id, admin = row.author_id, person(db_session, "Office", "admin")
+
+    def erase_during(stage):
+        if stage == during:
+            with sa.orm.Session(engine) as other:
+                erase_user(other, author_id, by=admin.id, now=datetime.now(UTC))
+                other.commit()
+
+    fake.on_call = erase_during
+    pranams_job.handle_process_pranam(db_session, {"pranam_id": str(row.id)})
+    for table in (store.Pranam, store.PranamEvent):
+        assert db_session.scalar(sa.select(sa.func.count()).select_from(table)) == 0
 
 
 # --- a job that died ----------------------------------------------------------------------------
@@ -370,3 +395,16 @@ def test_a_failed_render_leaves_the_words_we_already_had(db_session, fake, statu
         _words(db_session, row)
     db_session.rollback()
     assert store.words_of(db_session, row.id) == {"te": "నమస్కారం", "en": "Salutations"}
+
+
+def test_taken_back_while_it_is_translated_gets_no_more_words(db_session, fake, engine):
+    row = _shown(db_session)
+
+    def withdraw_during(stage):
+        if stage == "render":
+            with sa.orm.Session(engine) as other:
+                store.withdraw(other, row.id)
+                other.commit()
+
+    fake.on_call = withdraw_during
+    assert _words(db_session, row) == {"te": "నమస్కారం", "en": "Salutations"}
