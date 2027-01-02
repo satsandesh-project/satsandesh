@@ -54,6 +54,7 @@ NAV = [
     ("Circles", "/circles"),
     ("Announcements", "/announce"),
     ("Erasure", "/erasure"),
+    ("Library", "/library"),
     ("Health", "/health"),
     ("Examples", "/examples"),
     ("Print", "/digest"),

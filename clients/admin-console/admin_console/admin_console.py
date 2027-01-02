@@ -44,6 +44,7 @@ from admin_console.exemplars import ROUTE as EXAMPLES_ROUTE
 from admin_console.exemplars import TITLE as EXAMPLES_TITLE
 from admin_console.exemplars import examples_page
 from admin_console.health import HEALTH_ROUTE, health_page
+from admin_console.library.page import LIBRARY_ROUTE, library_page
 from admin_console.org import register_org_pages
 from admin_console.org import ui as org_ui
 from admin_console.source import (
@@ -733,3 +734,4 @@ register_org_pages(app)
 app.add_page(examples_page, route=EXAMPLES_ROUTE, title=EXAMPLES_TITLE)
 app.add_page(digest_page, route=DIGEST_ROUTE, title="SatSandesh — Print the week")
 app.add_page(audit_page, route=AUDIT_ROUTE, title="SatSandesh — Audit log")
+app.add_page(library_page, route=LIBRARY_ROUTE, title="SatSandesh — Library")
