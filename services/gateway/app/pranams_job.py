@@ -24,6 +24,7 @@ from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from contracts.ai.language import LanguageCode
+from contracts.ai.moderation import ModerationDecision
 from contracts.ai.render import RenderRequest
 from sqlalchemy.orm import Session
 
@@ -48,6 +49,11 @@ GIVE_WAY_FOR_MINUTES = 30
 STALE_AFTER_MINUTES = 60
 _WORD_LANGUAGES = ("te", "hi")
 _NOT_CHECKED = "It was not checked by the computer: the job did not finish."
+
+
+class _Gone(Exception):
+    """Withdrawn, or deleted with its author's account (app/erasure.py), while an AI service was
+    working: nothing more is asked or written for it."""
 
 
 def queue_check(db: Session, pranam_id: uuid.UUID) -> None:
@@ -97,23 +103,56 @@ def handle_process_pranam(session: Session, payload: dict) -> None:
         return
     client = pipeline._ai_client()
     try:
-        note = _check(session, client, pranam_id)
+        found = _check(session, client, pranam_id)
+    except _Gone:
+        session.rollback()
+        return
     except PermanentJobError as exc:
         # No retry can help, and a person can still listen.
         session.rollback()
-        note = f"The computer could not check it. {exc}"
+        found = f"The computer could not check it. {exc}"
     finally:
         client.close()
     # False: withdrawn while the computer was listening. Nothing is written for it.
-    if store.finish_checking(session, pranam_id) and note:
-        store.add_note(session, pranam_id, note)
+    if store.finish_checking(session, pranam_id):
+        if isinstance(found, str):
+            store.add_note(session, pranam_id, found)
+        else:
+            _add_advice(session, pranam_id, found)
     session.commit()
 
 
-def _check(session: Session, client: AiClient, pranam_id: uuid.UUID) -> str | None:
-    """The stages. Returns why it could not be checked, or None once the advice is added (left for
-    the caller to commit together with the move to `waiting`)."""
-    pranam = store.get_pranam(session, pranam_id)
+def _add_advice(session: Session, pranam_id: uuid.UUID, decision: ModerationDecision) -> None:
+    store.add_advice(
+        session,
+        pranam_id,
+        label=decision.label.value,
+        action=decision.action.value,
+        confidence=decision.confidence,
+        rationale=decision.rationale,
+        policy_version=decision.policy_version,
+        model_version=decision.model_version,
+        degraded=decision.degraded.active,
+        degraded_reason=decision.degraded.reason.value if decision.degraded.active else None,
+    )
+
+
+def _being_checked(session: Session, pranam_id: uuid.UUID) -> Pranam:
+    """The pranam as it is now, or `_Gone` if it is not being checked any more."""
+    pranam = session.scalar(
+        sa.select(Pranam)
+        .where(Pranam.id == pranam_id, Pranam.status == "received")
+        .execution_options(populate_existing=True)
+    )
+    if pranam is None:
+        raise _Gone
+    return pranam
+
+
+def _check(session: Session, client: AiClient, pranam_id: uuid.UUID) -> str | ModerationDecision:
+    """The stages. Returns the classifier's advice, or why it could not be checked; the caller
+    writes either one together with the move to `waiting`."""
+    pranam = _being_checked(session, pranam_id)
     if pranam.transcript is None:
         media = (
             get_media_object(session, pranam.media_object_id) if pranam.media_object_id else None
@@ -137,7 +176,7 @@ def _check(session: Session, client: AiClient, pranam_id: uuid.UUID) -> str | No
             source_language=heard.detected_language.value,
         )
         session.commit()
-        session.refresh(pranam)
+        pranam = _being_checked(session, pranam_id)
 
     wrong = voice_stages.wrong_script_reason(pranam.transcript, pranam.source_language or "")
     if wrong is not None:
@@ -151,29 +190,16 @@ def _check(session: Session, client: AiClient, pranam_id: uuid.UUID) -> str | No
             return "What was heard translated to nothing."
         store.save_pivot(session, pranam_id, pivot_text_en=english)
         session.commit()
-        session.refresh(pranam)
+        pranam = _being_checked(session, pranam_id)
 
-    decision = voice_stages.moderate(session, client, pranam.pivot_text_en)
-    store.add_advice(
-        session,
-        pranam_id,
-        label=decision.label.value,
-        action=decision.action.value,
-        confidence=decision.confidence,
-        rationale=decision.rationale,
-        policy_version=decision.policy_version,
-        model_version=decision.model_version,
-        degraded=decision.degraded.active,
-        degraded_reason=decision.degraded.reason.value if decision.degraded.active else None,
-    )
-    return None
+    return voice_stages.moderate(session, client, pranam.pivot_text_en)
 
 
 def handle_render_pranam_words(session: Session, payload: dict) -> None:
     """The author's language from the transcript and English from the pivot are stored first, so a
     render that fails still leaves a tile something to show."""
     pranam = store.get_pranam(session, uuid.UUID(payload["pranam_id"]))
-    if pranam is None or pranam.status != "shown" or not pranam.show_words:
+    if pranam is None or not store.hold_shown_with_words(session, pranam.id):
         return
     pranam_id, source, english = pranam.id, pranam.source_language, pranam.pivot_text_en
     if pranam.transcript and source:
@@ -202,6 +228,8 @@ def handle_render_pranam_words(session: Session, payload: dict) -> None:
         pipeline._fail_or_retry(exc)
     finally:
         client.close()
+    if not store.hold_shown_with_words(session, pranam_id):
+        return  # taken down, withdrawn or erased while it was being translated
     for result in rendered.results:
         # The audio is left where the render service wrote it: the wall plays the real voice.
         if result.language.value in missing and result.text.strip():

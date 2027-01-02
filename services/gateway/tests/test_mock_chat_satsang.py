@@ -176,16 +176,34 @@ def test_no_get_route_under_sessions_reads_a_key_back(client) -> None:
         headers=ELDER,
     )
     assert asked.status_code == 201, asked.text
+    # The same for the speaker's cards: a card that has been shown, so its audio route answers too.
+    card = client.post(
+        f"/sessions/{made.session.id}/captions",
+        json={"text": "Truth alone triumphs."},
+        headers={"X-Mock-User-Id": "user-swami-1"},
+    )
+    assert card.status_code == 201, card.text
+    shown = client.post(
+        f"/sessions/{made.session.id}/captions/{card.json()['id']}/show",
+        headers={"X-Mock-User-Id": "user-swami-1"},
+    )
+    assert shown.status_code == 200, shown.text
     schema = mock_app.app.openapi()["paths"]
     gets = sorted(p for p, ops in schema.items() if p.startswith("/sessions") and "get" in ops)
     assert gets, "no GET found under /sessions: this test would be checking nothing"
     assert "/sessions/{session_id}" in gets, "the single-satsang read is not being checked"
     assert "/sessions/{session_id}/questions/{question_id}/audio" in gets, "questions not walked"
+    assert "/sessions/{session_id}/captions" in gets, "the speaker's cards are not being walked"
+    assert "/sessions/{session_id}/captions/{card_id}/audio/{lang}" in gets, "card audio not walked"
     for path in gets:
-        url = path.replace("{session_id}", made.session.id).replace(
-            "{question_id}", asked.json()["id"]
+        url = (
+            path.replace("{session_id}", made.session.id)
+            .replace("{question_id}", asked.json()["id"])
+            .replace("{card_id}", card.json()["id"])
+            .replace("{lang}", "hi")
         )
-        resp = client.get(url, headers=MOD)
+        # A moderator reads everything except the speaker's own cards, which only an admin may.
+        resp = client.get(url, headers=ADMIN if "/captions" in path else MOD)
         assert resp.status_code == 200, (path, resp.text)
         assert made.stream_key not in resp.text, path
 
