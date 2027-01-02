@@ -21,6 +21,7 @@ nothing.
   left to decide, and the message must never be delivered;
 - their bhajan suggestions, the words of their appeals, their push subscriptions, invites, sign-in
   claim, circle memberships and Thought for the Day deliveries;
+- the record of who set them up from a family member's phone, and the file of their profile photo;
 - their name and photo (the name becomes `ERASED_DISPLAY_NAME`), and `users.erased_at` is set, which
   makes app/auth.py refuse their token from the next request.
 
@@ -48,6 +49,7 @@ from sqlalchemy.orm import Session
 
 from app.db.admin_actions import AdminAction
 from app.db.claims import MemberClaim
+from app.db.family import FamilySetup
 from app.db.karaoke import KaraokeSuggestion
 from app.db.models import (
     Appeal,
@@ -65,6 +67,7 @@ from app.db.models import User as DbUser
 from app.db.satsang import SatsangReminderRendering
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
+from app.photos import get_photo_storage
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +89,7 @@ ERASED_TABLES = frozenset(
         "memberships",
         "thought_deliveries",
         "consents",  # the agreements: deleted with the person
+        "family_setups",  # elder_id: deleted; set_up_by: emptied, the elder they set up stays
     }
 )
 # Tables that keep a row which points at the person, and why. The row names no one once the user
@@ -192,11 +196,11 @@ def _pseudonymise_audit(session: Session, user_id: uuid.UUID) -> int:
 
 def erase_user(
     session: Session, user_id: uuid.UUID, *, by: uuid.UUID, now: datetime
-) -> tuple[ErasureReport, list[uuid.UUID]]:
+) -> tuple[ErasureReport, list[uuid.UUID], str | None]:
     """Do everything in the module docstring that is a row change, in the caller's transaction.
 
-    `by` is the admin approving. Returns the report and the media ids whose FILES the caller must
-    delete after the commit. The caller has already checked that the person is not an admin or a
+    `by` is the admin approving. Returns the report, and the media ids and the profile photo
+    whose FILES the caller must delete after the commit. The caller has already checked that the person is not an admin or a
     moderator (`CannotErase`)."""
     user = session.get(DbUser, user_id, with_for_update=True)
     if user is None or user.erased_at is not None:
@@ -277,6 +281,10 @@ def erase_user(
     session.execute(delete(MemberClaim).where(MemberClaim.user_id == user_id))
     session.execute(delete(ThoughtDelivery).where(ThoughtDelivery.user_id == user_id))
     session.execute(delete(Consent).where(Consent.user_id == user_id))
+    session.execute(delete(FamilySetup).where(FamilySetup.elder_id == user_id))
+    session.execute(
+        update(FamilySetup).where(FamilySetup.set_up_by == user_id).values(set_up_by=None)
+    )
 
     # --- audio: rows now, files after the commit ---------------------------------------------
     still_used = or_(
@@ -294,7 +302,7 @@ def erase_user(
     # --- the audit log, and finally the person ---------------------------------------------
     audit_rows = _pseudonymise_audit(session, user_id)
     user.name = ERASED_DISPLAY_NAME
-    user.photo = None
+    photo_id, user.photo = user.photo, None
     user.timezone = None
     user.quiet_hours_start = None
     user.quiet_hours_end = None
@@ -310,19 +318,21 @@ def erase_user(
         memberships_removed=memberships,
         audit_rows_pseudonymised=audit_rows,
     )
-    return report, media_ids
+    return report, media_ids, photo_id
 
 
-def delete_files(media_ids: list[uuid.UUID]) -> int:
-    """Remove the audio files after the transaction committed. A failure is logged and does not
+def delete_files(media_ids: list[uuid.UUID], photo_id: str | None = None) -> int:
+    """Remove the audio files and the profile photo after the transaction committed. A failure is logged and does not
     undo the erasure: the rows are gone, so an orphaned file is only wasted disk, and the log line
     names it for a sweep. Returns how many were removed."""
-    storage = get_media_storage()
+    files = [(get_media_storage(), str(media_id)) for media_id in media_ids]
+    if photo_id:
+        files.append((get_photo_storage(), photo_id))
     removed = 0
-    for media_id in media_ids:
+    for storage, name in files:
         try:
-            storage.delete(str(media_id))
+            storage.delete(name)
             removed += 1
         except Exception:
-            logger.exception("erasure: could not delete file %s", media_id)
+            logger.exception("erasure: could not delete file %s", name)
     return removed
