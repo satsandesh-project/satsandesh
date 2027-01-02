@@ -1,13 +1,13 @@
 {
   "cleared_at": null,
-  "contract_version": "0.33.0",
+  "contract_version": "0.35.0",
   "created_at": "2026-12-21T09:30:00Z",
   "expires_at": "2026-12-21T09:33:15Z",
   "id": "cap-0192b3a1-5c2e-7d40-8a11-3e9f4b7c6d10",
   "pivot_text_en": "Truth alone triumphs.",
   "renderings": [
     {
-      "contract_version": "0.33.0",
+      "contract_version": "0.35.0",
       "degraded": false,
       "has_audio": true,
       "language": "hi",
