@@ -534,4 +534,6 @@ No payload changed, so `CONTRACTS_VERSION` stays `0.5.0`.
 
 **Reversal cost:** none (mock only).
 
+0.34.0 — library: curated sharing library (admin and elder reads)
+
 0.36.0 — seva board: sheets, shifts and signups for coordinators and volunteers.

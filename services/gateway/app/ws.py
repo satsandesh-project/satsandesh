@@ -10,10 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisco
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.websockets import WebSocketState
 
 from app import undo
 from app.auth import user_from_token
 from app.config import get_settings
+from app.db.appeals import appeal_info_for_author
 from app.db.base import SessionLocal, get_db
 from app.db.models import Message
 from app.db.moderation import notices_for_author
@@ -58,6 +60,15 @@ class ConnectionManager:
         connections.discard(websocket)
         if not connections:
             del self._connections[user_id]
+
+    async def close_user(self, user_id: str) -> None:
+        """Close and forget every socket of `user_id`: their account is gone. 1008, the code a
+        client must not retry on."""
+        for websocket in list(self._connections.pop(user_id, ())):
+            try:
+                await websocket.close(code=1008, reason="account_erased")
+            except Exception:  # noqa: BLE001 - already dead; the others must still be closed
+                logger.warning("close_user: a socket of user_id=%s was already gone", user_id)
 
     def is_connected(self, user_id: str) -> bool:
         # A user with zero live sockets has no key in _connections at all
@@ -502,11 +513,14 @@ async def _handle_sync_request(
 
     by_message = renderings_for_wire(db, page)
     notices = notices_for_author(db, page, caller_id)
+    appeals = appeal_info_for_author(db, page, caller_id)
     batch = SyncBatch(
         target_type=req.target_type,
         target_id=req.target_id,
         messages=[
-            message_to_out(row, by_message.get(str(row.id)), notices.get(str(row.id)))
+            message_to_out(
+                row, by_message.get(str(row.id)), notices.get(str(row.id)), appeals.get(str(row.id))
+            )
             for row in page
         ],
         has_more=has_more,
@@ -582,6 +596,8 @@ async def ws_endpoint(websocket: WebSocket, db: Session = Depends(get_db)) -> No
         while True:
             try:
                 raw_data = await websocket.receive_json()
+                if websocket.application_state != WebSocketState.CONNECTED:
+                    break  # we closed it (close_user) while this frame was on its way
             except WebSocketDisconnect:
                 raise
             except Exception:  # noqa: BLE001 - a malformed client payload can

@@ -1,0 +1,41 @@
+{
+  "announcement": {
+    "audio": {
+      "duration_ms": 3100,
+      "format": "wav_pcm16",
+      "uri": "media:example"
+    },
+    "contract_version": "0.36.0",
+    "language": "te",
+    "message_id": "a1b2c3d4-0000-4000-8000-000000000035",
+    "my_pranam": {
+      "contract_version": "0.36.0",
+      "id": "6c1d0e3f-4a52-4b7c-8d9e-0f2a3b4c5d6e",
+      "notice_language": null,
+      "notice_text": null,
+      "sent_at": "2026-12-29T09:00:00Z",
+      "state": "being_checked"
+    },
+    "published_at": "2026-12-29T09:00:00Z",
+    "text": "ఆదివారం సత్సంగం ఉదయం పది గంటలకు.",
+    "translated": true
+  },
+  "contract_version": "0.36.0",
+  "has_more": false,
+  "items": [
+    {
+      "contract_version": "0.36.0",
+      "display_name": "Lakshmi",
+      "id": "7d2e1f40-5b63-4c8d-9e0f-1a3b4c5d6e7f",
+      "is_mine": false,
+      "seconds": 4,
+      "shown_at": "2026-12-29T10:00:00Z",
+      "words": {
+        "contract_version": "0.36.0",
+        "language": "te",
+        "text": "నమస్కారం స్వామీజీ.",
+        "translated": false
+      }
+    }
+  ]
+}

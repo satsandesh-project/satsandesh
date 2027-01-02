@@ -1,0 +1,40 @@
+{
+  "contract_version": "0.36.0",
+  "items": [
+    {
+      "kind": "bhajan",
+      "media_ref": null,
+      "karaoke_song_id": "9c4d2f7a-3e61-4a08-b5c9-0d8f1e6a2b43",
+      "id": "6e2a0d94-1b7f-4c35-8a69-f4d3c5b8e102",
+      "titles": {
+        "en": "Daya Karo",
+        "hi": "दया करो"
+      },
+      "category": "Bhajans",
+      "media_type": null
+    },
+    {
+      "kind": "greeting",
+      "media_ref": "library:4b8f1c20-7a9e-4d53-b1c6-2e0a9f8d7c41",
+      "karaoke_song_id": null,
+      "id": "a1d7c3e9-52b4-4f08-9c6a-7b3e1d0f4a28",
+      "titles": {
+        "te": "శుభోదయం"
+      },
+      "category": "Daily",
+      "media_type": "audio"
+    },
+    {
+      "kind": "image",
+      "media_ref": "library:d0a5e7b3-19c2-4e64-8f7a-5c2b6d1e9a30",
+      "karaoke_song_id": null,
+      "id": "f3b9a6c1-8e24-4d70-a5b2-1c7d0e4f9b63",
+      "titles": {
+        "en": "Om",
+        "hi": "ॐ"
+      },
+      "category": "Festival",
+      "media_type": "image"
+    }
+  ]
+}

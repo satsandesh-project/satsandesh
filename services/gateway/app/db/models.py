@@ -79,6 +79,12 @@ class User(Base):
     font_scale: Mapped[int] = mapped_column(
         sa.Integer, nullable=False, server_default=sa.text("100")
     )
+    # Low-bandwidth mode (Week 14): the elder app skips pre-downloading audio and shrinks pictures.
+    data_saver: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.false())
+    # Week 15: set when an admin approved the person's request to be erased. The account is then
+    # closed for good (app/auth.py refuses its token) and the name and photo are gone
+    # (app/erasure.py). The row itself stays: other tables point at it.
+    erased_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     notify_direct: Mapped[bool] = mapped_column(
         sa.Boolean, nullable=False, server_default=sa.true()
     )
@@ -199,7 +205,8 @@ class Message(Base):
         # that bypasses the Pydantic boundary can't create a "voice message
         # with no audio" state.
         sa.CheckConstraint(
-            "(kind = 'text' AND text IS NOT NULL) "
+            "purged_at IS NOT NULL "
+            "OR (kind = 'text' AND text IS NOT NULL) "
             "OR (kind = 'voice' AND original_media_ref IS NOT NULL)",
             name="ck_messages_kind_payload",
         ),
@@ -332,6 +339,12 @@ class Message(Base):
     # for Week 4. NULL for message types/paths that don't support undo.
     undo_expires_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    # Appeals and the 72-hour quarantine (app/appeals.py): set by set_message_status when a
+    # message becomes held or blocked (72 hours on), cleared when it is released. Past it, with
+    # no open appeal, app/quarantine.py purges the content: `purged_at` says so, and the text,
+    # transcript, audio and renderings are gone while the row and its moderation trail stay.
+    quarantine_until: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    purged_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
     )
@@ -831,3 +844,126 @@ class ThoughtDelivery(Base):
     status: Mapped[str] = mapped_column(
         sa.Text, nullable=False, server_default=sa.text("'pending'")
     )
+
+
+class Appeal(Base):
+    """A sender's one appeal of a held or blocked message (contracts/chat/appeals.py). One per
+    message, whatever its outcome (the unique constraint); open until a moderator or admin
+    resolves it. The moderator's identity and note live here and are never sent to the sender."""
+
+    __tablename__ = "appeals"
+    __table_args__ = (
+        sa.CheckConstraint("status IN ('open', 'upheld', 'overturned')", name="ck_appeals_status"),
+        sa.CheckConstraint("length(reason) BETWEEN 1 AND 1000", name="ck_appeals_reason_length"),
+        sa.CheckConstraint(
+            "(status = 'open') = (resolved_at IS NULL) "
+            "AND (status = 'open') = (resolved_by IS NULL)",
+            name="ck_appeals_resolved_iff_not_open",
+        ),
+        sa.UniqueConstraint("message_id", name="uq_appeals_message_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("messages.id", ondelete="RESTRICT"), nullable=False
+    )
+    appellant_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    status: Mapped[str] = mapped_column(sa.Text, nullable=False, server_default=sa.text("'open'"))
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    resolution_note: Mapped[str | None] = mapped_column(sa.Text)
+    outcome_notice: Mapped[str | None] = mapped_column(sa.Text)
+    outcome_notice_language: Mapped[str | None] = mapped_column(sa.Text)
+
+
+class Consent(Base):
+    """One person's agreement to one version of the consent wording (contracts/chat/consent.py).
+    A new row is never an edit: who, which version, in which language, and when. One per person
+    per version, so a retried accept lands on the same row."""
+
+    __tablename__ = "consents"
+    __table_args__ = (sa.UniqueConstraint("user_id", "version", name="uq_consents_user_version"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    version: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    language: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    accepted_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+class ConsentText(Base):
+    """The saved wording of one consent version in one language, and where its voice is. Made once
+    by the translation and speech service (app/consent.py) and never changed: what a person read
+    when they agreed must stay what it was. The voice is a file in the media store under
+    `audio_key`, not a `media_objects` row, because it belongs to nobody: erasing a person must
+    never delete it."""
+
+    __tablename__ = "consent_texts"
+
+    version: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    language: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    text: Mapped[str] = mapped_column(sa.Text, nullable=False)
+    audio_key: Mapped[str | None] = mapped_column(sa.Text)
+    audio_format: Mapped[str | None] = mapped_column(sa.Text)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+class ErasureRequest(Base):
+    """A person's request to have their data erased (contracts/chat/mydata.py). One pending request
+    per person (the partial unique index); an admin approves or declines it."""
+
+    __tablename__ = "erasure_requests"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "status IN ('pending', 'completed', 'declined', 'withdrawn')",
+            name="ck_erasure_requests_status",
+        ),
+        sa.CheckConstraint(
+            "(status = 'pending') = (decided_at IS NULL)", name="ck_erasure_requests_decided"
+        ),
+        sa.Index(
+            "uq_erasure_requests_one_pending",
+            "user_id",
+            unique=True,
+            postgresql_where=sa.text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=generate_uuid7
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        sa.Text, nullable=False, server_default=sa.text("'pending'")
+    )
+    # The person's own words; cleared when the request completes (the person is gone).
+    reason: Mapped[str | None] = mapped_column(sa.Text)
+    requested_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    # For a decline: written for the person to read.
+    decision_note: Mapped[str | None] = mapped_column(sa.Text)
