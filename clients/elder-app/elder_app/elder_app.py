@@ -92,6 +92,8 @@ import reflex as rx
 from rxconfig import config
 
 import elder_app.pages.consent as consent_page
+import elder_app.pages.family_setup as family_setup_page
+import elder_app.pages.my_photo as my_photo_page
 import elder_app.pages.mydata as mydata_page
 import elder_app.pages.settings as settings_page
 from elder_app.display_prefs import display_script
@@ -4971,6 +4973,8 @@ app.add_page(claim.page, route=claim.ROUTE, title=claim.TITLE)
 app.add_page(settings_page.page, route=settings_page.ROUTE, title=settings_page.TITLE)
 app.add_page(consent_page.page, route=consent_page.ROUTE, title=consent_page.TITLE)
 app.add_page(mydata_page.page, route=mydata_page.ROUTE, title=mydata_page.TITLE)
+app.add_page(family_setup_page.page, route=family_setup_page.ROUTE, title=family_setup_page.TITLE)
+app.add_page(my_photo_page.page, route=my_photo_page.ROUTE, title=my_photo_page.TITLE)
 
 # Bhajan karaoke sessions (elder_app/pages/karaoke.py): its own pages, one line here.
 from elder_app.pages.karaoke import register as register_karaoke  # noqa: E402

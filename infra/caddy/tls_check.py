@@ -79,6 +79,9 @@ try:
             "/me/export/archive",
             "/me/erasure-request",
             "/agree",
+            "/me/photo",
+            "/people",
+            "/people/photo/some-id?key=x",
             "/messages",
             "/moderation/queue",
             "/moderation/messages/x/events",
@@ -119,6 +122,17 @@ try:
     for path in ("/consent", "/me/consent", "/me/export/archive", "/me/erasure-request"):
         check(f"{path} reaches the gateway", got[path].startswith("GATEWAY"), got[path])
     check("/agree (the app's consent page) stays the app's", got["/agree"].startswith("ELDER-APP"))
+    check(
+        "/me/photo reaches the gateway (an exact `handle /me` would give the elder app's 404)",
+        got["/me/photo"].startswith("GATEWAY"),
+        got["/me/photo"],
+    )
+    check("/people reaches the gateway", got["/people"].startswith("GATEWAY"), got["/people"])
+    check(
+        "/people/photo/<id>?key= reaches the gateway with its query intact",
+        got["/people/photo/some-id?key=x"] == "GATEWAY /people/photo/some-id?key=x",
+        got["/people/photo/some-id?key=x"],
+    )
     check("/messages reaches the gateway", got["/messages"].startswith("GATEWAY"), got["/messages"])
     check(
         "/moderation/queue reaches the gateway (which refuses unsigned callers itself)",

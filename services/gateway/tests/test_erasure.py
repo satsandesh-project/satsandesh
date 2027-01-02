@@ -29,15 +29,18 @@ from contracts.chat.mydata import (
     MyDataExport,
     recording_name,
 )
+from PIL import Image
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.websockets import WebSocketDisconnect
 
 import app.erasure as erasure_module
+from app import photos
 from app.config import get_settings
 from app.db.admin_actions import AdminAction, record_admin_action
 from app.db.base import Base
+from app.db.family import FamilySetup
 from app.db.karaoke import KaraokeSuggestion
 from app.db.models import (
     Appeal,
@@ -844,6 +847,59 @@ def test_a_recording_no_longer_stored_is_left_out_not_an_error(client, db_sessio
     data, files = _archive(client, world.person)
     assert files == {}
     assert world.voice_id in {m.media_id for m in data.messages}
+
+
+def _with_photo(db_session, user, picture=b"a picture") -> str:
+    photo_id = str(uuid.uuid4())
+    photos.get_photo_storage().put(photo_id, picture)
+    user.photo = photo_id
+    db_session.commit()
+    return photo_id
+
+
+def test_approving_deletes_the_file_of_the_profile_photo(client, db_session, admin, world):
+    theirs, others = _with_photo(db_session, world.person), _with_photo(db_session, world.other)
+    _approve(client, admin, world)
+    assert photos.read_photo(theirs) is None
+    assert photos.read_photo(others) == b"a picture"
+
+
+def test_a_photo_uploaded_while_the_person_is_erased_is_not_stored(db_session, admin, world):
+    erasure_module.erase_user(db_session, world.person.id, by=admin.id, now=datetime.now(UTC))
+    db_session.commit()
+    picture = io.BytesIO()
+    Image.new("RGB", (64, 64)).save(picture, format="PNG")
+    with pytest.raises(LookupError):
+        photos.store_photo(db_session, world.person.id, picture.getvalue())
+    db_session.expire_all()
+    assert db_session.get(DbUser, world.person.id).photo is None
+
+
+def test_approving_deletes_how_they_were_set_up_and_keeps_whom_they_set_up(
+    client, db_session, admin, world
+):
+    helped = _user(db_session, "Savitri")
+    db_session.add_all(
+        [
+            FamilySetup(
+                elder_id=world.person.id, set_up_by=world.other.id, client_request_id=uuid.uuid4()
+            ),
+            FamilySetup(
+                elder_id=helped.id, set_up_by=world.person.id, client_request_id=uuid.uuid4()
+            ),
+        ]
+    )
+    db_session.commit()
+    _approve(client, admin, world)
+    db_session.expire_all()
+    left = db_session.scalars(select(FamilySetup)).all()
+    assert [(row.elder_id, row.set_up_by) for row in left] == [(helped.id, None)]
+
+
+def test_the_archive_has_their_profile_photo(client, db_session, world):
+    _with_photo(db_session, world.person)
+    _, files = _archive(client, world.person)
+    assert files["photo.jpg"] == b"a picture"
 
 
 def test_the_archive_needs_a_sign_in(client):
