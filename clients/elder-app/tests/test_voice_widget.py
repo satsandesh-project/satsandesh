@@ -261,6 +261,66 @@ def test_a_message_that_fails_to_send_says_so_and_does_not_claim_it_was_sent():
     assert "Lakshmi." not in out["result"]
 
 
+# --- groups ---------------------------------------------------------------------------------------
+GROUPS = [
+    {"id": "g-family", "name": "Family", "kind": "group"},
+    {"id": "g-news", "name": "News", "kind": "announcement"},
+]
+FAMILY = {"contact_id": "circle:g-family", "name": "Family"}
+
+
+def test_the_persons_groups_are_offered_with_their_contacts_but_not_announcements():
+    out = run(ASK + "return 1;", [CONFIRM], groups=GROUPS)
+
+    assert out["calls"][0]["json"]["contacts"] == [
+        *CONTACTS,
+        {"id": "circle:g-family", "name": "Family"},
+    ]
+    assert [c["auth"] for c in out["groupCalls"]] == [f"Bearer {ID}"]
+
+
+def test_groups_that_cannot_be_read_leave_the_people():
+    out = run(ASK + "return h.buttons();", [CONFIRM], groups="down")
+
+    assert out["calls"][0]["json"]["contacts"] == CONTACTS
+    assert out["result"] == ["అవును", "కాదు"]
+
+
+def test_the_list_never_passes_the_contracts_limit():
+    many = [{"id": f"c-{i}", "name": f"Person {i}"} for i in range(250)]
+    local = {**LOCAL, "satsandesh_contacts": json.dumps(many)}
+    out = run(ASK + "return 1;", [CONFIRM], local=local, groups=GROUPS)
+
+    sent = out["calls"][0]["json"]["contacts"]
+    assert len(sent) == 200 and sent[-1]["id"] == "circle:g-family"
+
+
+def test_a_message_for_a_group_says_so_before_yes_and_is_sent_to_the_group():
+    confirm = {**CONFIRM, "spoken_text": "Send a message to Family?", "target": FAMILY}
+    asked = run(ASK + "return h.panel().textContent;", [confirm], groups=GROUPS)
+    out = run(YES_THEN_SPEAK, [confirm, {**READY, "target": FAMILY}, UPLOADED, ACK], groups=GROUPS)
+
+    warning = voice_command.TEXTS["te"]["to_group"]
+    assert warning in asked["result"] and warning in asked["spoken"][-1][0]
+    message = out["calls"][3]["json"]
+    assert (message["target_type"], message["target_id"]) == ("circle", "g-family")
+
+
+def test_a_person_and_a_group_of_one_name_can_be_told_apart():
+    choose = {
+        "status": "choose",
+        "language": "te",
+        "spoken_text": "Which one?",
+        "choices": [
+            {"contact_id": "a", "name": "Family", "choose_token": "choose-a-aaaaaaaaaaaaaaa"},
+            {**FAMILY, "choose_token": "choose-b-bbbbbbbbbbbbbbb"},
+        ],
+    }
+    out = run(ASK + "return h.buttons();", [choose], groups=GROUPS)
+
+    assert out["result"][:2] == ["Family", f"Family ({voice_command.TEXTS['te']['group']})"]
+
+
 # --- the words and the file -----------------------------------------------------------------------
 def test_every_language_has_every_word():
     english = set(voice_command.TEXTS["en"])

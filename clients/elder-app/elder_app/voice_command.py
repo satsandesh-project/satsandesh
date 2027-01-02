@@ -9,10 +9,12 @@ No. After Yes the person holds a button and speaks the message, which is uploade
 any voice note (POST /media, POST /messages). Nothing is sent before Yes, and the gateway enforces
 that: it will not say `ready` for a token it did not sign (app/voice_command.py).
 
-The button is separate from the chat screen's own mic, which still means "hold to record a voice
-message to this person". Contacts are read from the phone's own list (`satsandesh_contacts`), the
-language from the app's choice (`sat_prefs`). The recording is a 16 kHz WAV made in the browser
-(no MediaRecorder: the speech service reads WAV and Ogg Opus, not WebM).
+This button is the only way to send a voice message: the chat screen has no mic of its own. People
+are read from the phone's own list (`satsandesh_contacts`) and groups from `GET /circles`; a group
+is offered as `circle:<id>` and sent with `target_type: "circle"`. Announcement circles are left
+out, since most people may not post there. The language comes from the app's choice (`sat_prefs`).
+The recording is a 16 kHz WAV made in the browser (no MediaRecorder: the speech service reads WAV
+and Ogg Opus, not WebM).
 
 The Telugu and Hindi words below were written by an AI assistant and have not been read by a
 native speaker.
@@ -45,6 +47,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "expired": "That took too long. Please start again.",
         "wait": "Please wait a moment and try again.",
         "no_mic": "I cannot use the microphone. Please allow it and try again.",
+        "group": "group",
+        "to_group": "Everyone in this group will get it.",
     },
     "hi": {
         "mic_label": "बोलकर कमांड देने के लिए दबाए रखें",
@@ -63,6 +67,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "expired": "बहुत देर हो गई। कृपया फिर से शुरू करें।",
         "wait": "कृपया थोड़ा रुककर फिर कोशिश करें।",
         "no_mic": "माइक्रोफ़ोन नहीं चल रहा। कृपया अनुमति दें और फिर कोशिश करें।",
+        "group": "समूह",
+        "to_group": "यह इस समूह के सभी लोगों को मिलेगा।",
     },
     "te": {
         "mic_label": "మాట్లాడి ఆదేశం ఇవ్వడానికి నొక్కి ఉంచండి",
@@ -81,6 +87,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "expired": "ఆలస్యమైంది. దయచేసి మళ్ళీ మొదలుపెట్టండి.",
         "wait": "దయచేసి కొంచెం ఆగి మళ్ళీ ప్రయత్నించండి.",
         "no_mic": "మైక్రోఫోన్ పనిచేయడం లేదు. దయచేసి అనుమతించి మళ్ళీ ప్రయత్నించండి.",
+        "group": "గ్రూపు",
+        "to_group": "ఈ గ్రూపులో ఉన్న అందరికీ ఇది వెళ్తుంది.",
     },
 }
 

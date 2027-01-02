@@ -1,4 +1,4 @@
-/* Voice commands for every page: hold the round button, say "send a message to Lakshmi",
+/* Voice commands for every page: hold the round button, say "send a message to Lakshmi" (or to a group),
    hear what will happen, press the big Yes. See elder_app/voice_command.py.
    __GATEWAY__ and __TEXTS__ are filled in by voice_script(). */
 (function () {
@@ -33,6 +33,21 @@
       .filter(function (c) { return c && c.id && c.name; })
       .slice(0, 200)
       .map(function (c) { return { id: String(c.id).slice(0, 64), name: String(c.name).slice(0, 80) }; });
+  }
+  // A group travels to the gateway as one more name, with an id it only hands back. The gateway
+  // checks who may send to a group when the message itself arrives.
+  var GROUP = "circle:";
+  function isGroup(id) { return String(id).indexOf(GROUP) === 0; }
+  function label(target) {
+    return isGroup(target.contact_id) ? target.name + " (" + t("group") + ")" : target.name;
+  }
+  async function groups() {
+    var r = await call("/circles", { headers: headers() });
+    if (!r.ok || !Array.isArray(r.data)) return [];
+    return r.data
+      .filter(function (c) { return c && c.id && c.name && c.kind !== "announcement"; })
+      .slice(0, 50)
+      .map(function (c) { return { id: GROUP + c.id, name: String(c.name).slice(0, 80) }; });
   }
   function speak(text, language) {
     try {
@@ -138,12 +153,13 @@
       body: JSON.stringify(body),
     });
   }
-  function askCommand(wav) {
+  async function askCommand(wav, asked) {
+    var mine = await (asked || groups());
     return postJson("/voice-command", {
       audio_b64: toBase64(wav.bytes),
       format: "wav_pcm16",
       duration_ms: wav.durationMs,
-      contacts: contacts(),
+      contacts: contacts().slice(0, 200 - mine.length).concat(mine),
       language: lang(),
     });
   }
@@ -158,8 +174,8 @@
     if (!up.ok || !up.data) return up;
     return postJson("/messages", {
       client_msg_id: uuid(),
-      target_type: "user",
-      target_id: contactId,
+      target_type: isGroup(contactId) ? "circle" : "user",
+      target_id: isGroup(contactId) ? contactId.slice(GROUP.length) : contactId,
       kind: "voice",
       media_ref: { uri: up.data.uri, format: up.data.format, duration_ms: up.data.duration_ms },
       source_lang: lang(),
@@ -253,6 +269,7 @@
     if (ui.mode !== "idle") return;
     ui.mode = "recording-command";
     setPanel(t("listening"));
+    ui.groups = groups();  // asked for while the person speaks, so it adds no wait
     if ((await beginRecording(MAX_COMMAND_MS, finishCommand)) === "denied") fail(null);
   }
   async function finishCommand() {
@@ -261,12 +278,15 @@
     if (!wav) { ui.mode = "idle"; setPanel(t("hold_hint"), [closeButton()]); speak(t("hold_hint")); return; }
     ui.mode = "working";
     setPanel(t("working"));
-    answer(await askCommand(wav));
+    answer(await askCommand(wav, ui.groups));
   }
   function answer(result) {
     if (!result.ok || !result.data) return fail(result);
     var data = result.data;
     ui.mode = "idle";
+    if (data.status === "confirm" && data.target && isGroup(data.target.contact_id)) {
+      data.spoken_text += " " + t("to_group");
+    }
     speak(data.spoken_text, data.language);
     if (data.status === "confirm") return showConfirm(data);
     if (data.status === "choose") return showChoices(data);
@@ -283,7 +303,7 @@
   }
   function showChoices(data) {
     var buttons = data.choices.map(function (c) {
-      return bigButton(c.name, true, async function () {
+      return bigButton(label(c), true, async function () {
         ui.mode = "working";
         answer(await choosePerson(c.choose_token));
       });

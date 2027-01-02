@@ -24,7 +24,7 @@ class FakeNode {
 }
 
 const local = Object.assign({}, input.local);
-const calls = [], spoken = [], timers = [];
+const calls = [], groupCalls = [], spoken = [], timers = [];
 let clock = 1000, timerId = 0;
 const replies = (input.replies || []).slice();
 const body = new FakeNode("body");
@@ -54,6 +54,11 @@ const ctx = {
       json: typeof opts.body === "string" ? JSON.parse(opts.body) : null,
       bytes: opts.body && typeof opts.body !== "string" ? Array.from(opts.body.slice(0, 44)) : null,
     };
+    if (url.endsWith("/circles")) {  // the person's groups: asked on every command, kept apart
+      groupCalls.push(call);
+      if (input.groups === "down") throw new Error("network down");
+      return { ok: true, status: 200, json: async () => input.groups || [] };
+    }
     calls.push(call);
     const r = replies.shift() || { status: 200, body: {} };
     if (r.status === 0) throw new Error("network down");
@@ -105,5 +110,5 @@ const helpers = {
   vm.runInContext(input.script, ctx);
   const scenario = vm.runInContext("(async (h) => {" + input.scenario + "})", ctx);
   const result = await scenario(helpers);
-  process.stdout.write(JSON.stringify({ result, calls, spoken: spoken.map((u) => [u.text, u.lang]), local }));
+  process.stdout.write(JSON.stringify({ result, calls, groupCalls, spoken: spoken.map((u) => [u.text, u.lang]), local }));
 })().catch((e) => { process.stderr.write(String(e && e.stack || e)); process.exit(1); });

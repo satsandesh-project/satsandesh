@@ -76,3 +76,20 @@ def test_english_names_get_no_telugu_endings_cut():
 def test_the_danda_and_other_punctuation_do_not_split_words():
     assert parse("लक्ष्मी को संदेश भेजो।").name == "लक्ष्मी"
     assert parse("Send a message to Lakshmi!?").name == "lakshmi"
+
+
+@pytest.mark.parametrize(
+    ("said", "name"),
+    [
+        ("Send a message to the Family group", "family"),
+        ("फैमिली ग्रुप को संदेश भेजो", "फैमिली"),
+        ("ఫ్యామిలీ గ్రూప్\u200cకి మెసేజ్ పంపు", "ఫ్యామిలీ"),
+    ],
+)
+def test_the_word_group_may_be_left_out_of_the_name(said, name):
+    variants = parse(said).name_variants
+    assert name in variants and len(variants) > 1  # the name as heard is still offered
+
+
+def test_a_command_that_only_says_group_keeps_the_word():
+    assert parse("Send a message to the group").name_variants == ["group"]
