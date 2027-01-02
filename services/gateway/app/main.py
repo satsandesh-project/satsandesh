@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import satsang_questions, satsang_reminder, thoughts
+from app import satsang_captions, satsang_questions, satsang_reminder, thoughts
 from app.admin_org import router as admin_org_router
 from app.appeals import console_router as appeals_console_router
 from app.appeals import router as appeals_router
@@ -33,6 +33,7 @@ from app.push import router as push_router
 from app.recovery import recover_pending_fan_outs
 from app.retention import run_retention_sweep_loop
 from app.satsang import router as satsang_router
+from app.satsang_captions import router as satsang_captions_router
 from app.satsang_questions import router as satsang_questions_router
 from app.users import router as users_router
 from app.voice_command import router as voice_router
@@ -50,6 +51,7 @@ install_redaction()  # a session or invite token in a URL must not reach `docker
 # second registration and every TestClient context re-runs the lifespan.
 register_handler(satsang_reminder.JOB_TYPE, satsang_reminder.handle_satsang_reminder)
 register_handler(satsang_questions.JOB_TYPE, satsang_questions.handle_process_question)
+register_handler(satsang_captions.JOB_TYPE, satsang_captions.handle_render_card)
 register_handler(thoughts.RENDER_JOB, thoughts.handle_thought_render)
 register_handler(thoughts.DELIVERY_JOB, thoughts.handle_thought_delivery)
 register_handler(thoughts.PUSH_RETRY_JOB, thoughts.handle_thought_push_retry)
@@ -136,6 +138,7 @@ app.include_router(admin_org_router)
 app.include_router(satsang_router)
 app.include_router(karaoke_router)
 app.include_router(satsang_questions_router)
+app.include_router(satsang_captions_router)
 app.include_router(exemplars_router)
 app.include_router(metrics_router)
 app.include_router(digest_router)

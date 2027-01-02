@@ -19,6 +19,7 @@ nothing.
 - the same for the satsang questions they asked (the row is the satsang's record);
 - their appeals that still wait are closed (upheld, by the admin who approved): there is nothing
   left to decide, and the message must never be delivered;
+- the cards they wrote as a satsang's speaker, with every translation and its voice;
 - their bhajan suggestions, the words of their appeals, their push subscriptions, invites, sign-in
   claim, circle memberships and Thought for the Day deliveries;
 - their name and photo (the name becomes `ERASED_DISPLAY_NAME`), and `users.erased_at` is set, which
@@ -63,6 +64,7 @@ from app.db.models import (
 )
 from app.db.models import User as DbUser
 from app.db.satsang import SatsangReminderRendering
+from app.db.satsang_captions import CaptionCard
 from app.db.satsang_questions import Question
 from app.media_storage import get_media_storage
 
@@ -79,6 +81,7 @@ ERASED_TABLES = frozenset(
         "media_objects",  # author_id: deleted
         "questions",  # asker_id: content emptied, row kept
         "karaoke_suggestions",  # suggested_by: deleted
+        "caption_cards",  # author_id: deleted, and the translations with them
         "appeals",  # appellant_id: reason replaced
         "push_subscriptions",
         "invites",  # invited_by
@@ -253,6 +256,7 @@ def erase_user(
     ).rowcount
 
     # --- the person's own small records ----------------------------------------------------
+    session.execute(delete(CaptionCard).where(CaptionCard.author_id == user_id))
     suggestions = session.execute(
         delete(KaraokeSuggestion).where(KaraokeSuggestion.suggested_by == user_id)
     ).rowcount
