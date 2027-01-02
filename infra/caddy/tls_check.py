@@ -92,6 +92,10 @@ try:
             "/karaoke.js",
             "/karaoke_admin.js",
             "/karaoke_tap.js",
+            "/pranams/announcements",
+            "/pranam-wall",
+            "/pranam-review",
+            "/pranam.js",
             "/",
         )
     }
@@ -159,6 +163,14 @@ try:
     # The bhajan page's scripts are elder-app files whose names start like the gateway's prefix:
     # "/karaoke*" sent them to the gateway, which has no such routes, and the page never ran.
     for path in ("/karaoke.js", "/karaoke_admin.js", "/karaoke_tap.js"):
+        check(f"{path} reaches the elder-app", got[path] == f"ELDER-APP {path}", got[path])
+    check(
+        "/pranams/announcements reaches the gateway",
+        got["/pranams/announcements"] == "GATEWAY /pranams/announcements",
+        got["/pranams/announcements"],
+    )
+    # The Pranam Wall's pages and script are elder-app paths that start like the gateway's prefix.
+    for path in ("/pranam-wall", "/pranam-review", "/pranam.js"):
         check(f"{path} reaches the elder-app", got[path] == f"ELDER-APP {path}", got[path])
     # The RTMP server's hooks must never be reachable from outside, however the path is spelled:
     # the gateway decodes %69 to "i" and resolves "." and ".." itself, so Caddy must refuse them

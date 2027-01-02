@@ -32,7 +32,8 @@ Moderators and admins (else 403), who need not be in the circle:
 - `POST /pranams/{id}/approve` `PranamApprove` (waiting -> shown), `.../decline`
   `PranamReasonIn` (waiting -> declined), `.../remove` `PranamReasonIn` (shown -> removed), each
   -> `PranamReviewItem`. 404 unknown; 409 from any other state, and for `show_words` when there
-  is no transcript.
+  is no transcript. Approving is also 403 for the caller's own pranam (another moderator has to),
+  and 409 when its recording is no longer kept.
 
 A wall or a review list has no audio URL: play `/pranams/{id}/audio` or
 `/pranams/review/{id}/audio`.
