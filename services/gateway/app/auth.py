@@ -1,5 +1,6 @@
 import uuid
 
+from contracts.chat.mydata import ACCOUNT_REMOVED_DETAIL
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.exc import OperationalError
@@ -70,7 +71,7 @@ def user_from_token(token: str | None, db: Session) -> User:
     # leaves the session's transaction unusable until rolled back, so that
     # has to happen before the retry can run any query at all.
     try:
-        get_or_create_user(
+        row = get_or_create_user(
             db,
             user_id=parsed,
             name="Test Elder",
@@ -80,7 +81,7 @@ def user_from_token(token: str | None, db: Session) -> User:
         )
     except OperationalError:
         db.rollback()
-        get_or_create_user(
+        row = get_or_create_user(
             db,
             user_id=parsed,
             name="Test Elder",
@@ -88,6 +89,9 @@ def user_from_token(token: str | None, db: Session) -> User:
             role="elder",
             commit_new=True,
         )
+    # Week 15: a person whose data was erased is not provisioned again by their old token.
+    if row.erased_at is not None:
+        raise HTTPException(status_code=401, detail=ACCOUNT_REMOVED_DETAIL)
     return User(id=token, name="Test Elder", preferred_language="te", role="elder")
 
 
@@ -106,6 +110,8 @@ def _user_from_signed_token(token: str, db: Session) -> User:
         row = db.get(DbUser, user_id)
     if row is None:
         raise HTTPException(status_code=401, detail="Invalid token")
+    if row.erased_at is not None:  # Week 15: an erased account's token is dead
+        raise HTTPException(status_code=401, detail=ACCOUNT_REMOVED_DETAIL)
     return User(
         id=str(row.id), name=row.name, preferred_language=row.preferred_language, role=row.role
     )

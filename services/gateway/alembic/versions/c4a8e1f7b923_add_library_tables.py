@@ -1,7 +1,7 @@
 """add library_items and library_files
 
 Revision ID: c4a8e1f7b923
-Revises: 7b2f9d4c1a86
+Revises: c3d7e1a9f254
 Create Date: 2026-12-26
 
 The Curated Sharing Library (contracts/chat/library.py): see app/db/library.py.
@@ -15,7 +15,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "c4a8e1f7b923"
-down_revision: str | Sequence[str] | None = "7b2f9d4c1a86"
+down_revision: str | Sequence[str] | None = "c3d7e1a9f254"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
