@@ -39,6 +39,7 @@ _NOT_CLEARABLE = (
     "tts_on",
     "high_contrast",
     "font_scale",
+    "data_saver",
     "notify_direct",
     "notify_circle",
     "notify_announcements",
@@ -64,6 +65,9 @@ class UserSettingsOut(VersionedModel):
     timezone: str | None = None
     high_contrast: bool = False
     font_scale: int = Field(default=100, ge=100, le=200)  # percent of the normal text size
+    # Low-bandwidth mode (Week 14): the app does not download voice notes until they are played
+    # and shows smaller pictures. The server's own compression of voice notes is for everyone.
+    data_saver: bool = False
     notify_direct: bool = True
     notify_circle: bool = True
     notify_announcements: bool = True
@@ -84,6 +88,7 @@ class UserSettingsUpdate(VersionedModel):
 
     high_contrast: StrictBool | None = None
     font_scale: StrictInt | None = Field(default=None, ge=100, le=200)
+    data_saver: StrictBool | None = None
     notify_direct: StrictBool | None = None
     notify_circle: StrictBool | None = None
     notify_announcements: StrictBool | None = None

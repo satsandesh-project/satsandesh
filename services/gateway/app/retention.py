@@ -37,6 +37,7 @@ from app.config import get_settings
 from app.db.base import SessionLocal
 from app.db.repository import delete_media_object, find_expired_media
 from app.media_storage import get_media_storage
+from app.quarantine import purge_expired_quarantine
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,11 @@ async def run_retention_sweep_loop(stop_event: asyncio.Event) -> None:
             )
         except Exception:
             logger.exception("retention sweep: unexpected error, retrying after interval")
+        try:
+            # The 72-hour quarantine's end (app/quarantine.py) rides the same timer.
+            await asyncio.to_thread(purge_expired_quarantine)
+        except Exception:
+            logger.exception("quarantine purge: unexpected error, retrying after interval")
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=interval)
         except TimeoutError:
