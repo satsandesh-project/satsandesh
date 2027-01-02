@@ -262,3 +262,7 @@ def test_every_filter_has_a_name() -> None:
     named = "\n".join(p for p in props if p.startswith('"aria-label"'))
     for name in ("Done by", "Action", "Name of person or circle", "From date", "To date"):
         assert name in named
+
+
+def test_every_action_the_contract_names_has_plain_words() -> None:
+    assert set(audit.ACTION_WORDS) == set(AdminActionKind)

@@ -47,6 +47,8 @@ ACTION_WORDS = {
     AdminActionKind.SESSION_CANCEL: "Cancelled a satsang",
     AdminActionKind.SESSION_ROTATE_KEY: "Changed a satsang's stream key",
     AdminActionKind.SESSION_END: "Ended a satsang",
+    AdminActionKind.ERASURE_APPROVE: "Erased a person's data",
+    AdminActionKind.ERASURE_DECLINE: "Declined a request to be erased",
 }
 
 

@@ -95,6 +95,11 @@ class OrgSource(Protocol):
 
 
 # --- the real thing --------------------------------------------------------------------------
+class NoClearAnswer(SourceError):
+    """The request may or may not have been carried out: it was sent, and no readable yes or no
+    came back. Never tell anyone "nothing was changed" after this."""
+
+
 class GatewayOrgSource:
     """The real routes, over HTTP. `headers` carries anything extra the target
     needs: the chat mock wants `X-Mock-Role: admin`; the real gateway checks the
@@ -128,13 +133,18 @@ class GatewayOrgSource:
             client, url, extra = httpx, f"{self._base}{path}", {"timeout": self._timeout}
         try:
             response = client.request(method, url, headers=self._headers, **extra, **kwargs)
-        except httpx.TimeoutException as exc:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:  # nothing was ever sent
             raise SourceError(
+                "Could not reach the gateway. Check the console's gateway address "
+                f"and that you are on the network. ({type(exc).__name__})"
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise NoClearAnswer(
                 f"The gateway did not answer within {self._timeout:g} s. "
-                "Nothing was changed; try again."
+                "It may or may not have done it; check before trying again."
             ) from exc
         except httpx.TransportError as exc:
-            raise SourceError(
+            raise NoClearAnswer(
                 "Could not reach the gateway. Check the console's gateway address "
                 f"and that you are on the network. ({type(exc).__name__})"
             ) from exc
@@ -147,10 +157,10 @@ class GatewayOrgSource:
         if status == 403:
             raise SourceError(
                 "This account is not an admin on that gateway (403), so it cannot "
-                "manage members, circles or announcements."
+                "manage members, circles, announcements or erasure requests."
             )
         if status >= 500:
-            raise SourceError(
+            raise NoClearAnswer(
                 f"The gateway had a problem ({status}): {_detail_text(response)}. "
                 "Nothing may have been changed; check before trying again."
             )
@@ -165,7 +175,7 @@ class GatewayOrgSource:
         try:
             return model.model_validate(response.json())
         except (ValueError, ValidationError) as exc:
-            raise SourceError(
+            raise NoClearAnswer(
                 "The gateway answered in a shape this console does not understand. "
                 "Its version may not match the console's."
             ) from exc

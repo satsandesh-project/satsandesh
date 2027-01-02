@@ -14,6 +14,13 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Week 14: voice is compressed to small Opus before it is stored (app/transcode.py). Without ffmpeg
+# the gateway still works and stores voice as it came, so a build that drops this line is slower on
+# weak networks, not broken.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 # requirements.txt is the fully-pinned lock file (direct + transitive) --
 # see its own header comment. Docker builds install from this, not
 # pyproject.toml, for a reproducible image, matching what
