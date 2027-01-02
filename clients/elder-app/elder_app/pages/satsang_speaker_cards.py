@@ -371,6 +371,8 @@ def _refusal(words: dict[str, str], status: int, detail: str) -> str:
             return words["msg_full"]
         if "not yet live" in detail:
             return words["msg_not_live"]
+        if "same moment" in detail:
+            return words["msg_wait_show"]
         return words["msg_over"]
     if status == 422:
         return words["msg_bad_text"]
