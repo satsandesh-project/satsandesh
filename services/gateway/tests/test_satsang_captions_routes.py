@@ -23,6 +23,7 @@ real AI services, a phone, or a person; the measurement in the PR is the real-mo
 import hashlib
 import json
 import secrets
+import shutil
 import threading
 import time
 import uuid
@@ -710,7 +711,9 @@ def test_the_audio_is_served_for_a_shown_card_in_a_rendered_language_only(
     assert client.get(url, headers=_as(anand)).status_code == 404, "not shown yet"
     assert _show(client, live, card.id, swami).status_code == 200
     got = client.get(url, headers=_as(anand))
-    assert got.status_code == 200 and got.headers["content-type"] == "audio/wav" and got.content
+    # stored as small Opus where ffmpeg exists (app/transcode.py), else the render service's WAV
+    stored = "audio/webm" if shutil.which("ffmpeg") else "audio/wav"
+    assert got.status_code == 200 and got.headers["content-type"] == stored and got.content
     for language in (
         "en",
         "te",

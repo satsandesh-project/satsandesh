@@ -155,6 +155,18 @@ def handle_render_card(session: Session, payload: dict) -> None:
         client.close()
 
 
+def _hold(session: Session, card_id: uuid.UUID) -> CaptionCard | None:
+    """The card, locked until the next commit, or None if it was deleted while the AI services were
+    working: its author's account was erased (app/erasure.py). An erasure waits for the lock, so what
+    is written under it is deleted too, and nothing is written after one."""
+    return session.scalar(
+        sa.select(CaptionCard)
+        .where(CaptionCard.id == card_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
 def _force_ready(session: Session, card_id: uuid.UUID) -> None:
     """A card whose pivot can never be made is still a card: it goes out as typed."""
     session.execute(
@@ -190,20 +202,27 @@ def _run_stages(session: Session, client, card_id: uuid.UUID) -> None:
         except AiCallError as exc:
             if exc.retryable:
                 raise  # the worker backs off; nothing is rendered without the English
-            logger.warning("card %s: no English, it goes out as typed: %s", card.id, exc)
+            logger.warning("card %s: no English, it goes out as typed: %s", card_id, exc)
+            card = _hold(session, card_id)
+            if card is None:
+                return
             for language in pending_languages(session, card.id):
                 _settle_unmade(session, card, language)
             _force_ready(session, card.id)
             session.commit()
             return
-        save_pivot(session, card.id, pivot.pivot_text)
+        if _hold(session, card_id) is None:
+            return
+        save_pivot(session, card_id, pivot.pivot_text)
         session.commit()
-        card = get_card(session, card_id)
+        card = _hold(session, card_id)
+        if card is None:
+            return
 
     # -- one language at a time, each saved as it finishes ---------------------------------------
     source = card.pivot_text_en or card.text
     retry: AiCallError | None = None
-    for language in pending_languages(session, card.id):
+    for language in pending_languages(session, card_id):
         try:
             response = pipeline._ai(
                 session,
@@ -214,13 +233,19 @@ def _run_stages(session: Session, client, card_id: uuid.UUID) -> None:
             if exc.retryable:
                 retry = retry or exc
                 continue  # the others are still tried; this one is run again
-            logger.warning("card %s: %s cannot be made: %s", card.id, language, exc)
+            logger.warning("card %s: %s cannot be made: %s", card_id, language, exc)
+            card = _hold(session, card_id)
+            if card is None:
+                return
             _settle_unmade(session, card, language)
             session.commit()
             continue
         result = next(
             (r for r in response.results if r.language.value == language and r.text.strip()), None
         )
+        card = _hold(session, card_id)
+        if card is None:
+            return
         if result is None:
             _settle_unmade(session, card, language)
         else:
@@ -239,7 +264,7 @@ def _run_stages(session: Session, client, card_id: uuid.UUID) -> None:
                 model_version_tts=result.model_version_tts,
             )
         session.commit()  # this language is now readable
-    mark_ready_if_settled(session, card.id)
+    mark_ready_if_settled(session, card_id)
     session.commit()
     if retry is not None:
         raise retry
