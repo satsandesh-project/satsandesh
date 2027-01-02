@@ -3,6 +3,7 @@ tokens, real uploads through `POST /media`. No AI service is called: the jobs ar
 tests/test_pranams_job.py and here they are only queued."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 import sqlalchemy as sa
@@ -17,6 +18,7 @@ from contracts.chat.pranams import (
 from app import pranams_job
 from app.db import pranams as store
 from app.db.models import Job, MediaObject, Membership
+from app.erasure import REMOVED_TEXT, erase_user
 from app.tokens import issue_token
 from tests._pranams import announcement, circle, person
 
@@ -548,3 +550,15 @@ def test_one_whose_recording_is_gone_cannot_be_put_up(w):
     assert refused.status_code == 409 and "recording" in refused.json()["detail"]
     assert w.get("/review", w.mod).json()["items"][0]["state"] == "waiting"
     assert w.act(pranam_id, "decline").status_code == 200  # it can still be cleared away
+
+
+def test_the_review_list_still_works_when_an_announcements_author_was_erased(w):
+    pranam_id = w.checked()
+    w.mod.role = "elder"  # a role has to be taken away before an erasure
+    w.db.commit()
+    other = person(w.db, "Second office", "moderator")
+    erase_user(w.db, w.mod.id, by=other.id, now=datetime.now(UTC))
+    w.db.commit()
+    listed = PranamReviewList.model_validate(w.get("/review", other).json())
+    assert [(i.id, i.announcement.text) for i in listed.items] == [(pranam_id, REMOVED_TEXT)]
+    assert w.get("/announcements").json()["items"] == []  # the elders do not see it any more

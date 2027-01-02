@@ -62,6 +62,7 @@ from app.db.models import User as DbUser
 from app.db.pranams import Pranam, PranamEvent, PranamWord
 from app.db.renderings import renderings_for_wire
 from app.db.repository import OUT_STATUSES, resolve_owned_media_object
+from app.erasure import REMOVED_TEXT
 from app.media import _CONTENT_TYPE_BY_FORMAT
 from app.media_storage import get_media_storage
 from app.models import User
@@ -484,7 +485,8 @@ def _review_items(db: Session, rows: list[Pranam], caller: DbUser) -> list[Prana
                 else None,
                 announcement=ReviewedAnnouncement(
                     message_id=str(message.id),
-                    text=message.text,
+                    # empty once its author's account was erased
+                    text=message.text or REMOVED_TEXT,
                     language=pipeline._primary_subtag(message.source_lang)
                     or pipeline._primary_subtag(author_language)
                     or "und",

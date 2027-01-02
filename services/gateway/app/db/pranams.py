@@ -336,6 +336,15 @@ def add_note(db: Session, pranam_id: uuid.UUID, note: str) -> PranamEvent:
     return _add_event(db, pranam_id, actor_kind="system", what="noted", note=note[:2000])
 
 
+def hold_shown_with_words(db: Session, pranam_id: uuid.UUID) -> bool:
+    """Whether its words may still be written. True locks the row until the caller commits, so it
+    cannot be taken down, withdrawn or erased in between."""
+    held = sa.select(Pranam.id).where(
+        Pranam.id == pranam_id, Pranam.status == "shown", Pranam.show_words
+    )
+    return db.scalar(held.with_for_update()) is not None
+
+
 def save_word(db: Session, pranam_id: uuid.UUID, language: str, text: str) -> None:
     """The words in one language. Written again by a repeated job, never added twice."""
     insert = pg_insert(PranamWord).values(pranam_id=pranam_id, language=language, text=text)
